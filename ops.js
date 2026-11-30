@@ -178,7 +178,7 @@ const tab = v => () => LW.go(v);
 const BR = [
   { id: 'intel', name: 'INTEL', sub: 'notes · audio · AI', nodes: [
     { k: 'intel', f: 'intel', n: 'Intel notes', d: 'Mission cards. Lights up when you mark a note read or hacked', run: tab('intel') },
-    { k: 'qread', f: 'intel', q: 1, n: '✓ Mark last note read', d: 'Marks the note you last opened as read (+10 XP)', run: async () => { const r = await LW.markLastRead(); if (!r) return LW.toast('Open a note in Intel first', true); if (r.already) LW.toast(r.n.code + ' is already read'); else visit('qread'); renderHub(); } },
+    { k: 'qread', f: 'intel', q: 1, n: '✓ Mark last note read', d: 'Marks the note you last opened as read (+10 XP)', run: async () => { const r = await LW.markLastRead(); if (!r) return LW.toast('Open a note in Intel first', true); if (r.already) LW.toast(r.n.code + ' is already read'); else { visit('qread'); LW.toast('✓ ' + r.n.code + ' · ' + r.n.name + ' marked read'); } renderHub(); } },
     { k: 'audio', f: 'audio', n: 'Audio Intel', d: 'Your notes read aloud (bus mode)', run: () => openOp('audio') },
     { k: 'ask', f: 'ask', n: 'Ask AI', d: 'Lights up when you actually send a question', run: () => $('#handBtn').click() },
     { k: 'insights', f: 'insights', i: 1, n: 'Insights', d: 'Patterns found in your own data', run: () => openOp('insights') }] },
@@ -252,7 +252,12 @@ function nodeCls(k, n) { return n && n.i ? 'info' : usedToday(k) ? 'today' : see
 // ---- the wheel: tap a segment or node → it spins to the top, zooms in, and a detail card slides up ----
 let ZOOM = null, ROT = 0;                      // ZOOM = { b, n } (n = focused node or null)
 const agoTxt = t => { if (!t || t < 10) return 'never'; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
-function statusTxt(n) { if (n.i) return '<span class="zst info">INFO PAGE</span>'; if (n.q) return `<span class="zst qk">⚡ INSTANT ACTION</span>${seenEver(n.k) ? ` <span class="zst">last ${agoTxt(X().seen[n.k])}</span>` : ''}`; const c = nodeCls(n.k); return c === 'today' ? '<span class="zst ok">● DONE TODAY</span>' : c === 'seen' ? `<span class="zst">○ last done ${agoTxt(X().seen[n.k])}</span>` : '<span class="zst off">○ NOT TRIED YET</span>'; }
+function lastNoteTxt() {
+  const l = LW.lastNote && LW.lastNote(); if (!l) return '<span class="zst lastn">▸ No note opened yet: open one in Intel first</span>';
+  return `<span class="zst lastn">▸ ${esc(l.mc)} · ${esc(l.code)}${l.name ? ' · ' + esc(l.name) : ''}${l.t ? ' · opened ' + agoTxt(l.t) : ''} · <em class="${l.read ? 'rd' : 'ur'}">${l.read ? '✓ already read' : 'unread'}</em></span>`;
+}
+function statusTxt(n) { return (n.k === 'qread' ? lastNoteTxt() + '<br>' : '') + statusTxt0(n); }
+function statusTxt0(n) { if (n.i) return '<span class="zst info">INFO PAGE</span>'; if (n.q) return `<span class="zst qk">⚡ INSTANT ACTION</span>${seenEver(n.k) ? ` <span class="zst">last ${agoTxt(X().seen[n.k])}</span>` : ''}`; const c = nodeCls(n.k); return c === 'today' ? '<span class="zst ok">● DONE TODAY</span>' : c === 'seen' ? `<span class="zst">○ last done ${agoTxt(X().seen[n.k])}</span>` : '<span class="zst off">○ NOT TRIED YET</span>'; }
 function zcardHTML(V) {
   if (!ZOOM) return '';
   const B = V[ZOOM.b]; if (!B) return '';

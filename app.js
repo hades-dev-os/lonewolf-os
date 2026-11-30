@@ -12,7 +12,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.0.1';
 // this device's id (shared by the browser and the installed app on the same device)
 const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
@@ -236,7 +236,7 @@ function openNode(id) {
   NODE = n.id;
   const st = (M().nodes[n.id] ||= {});
   try { localStorage.setItem('lw-lastnode', JSON.stringify({ mod: MOD.id, id: n.id })); } catch (e) {}
-  (S.x ||= {}).lastnode = { mod: MOD.id, id: n.id, t: Date.now() };   // synced: "last note" is the same on every device
+  (S.x ||= {}).lastnode = { mod: MOD.id, id: n.id, code: n.code, name: n.name, mc: MOD.code, t: Date.now() };   // synced: "last note" is the same on every device
   CODES = [];
   const body = marked.parse(n.md || '');
   const cardCount = MOD.cards.filter(c => c.node === n.id).length;
@@ -991,6 +991,15 @@ window.LW = {
   get CH() { return CH; },
   openChal: id => { go('terminal'); openChal(id); },
   openScratch: () => { go('terminal'); openScratch(S.drafts['t:' + MOD.id + ':scratch'] || null); },
+  lastNote() {   // which note "Mark last note read" will hit, for display
+    let l = (S.x && S.x.lastnode) || null; if (!l) { try { l = JSON.parse(localStorage.getItem('lw-lastnode') || 'null'); } catch (e) {} }
+    if (!l || !MODS.some(m => m.id === l.mod)) return null;
+    let code = l.code, name = l.name, mc = l.mc;
+    if ((!code || !name) && MOD && MOD.id === l.mod) { const n = MOD.nodes.find(x => x.id === l.id); if (n) { code = n.code; name = n.name; } }
+    if (!mc) { const m = MODS.find(m => m.id === l.mod); mc = m && (m.code || m.id); }
+    const st = ((S.mods[l.mod] || {}).nodes || {})[l.id] || {};
+    return { code: code || l.id, name: name || '', mc: mc || '', t: l.t || 0, read: !!st.read };
+  },
   async markLastRead() {
     let l = (S.x && S.x.lastnode) || null; if (!l) { try { l = JSON.parse(localStorage.getItem('lw-lastnode') || 'null'); } catch (e) {} }
     if (!l || !MODS.some(m => m.id === l.mod)) return null;

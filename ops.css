@@ -254,3 +254,6 @@ html.rm .hubz,html.rm .hub .rot,html.rm .hub .upr,html.rm .zcard{transition:none
 .hub .br.on .nd:hover circle.c{r:18}
 .hub .nd:hover circle.c{stroke:var(--acc,#fff);stroke-width:3}
 .hubw.zoom .br:not(.on) .nd{pointer-events:none}
+
+.zst.lastn{color:var(--txt,#e8eef7)!important;text-transform:none;letter-spacing:.04em;font-size:12px!important}
+.zst.lastn em{font-style:normal}.zst.lastn .rd{color:var(--go)}.zst.lastn .ur{color:var(--amber)}
