@@ -180,7 +180,7 @@ html[data-theme="ctos"] .hub .seg.on path{fill:#eef3f6}
 .thopt b{font:13px var(--wide);letter-spacing:.08em}
 .thopt small{color:var(--dim);font:12px/1.4 var(--read)}
 
-@media(prefers-reduced-motion:reduce){.hx .scan::after,.ticker .tk,.hx .meter i,.hx .bar3 i,.hx .rank .bar i{animation:none}.hx .btn:hover{animation:none}}
+html.rm .hx .scan::after,html.rm .ticker .tk,html.rm .hx .meter i,html.rm .hx .bar3 i,html.rm .hx .rank .bar i{animation:none}html.rm .hx .btn:hover{animation:none}
 /* v2.11 zoom card in hacker themes */
 .hx .zcard{border-radius:3px;border-color:rgba(var(--accRGB),.45);background:
   linear-gradient(var(--acc),var(--acc)) left top/18px 2px no-repeat,linear-gradient(var(--acc),var(--acc)) left top/2px 18px no-repeat,

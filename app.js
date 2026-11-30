@@ -12,7 +12,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '2.11.0';
+const APP_VERSION = '2.11.1';
 
 // ============ vault: IndexedDB key-value storage ============
 const Vault = (() => {
@@ -118,7 +118,7 @@ function topbar() {
 // boot sequence: glitch + satellite uplink (plays on every fresh launch)
 (() => {
   const boot = $('#boot');
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { boot.remove(); return; }
+  if (document.documentElement.classList.contains('rm')) { boot.remove(); return; }
   const lines = [
     ['> relay satellite', 'LW-SAT/7 FOUND'],
     ['> handshake 2400 baud', 'LOCKED'],
@@ -798,7 +798,7 @@ const TAGS = [
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'still online, Sir?' : h < 12 ? 'good morning, Sir.' : h < 18 ? 'good afternoon, Sir.' : 'good evening, Sir.'; };
 const Home = (() => {
   let on = false, raf = 0, zapT = 0, tagT = 0, traces = [], packets = [], W = 0, H = 0, ctx = null;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = document.documentElement.classList.contains('rm');
   let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   let GO = '61,255,154';
   function layout() {

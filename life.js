@@ -274,7 +274,7 @@ const Reader = (() => {
     s = Math.max(1, Math.min(R.doc.numPages, first(s)));
     const pg = pagesAt(s), leaves = $$('.reader .leaf canvas');
     const snap = dir ? leaves.map(c => c.dataset.blank ? '' : c.toDataURL('image/jpeg', .8)) : null;
-    if (dir && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (dir && !document.documentElement.classList.contains('rm')) {
       // render new pages off-screen, then flip a leaf over
       const tmp = pg.map(() => document.createElement('canvas'));
       for (let i = 0; i < pg.length; i++) { tmp[i].style.cssText = ''; const host = leaves[i].parentElement; const off = document.createElement('div'); off.style.cssText = `position:absolute;visibility:hidden;width:${host.clientWidth}px;height:${host.clientHeight}px`; off.append(tmp[i]); document.body.append(off); await draw(tmp[i], pg[i]); off.remove(); }

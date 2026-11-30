@@ -6,7 +6,7 @@ const THEMES = {
   ctos: { name: 'CTOS GRID', d: 'Ice blue and white on navy. Cold surveillance-system feel.', sw: ['#03070c', '#4fd1ff', '#e8f4ff', '#22405c'] },
   classic: { name: 'CLASSIC', d: 'The original signal green. Quiet and minimal.', sw: ['#050607', '#3dff9a', '#ff4258', '#e6ebee'] }
 };
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduce = () => document.documentElement.classList.contains('rm');
 const cur = () => document.documentElement.dataset.theme || 'dedsec';
 function apply(t, silent) {
   if (!THEMES[t]) t = 'dedsec';
@@ -51,7 +51,7 @@ function graffiti() {
 // ---------- decrypt-scramble on sidebar hover ----------
 const GL = '#$%&*+<>/\\|=?01ABCDEFX';
 function scramble(node) {
-  if (reduce || !node.parentElement || node.parentElement.dataset.scr) return;
+  if (reduce() || !node.parentElement || node.parentElement.dataset.scr) return;
   const txt = node.nodeValue.trim(); if (!txt) return;
   node.parentElement.dataset.scr = 1;
   let i = 0;
@@ -69,7 +69,7 @@ document.addEventListener('mouseover', e => {
 
 // ---------- random glitch bursts on the visible heading ----------
 function burst(now) {
-  if (reduce || !document.documentElement.classList.contains('hx')) return;
+  if (reduce() || !document.documentElement.classList.contains('hx')) return;
   const h = $('.view.on h1:not(.glitch)'); if (!h) return;
   h.classList.remove('gl'); void h.offsetWidth; h.classList.add('gl');
   if (!now && window.SFX && SFX.unlocked() && Math.random() < .3) SFX.play('glitch');
@@ -81,9 +81,12 @@ function rigPanel() {
   const rig = $('#v-rig'); if (!rig) return;
   let el = $('#rigTheme');
   if (!el) { const sub = rig.querySelector('.sub'); sub.insertAdjacentHTML('afterend', '<div class="panel" id="rigTheme" style="padding:18px;margin-bottom:18px;max-width:1100px"></div>'); el = $('#rigTheme'); }
-  el.innerHTML = `<h2 style="margin-bottom:6px">Theme</h2><p class="hint2" style="margin-bottom:12px">Changes the whole look instantly and syncs to your phone.</p><div class="thgrid">${Object.entries(THEMES).map(([k, t]) => `<button class="thopt${cur() === k ? ' on' : ''}" data-theme-pick="${k}"><div class="sw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</div><b>${t.name}</b><small>${t.d}</small></button>`).join('')}</div>`;
+  el.innerHTML = `<h2 style="margin-bottom:6px">Theme</h2><p class="hint2" style="margin-bottom:12px">Changes the whole look instantly and syncs to your phone.</p><div class="row" style="margin:0 0 12px;gap:8px;flex-wrap:wrap"><span class="hint2" style="margin-right:4px">Motion on this device:</span>${[['full', 'Full (all animations)'], ['auto', 'Follow phone setting'], ['off', 'Minimal']].map(([k, l]) => `<button class="chip${motion() === k ? ' on' : ''}" data-motion="${k}">${l}</button>`).join('')}</div><div class="thgrid">${Object.entries(THEMES).map(([k, t]) => `<button class="thopt${cur() === k ? ' on' : ''}" data-theme-pick="${k}"><div class="sw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</div><b>${t.name}</b><small>${t.d}</small></button>`).join('')}</div>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-theme-pick]'); if (b) setTheme(b.dataset.themePick); });
+const motion = () => { try { return localStorage.getItem('lw-motion') || 'full'; } catch (e) { return 'full'; } };
+function applyMotion() { const m = motion(); document.documentElement.classList.toggle('rm', m === 'off' || (m === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches)); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-motion]'); if (!b) return; try { localStorage.setItem('lw-motion', b.dataset.motion); } catch (er) {} applyMotion(); rigPanel(); burst(true); LW.toast(b.dataset.motion === 'off' ? 'Minimal motion' : b.dataset.motion === 'auto' ? 'Following the phone setting' : 'Full motion: every glitch on'); });
 
 // ---------- boot ----------
 apply(cur(), true);

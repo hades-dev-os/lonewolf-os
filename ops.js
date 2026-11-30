@@ -311,7 +311,7 @@ function renderHub() {
     });
     b.nodes.forEach((n, j) => {
       const [x, y] = pts[j], cls = nodeCls(n.k, n);
-      svg += `<g class="nd ${cls}${n.q ? ' qk' : ''}" data-b="${i}" data-n="${j}" tabindex="0" role="button" aria-label="${esc(n.n)}"><circle class="h" cx="${x}" cy="${y}" r="26"/><circle class="c" cx="${x}" cy="${y}" r="15"/><g class="upr" style="transform-origin:${x}px ${y}px"><text class="nnum ${cls}" x="${x}" y="${y + 6}" text-anchor="middle">${n.q ? '⚡' : n.i ? 'i' : j + 1}</text></g><title>${esc(n.n)}: ${esc(n.d)}</title></g>`;
+      svg += `<g class="nd ${cls}${n.q ? ' qk' : ''}" data-b="${i}" data-n="${j}" tabindex="0" role="button" aria-label="${esc(n.n)}"><circle class="hit" cx="${x}" cy="${y}" r="31"/><circle class="h" cx="${x}" cy="${y}" r="26"/><circle class="c" cx="${x}" cy="${y}" r="15"/><g class="upr" style="transform-origin:${x}px ${y}px"><text class="nnum ${cls}" x="${x}" y="${y + 6}" text-anchor="middle">${n.q ? '⚡' : n.i ? 'i' : j + 1}</text></g><title>${esc(n.n)}: ${esc(n.d)}</title></g>`;
     });
     svg += '</g>';
   });
@@ -1218,7 +1218,7 @@ const Saver = (() => {
   function show() {
     if (on) return; on = true; const s = el(); s.hidden = false; layout(); clock(); tip();
     clockT = setInterval(clock, 1000); tipT = setInterval(tip, 20000);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { lt = performance.now(); raf = requestAnimationFrame(frame); }
+    if (!document.documentElement.classList.contains('rm')) { lt = performance.now(); raf = requestAnimationFrame(frame); }
   }
   function hide() { if (!on) return; on = false; el().hidden = true; cancelAnimationFrame(raf); clearInterval(clockT); clearInterval(tipT); last = Date.now(); }
   const idleMin = () => +(local.get('lw-saver') || 0);

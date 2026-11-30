@@ -192,7 +192,7 @@ textarea.inp{font:14px/1.5 var(--mono);min-height:90px;resize:vertical}
 .saver .svtip{max-width:560px;font:14px/1.5 var(--read);color:#9fb0b9;margin-top:14px;min-height:42px}
 .saver small{color:var(--mute);font-size:11px;margin-top:10px}
 .saver.zap .svt{animation:zm .45s steps(3) 1}
-@media(prefers-reduced-motion:reduce){.hub .nd.sel circle.h,.bgame .bn.cur{animation:none}}
+html.rm .hub .nd.sel circle.h,html.rm .bgame .bn.cur{animation:none}
 
 /* ===== v2.11 · spin-and-zoom wheel ===== */
 .hubw{position:relative;overflow:hidden;flex-direction:column}
@@ -242,7 +242,15 @@ textarea.inp{font:14px/1.5 var(--mono);min-height:90px;resize:vertical}
   .znode{grid-template-columns:28px minmax(0,1fr);gap:10px}
   .znode .za{grid-column:2}
 }
-@media(prefers-reduced-motion:reduce){.hubz,.hub .rot,.hub .upr,.zcard{transition:none}}
+html.rm .hubz,html.rm .hub .rot,html.rm .hub .upr,html.rm .zcard{transition:none}
 
 .hub .nd:focus,.hub .seg:focus{outline:none}
 .hub .nd:focus-visible circle.c{stroke:var(--acc,#fff);stroke-width:4}
+
+/* v2.11.1 · one big, even tap target per node (the visible rings stay decorative) */
+.hub .nd circle.hit{fill:transparent;stroke:none;pointer-events:all}
+.hub .nd circle.h,.hub .nd circle.c{pointer-events:none}
+.hub .nd:hover circle.c{r:15}
+.hub .br.on .nd:hover circle.c{r:18}
+.hub .nd:hover circle.c{stroke:var(--acc,#fff);stroke-width:3}
+.hubw.zoom .br:not(.on) .nd{pointer-events:none}
