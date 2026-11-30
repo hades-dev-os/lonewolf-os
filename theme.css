@@ -181,3 +181,9 @@ html[data-theme="ctos"] .hub .seg.on path{fill:#eef3f6}
 .thopt small{color:var(--dim);font:12px/1.4 var(--read)}
 
 @media(prefers-reduced-motion:reduce){.hx .scan::after,.ticker .tk,.hx .meter i,.hx .bar3 i,.hx .rank .bar i{animation:none}.hx .btn:hover{animation:none}}
+/* v2.11 zoom card in hacker themes */
+.hx .zcard{border-radius:3px;border-color:rgba(var(--accRGB),.45);background:
+  linear-gradient(var(--acc),var(--acc)) left top/18px 2px no-repeat,linear-gradient(var(--acc),var(--acc)) left top/2px 18px no-repeat,
+  linear-gradient(var(--go),var(--go)) right bottom/18px 2px no-repeat,linear-gradient(var(--go),var(--go)) right bottom/2px 18px no-repeat,
+  repeating-linear-gradient(0deg,rgba(255,255,255,.015) 0 1px,transparent 1px 4px),rgba(8,5,16,.9);box-shadow:0 0 50px rgba(var(--accRGB),.18)}
+.hx .znode{border-radius:2px}

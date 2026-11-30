@@ -250,16 +250,60 @@ const LAYOUT = {
 };
 let SEL = 0;
 function nodeCls(k, n) { return n && n.i ? 'info' : usedToday(k) ? 'today' : seenEver(k) ? 'seen' : 'never'; }
+// ---- the wheel: tap a segment or node → it spins to the top, zooms in, and a detail card slides up ----
+let ZOOM = null, ROT = 0;                      // ZOOM = { b, n } (n = focused node or null)
+const agoTxt = t => { if (!t || t < 10) return 'never'; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+function statusTxt(n) { if (n.i) return '<span class="zst info">INFO PAGE</span>'; if (n.q) return `<span class="zst qk">⚡ INSTANT ACTION</span>${seenEver(n.k) ? ` <span class="zst">last ${agoTxt(X().seen[n.k])}</span>` : ''}`; const c = nodeCls(n.k); return c === 'today' ? '<span class="zst ok">● DONE TODAY</span>' : c === 'seen' ? `<span class="zst">○ last done ${agoTxt(X().seen[n.k])}</span>` : '<span class="zst off">○ NOT TRIED YET</span>'; }
+function zcardHTML(V) {
+  if (!ZOOM) return '';
+  const B = V[ZOOM.b]; if (!B) return '';
+  const work = B.nodes.filter(n => !n.i), done = work.filter(n => usedToday(n.k)).length;
+  return `<div class="zhead"><button class="btn sm" data-zout>◂ Zoom out</button><div><b>${B.name}</b><small>${esc(B.sub)} · ${done}/${work.length} done today</small></div><div class="row2"><button class="btn sm" data-zstep="-1" aria-label="Previous branch">◂</button><button class="btn sm" data-zstep="1" aria-label="Next branch">▸</button></div></div>
+    <div class="zlist">${B.nodes.map((n, j) => { const cls = nodeCls(n.k, n); return `<div class="znode${ZOOM.n === j ? ' focus' : ''}${n.q ? ' qk' : ''}" data-zn="${j}"><i class="dt ${cls}">${n.q ? '⚡' : n.i ? 'i' : j + 1}</i><div class="zt"><b>${esc(n.n)}</b><span>${esc(n.d)}</span>${statusTxt(n)}</div><div class="za"><button class="btn ${n.q ? '' : 'go'} sm" data-zrun="${j}">${n.q ? '⚡ Do it' : n.i ? 'View' : 'Open ▸'}</button>${cls === 'today' || cls === 'seen' ? `<button class="btn sm" data-rst="${n.k}" title="Clear this mark">↺</button>` : ''}</div></div>`; }).join('')}</div>
+    ${work.some(n => nodeCls(n.k) !== 'never') ? `<button class="btn sm" data-rstb="${ZOOM.b}" style="margin-top:8px">↺ Clear ${B.name} marks</button>` : ''}`;
+}
+function applyZoom(animate) {
+  const w = $('#netHub .hubw'); if (!w) return;
+  const V = VBR(), N = V.length, STEP = 360 / N;
+  if (!animate) w.classList.add('notrans');
+  if (ZOOM) {
+    // shortest spin so the branch lands at the top
+    let target = -ZOOM.b * STEP; while (target - ROT > 180) target -= 360; while (target - ROT < -180) target += 360; ROT = target;
+  } else ROT = Math.round(ROT / 360) * 360;
+  const rot = w.querySelector('.rot'); if (rot) rot.style.transform = `rotate(${ROT}deg)`;
+  w.querySelectorAll('.seg').forEach((g, i) => g.classList.toggle('on', ZOOM ? i === ZOOM.b : i === SEL));
+  w.querySelectorAll('.br').forEach((g, i) => g.classList.toggle('on', ZOOM ? i === ZOOM.b : i === SEL));
+  w.querySelectorAll('.nd').forEach(g => g.classList.toggle('focus', !!ZOOM && +g.dataset.b === ZOOM.b && +g.dataset.n === ZOOM.n));
+  // keep the icons and node labels upright while the wheel turns
+  w.querySelectorAll('.upr').forEach(g => { g.style.transform = `rotate(${-ROT}deg)`; });
+  w.classList.toggle('zoom', !!ZOOM);
+  const card = w.querySelector('.zcard'); card.innerHTML = zcardHTML(V); card.classList.toggle('on', !!ZOOM);
+  const B = V[ZOOM ? ZOOM.b : SEL], work = B.nodes.filter(n => !n.i), done = work.filter(n => usedToday(n.k)).length;
+  const t = w.querySelector('.cname'); if (t) t.textContent = B.name;
+  const s1 = w.querySelector('.csub1'); if (s1) s1.textContent = B.sub;
+  const s2 = w.querySelector('.csub2'); if (s2) { s2.textContent = `${done}/${work.length} done today`; s2.style.fill = done ? 'var(--go)' : '#7d8c99'; }
+  if (ZOOM && ZOOM.n != null) { const f = card.querySelector('.znode.focus'); if (f) card.scrollTop = Math.max(0, f.offsetTop - 70); }
+  if (!animate) requestAnimationFrame(() => requestAnimationFrame(() => w.classList.remove('notrans')));
+}
+function zoomTo(b, n) {
+  const V = VBR(); b = (b + V.length) % V.length;
+  const was = !!ZOOM;
+  ZOOM = { b, n: n == null ? null : n }; SEL = b; local.set('lw-br', V[b].id);
+  sfx(was ? 'tick' : 'whoosh'); applyZoom(true);
+}
+function zoomOut() { if (!ZOOM) return; ZOOM = null; sfx('close'); applyZoom(true); }
 function renderHub() {
   const host = $('#netHub'); if (!host) return;
   const V = VBR(); if (!V.length) { host.innerHTML = '<p class="mut" style="padding:30px">Every feature is hidden. Turn some back on in Rig.</p>'; return; }
   SEL = Math.max(0, V.findIndex(b => b.id === local.get('lw-br')));
+  if (ZOOM && ZOOM.b >= V.length) ZOOM = null;
   const N = V.length, STEP = 360 / N, GAP = N > 8 ? 1.2 : 1.6;
-  let svg = `<svg class="hub" viewBox="28 28 944 944" role="group" aria-label="Network hub">`;
+  let svg = `<svg class="hub" viewBox="28 28 944 944" role="group" aria-label="Network hub"><g class="rot">`;
   svg += `<circle class="ring2" cx="${CX}" cy="${CY}" r="${RO + 20}"/><circle class="ring2" cx="${CX}" cy="${CY}" r="470"/>`;
   V.forEach((b, i) => {
     const th = -90 + i * STEP, L = LAYOUT[b.nodes.length], sc = Math.min(1, STEP / 40);
     const pts = L.p.map(([r, d]) => pol(r, th + d * sc));
+    svg += `<g class="br" data-br="${i}">`;
     L.e.forEach(([f, t]) => {
       const a = f < 0 ? pol(RO, th) : pts[f], z = pts[t];
       const lit = !b.nodes[t].i && usedToday(b.nodes[t].k);
@@ -267,27 +311,25 @@ function renderHub() {
     });
     b.nodes.forEach((n, j) => {
       const [x, y] = pts[j], cls = nodeCls(n.k, n);
-      svg += `<g class="nd ${cls}${n.q ? ' qk' : ''}${i === SEL ? ' sel' : ''}" data-b="${i}" data-n="${j}" tabindex="0" role="button" aria-label="${esc(n.n)}"><circle class="h" cx="${x}" cy="${y}" r="24"/><circle class="c" cx="${x}" cy="${y}" r="${i === SEL ? 18 : 15}"/><title>${esc(n.n)}: ${esc(n.d)}</title></g>`;
-      if (i === SEL) svg += `<text class="nnum ${cls}" x="${x}" y="${y + 6}" text-anchor="middle">${n.q ? '⚡' : n.i ? 'i' : j + 1}</text>`;
+      svg += `<g class="nd ${cls}${n.q ? ' qk' : ''}" data-b="${i}" data-n="${j}" tabindex="0" role="button" aria-label="${esc(n.n)}"><circle class="h" cx="${x}" cy="${y}" r="26"/><circle class="c" cx="${x}" cy="${y}" r="15"/><g class="upr" style="transform-origin:${x}px ${y}px"><text class="nnum ${cls}" x="${x}" y="${y + 6}" text-anchor="middle">${n.q ? '⚡' : n.i ? 'i' : j + 1}</text></g><title>${esc(n.n)}: ${esc(n.d)}</title></g>`;
     });
+    svg += '</g>';
   });
   V.forEach((b, i) => {
     const th = -90 + i * STEP, a0 = th - STEP / 2 + GAP, a1 = th + STEP / 2 - GAP;
     const [x1, y1] = pol(RO, a0), [x2, y2] = pol(RO, a1), [x3, y3] = pol(RI, a1), [x4, y4] = pol(RI, a0);
     const [ix, iy] = pol((RI + RO) / 2, th), isc = N > 8 ? 1.55 : 1.75;
-    svg += `<g class="seg${i === SEL ? ' on' : ''}" data-seg="${i}" tabindex="0" role="button" aria-label="${b.name}"><path d="M${x1} ${y1}A${RO} ${RO} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${RI} ${RI} 0 0 0 ${x4} ${y4}Z"/><g transform="translate(${ix - 12 * isc} ${iy - 12 * isc}) scale(${isc})">${ICON[b.id]}</g></g>`;
+    svg += `<g class="seg" data-seg="${i}" tabindex="0" role="button" aria-label="${b.name}"><path d="M${x1} ${y1}A${RO} ${RO} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${RI} ${RI} 0 0 0 ${x4} ${y4}Z"/><g class="upr" style="transform-origin:${ix}px ${iy}px"><g transform="translate(${ix - 12 * isc} ${iy - 12 * isc}) scale(${isc})">${ICON[b.id]}</g></g></g>`;
   });
-  const B = V[SEL], work = B.nodes.filter(n => !n.i);
-  const done = work.filter(n => usedToday(n.k)).length;
-  svg += `<circle class="ctr" cx="${CX}" cy="${CY}" r="${RI - 12}"/><text class="cname" x="${CX}" y="${CY - 6}" text-anchor="middle">${B.name}</text><text class="csub" x="${CX}" y="${CY + 22}" text-anchor="middle">${esc(B.sub)}</text><text class="csub" x="${CX}" y="${CY + 46}" text-anchor="middle" style="fill:${done ? 'var(--go)' : '#7d8c99'}">${done}/${work.length} done today</text></svg>`;
+  svg += `</g><circle class="ctr" cx="${CX}" cy="${CY}" r="${RI - 12}"/><text class="cname" x="${CX}" y="${CY - 6}" text-anchor="middle"></text><text class="csub csub1" x="${CX}" y="${CY + 22}" text-anchor="middle"></text><text class="csub csub2" x="${CX}" y="${CY + 46}" text-anchor="middle"></text></svg>`;
   const op = opsState();
-  host.innerHTML = `<div class="hubw">${svg}</div><div class="hubside">
+  host.innerHTML = `<div class="hubw"><div class="hubz">${svg}</div><div class="zcard"></div><p class="zhint">Tap a segment or a node to zoom in</p></div><div class="hubside">
     <div class="hud"><h3>OPERATOR // HADES</h3>${tracksHTML()}</div>
-    <div class="hud"><h3>${B.name}</h3><div class="blist">${B.nodes.map((n, j) => { const cls = nodeCls(n.k, n); return `<div class="bwrap"><button class="bnode${n.q ? ' qk' : ''}" data-b="${SEL}" data-n="${j}"><i class="dt ${cls}">${n.q ? '⚡' : n.i ? 'i' : j + 1}</i><div><b>${esc(n.n)}</b><span>${esc(n.d)}</span></div></button>${cls === 'today' || cls === 'seen' ? `<button class="brst" data-rst="${n.k}" title="Clear this mark" aria-label="Clear mark on ${esc(n.n)}">↺</button>` : ''}</div>`; }).join('')}</div>
-    ${work.some(n => nodeCls(n.k) !== 'never') ? `<button class="btn sm" data-rstb="${SEL}" style="margin-top:10px">↺ Clear ${B.name} marks</button>` : ''}</div>
-    <div class="hud"><h3>DAILY OPS ${op.done}/3${op.paid ? ' ✓' : ''}</h3><div class="hubleg"><span><i style="background:var(--go)"></i>done today</span><span><i style="background:#f4f7f9"></i>done before</span><span><i style="background:#050607"></i>not yet</span><span><i class="lgi"></i>info page</span><span>⚡ instant action</span></div><p class="mut" style="margin:8px 0 0">Dots only light up when you actually do the work (answer, run, read, log…), never just by opening something. ⚡ nodes act straight from the wheel. ↺ clears a dot; XP and progress stay.</p><button class="btn sm red" id="rstAll" style="margin-top:10px">Clear ALL network marks</button></div></div>`;
+    <div class="hud"><h3>DAILY OPS ${op.done}/3${op.paid ? ' ✓' : ''}</h3>${opsHTML(true)}</div>
+    <div class="hud"><h3>LEGEND</h3><div class="hubleg"><span><i style="background:var(--go)"></i>done today</span><span><i style="background:#f4f7f9"></i>done before</span><span><i style="background:#050607"></i>not yet</span><span><i class="lgi"></i>info page</span><span>⚡ instant action</span></div><p class="mut" style="margin:8px 0 0">Dots only light up from real work, never just by opening something. ↺ clears a dot; XP and progress stay. ← → switch branch, Esc zooms out.</p><button class="btn sm red" id="rstAll" style="margin-top:10px">Clear ALL network marks</button></div></div>`;
+  applyZoom(false);
 }
-function pick(i, silent) { const V = VBR(); SEL = (i + V.length) % V.length; local.set('lw-br', V[SEL].id); if (!silent) sfx('tick'); renderHub(); }
+function pick(i, silent) { const V = VBR(); SEL = (i + V.length) % V.length; local.set('lw-br', V[SEL].id); if (!silent) sfx('tick'); if (ZOOM) zoomTo(SEL); else applyZoom(true); }
 let rstArm = 0;
 document.addEventListener('click', e => {
   if (!e.target.closest('#netHub')) return;
@@ -297,16 +339,24 @@ document.addEventListener('click', e => {
     if (!rstArm) { rstArm = 1; e.target.textContent = 'Click again to clear every dot'; setTimeout(() => { rstArm = 0; const b = $('#rstAll'); if (b) b.textContent = 'Clear ALL network marks'; }, 3500); return; }
     rstArm = 0; clearMark(BR.flatMap(b => b.nodes.map(n => n.k))); sfx('glitch'); LW.toast('All marks cleared'); return renderHub();
   }
-  const s = e.target.closest('[data-seg]'); if (s) return pick(+s.dataset.seg);
-  const n = e.target.closest('[data-n]'); if (n) { const b = VBR()[+n.dataset.b], node = b && b.nodes[+n.dataset.n]; if (!node) return; sfx('granted'); node.run(); }
+  if (e.target.closest('[data-zout]')) return zoomOut();
+  const st = e.target.closest('[data-zstep]'); if (st && ZOOM) return zoomTo(ZOOM.b + +st.dataset.zstep);
+  const run = e.target.closest('[data-zrun]'); if (run && ZOOM) { const node = VBR()[ZOOM.b].nodes[+run.dataset.zrun]; if (!node) return; sfx('granted'); node.run(); return; }
+  const zn = e.target.closest('[data-zn]'); if (zn && ZOOM) { ZOOM.n = +zn.dataset.zn; return applyZoom(true); }
+  const s = e.target.closest('svg [data-seg]'); if (s) return zoomTo(+s.dataset.seg);
+  const n = e.target.closest('svg [data-n]'); if (n) return zoomTo(+n.dataset.b, +n.dataset.n);
+  if (ZOOM && e.target.closest('.hubz')) zoomOut();             // tap empty space on the zoomed wheel = back
 });
 document.addEventListener('keydown', e => {
   if (!$('#v-net').classList.contains('on')) return;
   if (e.target.matches('input,textarea,select')) return;
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); pick(SEL + 1); }
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); pick(SEL - 1); }
+  if (e.key === 'Escape' && ZOOM) { e.preventDefault(); return zoomOut(); }
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); ZOOM ? zoomTo(ZOOM.b + 1) : pick(SEL + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); ZOOM ? zoomTo(ZOOM.b - 1) : pick(SEL - 1); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('svg [data-seg], svg [data-n]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
 });
+// leaving the Network always comes back zoomed-out
+new MutationObserver(() => { if (!$('#v-net').classList.contains('on') && ZOOM) ZOOM = null; }).observe($('#v-net'), { attributes: true, attributeFilter: ['class'] });
 LW.onView('net', renderHub);
 // the Network only lights up from real work (app.js reports actions here)
 const BUMP_NODE = { card: 'burner', drill: 'wbdrill', mission: 'wbmis', run: 'wbrun', read: 'intel', hack: 'intel', ask: 'ask' };
