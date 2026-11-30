@@ -58,10 +58,12 @@ $('#rgTest').addEventListener('click', async () => {
 function mergeState(a, b) {
   const out = clone(a); b = b || {};
   // XP = earned − lost (both only grow), so deductions survive a sync
-  const gain = x => x.xpGain != null ? x.xpGain : (x.xp || 0);
-  out.xpGain = Math.max(gain(a || {}), gain(b));
-  out.xpLoss = Math.max((a || {}).xpLoss || 0, b.xpLoss || 0);
-  out.xp = Math.max(0, out.xpGain - out.xpLoss);
+  // per-device XP: each device's own counters only grow, so take the max per device and add the devices up
+  const xd = x => x.xpd || { base: { g: x.xpGain != null ? x.xpGain : (x.xp || 0), l: x.xpLoss || 0 } };
+  const XA = xd(a || {}), XB = xd(b); out.xpd = {};
+  new Set([...Object.keys(XA), ...Object.keys(XB)]).forEach(k => { const p = XA[k] || {}, q = XB[k] || {}; out.xpd[k] = { g: Math.max(p.g || 0, q.g || 0), l: Math.max(p.l || 0, q.l || 0) }; });
+  let G = 0, Lo = 0; Object.values(out.xpd).forEach(v => { G += v.g; Lo += v.l; });
+  out.xpGain = G; out.xpLoss = Lo; out.xp = Math.max(0, G - Lo);
   out.days = out.days || {};
   Object.entries(b.days || {}).forEach(([k, d]) => {
     const o = out.days[k] || (out.days[k] = {});
@@ -289,7 +291,7 @@ async function syncNow(loud) {
   }
   syncing = false;
 }
-LW.on('save', () => { if (applying || !local.get('lw-sb-on')) return; clearTimeout(syncT); syncT = setTimeout(syncNow, 8000); });
+LW.on('save', () => { if (applying || !local.get('lw-sb-on')) return; clearTimeout(syncT); syncT = setTimeout(syncNow, LW.sync && LW.sync.fast ? 1200 : 8000); });
 addEventListener('online', () => setTimeout(syncNow, 1500));
 // push when you leave the app, pull when you come back to it
 document.addEventListener('visibilitychange', () => {
@@ -299,7 +301,9 @@ document.addEventListener('visibilitychange', () => {
   else setTimeout(syncNow, 600);
 });
 // and check every 2 minutes while the app is open
-setInterval(() => { if (document.visibilityState === 'visible' && local.get('lw-sb-on')) syncNow(); }, 120000);
+setInterval(() => { if (document.visibilityState === 'visible' && local.get('lw-sb-on') && !(LW.sync && LW.sync.fast)) syncNow(); }, 120000);
+// with other devices online (Hub), check every 30 s as a safety net on top of the live channel
+setInterval(() => { if (document.visibilityState === 'visible' && local.get('lw-sb-on') && LW.sync && LW.sync.fast) syncNow(); }, 30000);
 LW.on('ready', () => {
   renderRig();
   readLink();
@@ -314,5 +318,5 @@ document.querySelectorAll('[data-sfx]').forEach(b => b.addEventListener('click',
 function renderSfx() { $('#sfxOn').checked = SFX.on; $('#sfxVol').value = SFX.volume(); }
 LW.on('ready', renderSfx);
 LW.onView('rig', () => { renderRig(); renderSfx(); });
-LW.sync = { now: syncNow, mergeState, mergeVault };
+LW.sync = { now: syncNow, mergeState, mergeVault, client, on: () => !!local.get('lw-sb-on'), fast: false };
 }

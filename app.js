@@ -12,7 +12,9 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '2.11.1';
+const APP_VERSION = '3.0.0';
+// this device's id (shared by the browser and the installed app on the same device)
+const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
 // ============ vault: IndexedDB key-value storage ============
 const Vault = (() => {
@@ -77,12 +79,18 @@ function checkContract() {
     setTimeout(() => addXP(50, 'CONTRACT COMPLETE'), 900);
   }
 }
-function normXP(st) { if (st.xpGain == null) st.xpGain = st.xp || 0; if (st.xpLoss == null) st.xpLoss = 0; st.xp = Math.max(0, st.xpGain - st.xpLoss); return st; }
+// XP is kept per device ({device: {g: gained, l: lost}}) and added up, so several devices can earn at the same time
+function normXP(st) {
+  if (!st.xpd) st.xpd = { base: { g: st.xpGain != null ? st.xpGain : (st.xp || 0), l: st.xpLoss || 0 } };
+  let g = 0, l = 0; Object.values(st.xpd).forEach(v => { g += (v && v.g) || 0; l += (v && v.l) || 0; });
+  st.xpGain = g; st.xpLoss = l; st.xp = Math.max(0, g - l); return st;
+}
 function addXP(n, msg, bad) {
   const before = rankOf(S.xp)[1];
   normXP(S);
-  if (n > 0) S.xpGain += n; else S.xpLoss += -n;
-  S.xp = Math.max(0, S.xpGain - S.xpLoss);
+  const me = (S.xpd[DEV] ||= { g: 0, l: 0 });
+  if (n > 0) me.g += n; else me.l += -n;
+  normXP(S);
   if (window.LW && LW.onXP) LW.onXP(n);
   const after = rankOf(S.xp)[1];
   if (msg) toast(msg + (n ? ` ${n > 0 ? '+' : ''}${n} XP` : ''), bad);
@@ -228,6 +236,7 @@ function openNode(id) {
   NODE = n.id;
   const st = (M().nodes[n.id] ||= {});
   try { localStorage.setItem('lw-lastnode', JSON.stringify({ mod: MOD.id, id: n.id })); } catch (e) {}
+  (S.x ||= {}).lastnode = { mod: MOD.id, id: n.id, t: Date.now() };   // synced: "last note" is the same on every device
   CODES = [];
   const body = marked.parse(n.md || '');
   const cardCount = MOD.cards.filter(c => c.node === n.id).length;
@@ -937,6 +946,7 @@ $('#brandBtn').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key
 // ============ public API for forge.js / rig.js ============
 window.LW = {
   version: APP_VERSION,
+  dev: DEV,
   esc, toast, copyText, addXP, save, go,
   get S() { return S; },
   get MOD() { return MOD; },
@@ -982,7 +992,7 @@ window.LW = {
   openChal: id => { go('terminal'); openChal(id); },
   openScratch: () => { go('terminal'); openScratch(S.drafts['t:' + MOD.id + ':scratch'] || null); },
   async markLastRead() {
-    let l = null; try { l = JSON.parse(localStorage.getItem('lw-lastnode') || 'null'); } catch (e) {}
+    let l = (S.x && S.x.lastnode) || null; if (!l) { try { l = JSON.parse(localStorage.getItem('lw-lastnode') || 'null'); } catch (e) {} }
     if (!l || !MODS.some(m => m.id === l.mod)) return null;
     if (!MOD || MOD.id !== l.mod) await loadModule(l.mod);
     const n = MOD.nodes.find(x => x.id === l.id); if (!n) return null;

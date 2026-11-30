@@ -90,6 +90,10 @@ const S = {
   scan() { for (let i = 0; i < 5; i++) tone({ f: 1500 + Math.random() * 2500, t: i * 0.03, d: 0.012, type: 'square', g: 0.014 }); },
   whoosh() { noise({ d: 0.22, g: 0.06, f: 300, f2: 6000, q: 0.8 }); },
   popup() { crunch(0, 0.06, 0.03, 1500, 4000); tone({ f: 1046, t: 0.06, d: 0.09, type: 'triangle', g: 0.08 }); tone({ f: 1568, t: 0.12, d: 0.12, type: 'triangle', g: 0.07 }); },
+  ping() { // sonar: "I'm this screen"
+    tone({ f: 1480, d: 0.6, type: 'sine', g: 0.22, a: 0.005 }); tone({ f: 1480, t: 0.32, d: 0.5, type: 'sine', g: 0.08 }); tone({ f: 2960, d: 0.25, type: 'sine', g: 0.05 });
+  },
+  link() { tone({ f: 660, d: 0.06, type: 'triangle', g: 0.07 }); tone({ f: 990, t: 0.07, d: 0.08, type: 'triangle', g: 0.07 }); },
   uplink() { // satellite connection: carrier, handshake chirps, static, lock
     tone({ f: 60, f2: 90, d: 2.2, type: 'sine', g: 0.12, a: 0.3 });                       // carrier hum
     noise({ d: 2.0, g: 0.05, f: 1500, q: 0.7 });                                          // static bed

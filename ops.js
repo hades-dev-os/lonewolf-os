@@ -20,7 +20,7 @@ const fmt = s => { s = Math.max(0, Math.round(s)); return `${String(Math.floor(s
 // ================= state (lives in LW.S.x so it syncs) =================
 function X() {
   const s = LW.S, x = (s.x ||= {});
-  for (const k of ['tx', 'tg', 'tl', 'min', 'cnt', 'tasks', 'habits', 'hlog', 'heist', 'snap', 'opsPaid', 'seen', 'manual', 'reset', 'sess', 'dg', 'dl', 'deb', 'books', 'prs', 'ink', 'badges', 'wrapSeen', 'papers', 'pat', 'pdone']) x[k] ||= {};
+  for (const k of ['tx', 'tg', 'tl', 'min', 'cnt', 'tasks', 'habits', 'hlog', 'heist', 'snap', 'opsPaid', 'seen', 'manual', 'reset', 'sess', 'dg', 'dl', 'deb', 'books', 'prs', 'ink', 'badges', 'wrapSeen', 'papers', 'pat', 'pdone', 'devs']) x[k] ||= {};
   x.jr ||= { items: {} }; x.jr.items ||= {};
   return x;
 }
@@ -65,18 +65,21 @@ const TRACKS = {
   life: { name: 'LIFE', long: 'Life ops, habits, tasks', c: '#ffc24a', ranks: LAD(['Civilian', 'Operative', 'Handler', 'Fixer', 'Ghost', 'Mastermind', 'Legend']) }
 };
 const TR = Object.keys(TRACKS);
-const xpOf = t => { if (t === 'uni') return LW.S.xp || 0; const x = X(); const g = x.tg[t] != null ? x.tg[t] : (x.tx[t] || 0); return Math.max(0, g - (x.tl[t] || 0)); };
+// per-device counters: key "track" = old shared total, "track@device" = what each device earned since v3
+const DEV = LW.dev || 'dx';
+const sumKey = (o, t) => Object.entries(o || {}).reduce((a, [k, v]) => a + ((k === t || k.startsWith(t + '@')) ? (+v || 0) : 0), 0);
+const xpOf = t => { if (t === 'uni') return LW.S.xp || 0; const x = X(); const base = x.tg[t] != null ? 0 : (x.tx[t] || 0); return Math.max(0, base + sumKey(x.tg, t) - sumKey(x.tl, t)); };
 function rankIn(t, xp) { const L = TRACKS[t].ranks; let r = L[0], nx = null; for (let i = 0; i < L.length; i++) if (xp >= L[i][0]) { r = L[i]; nx = L[i + 1] || null; } return { base: r[0], name: r[1], next: nx, pct: nx ? Math.min(100, (xp - r[0]) / (nx[0] - r[0]) * 100) : 100 }; }
 // ---- daily XP ledger + Signal model ----
 let XPDAY = null;
-function recordDay(t, n, d) { const x = X(), k = n > 0 ? 'dg' : 'dl', r = (x[k][d] ||= {}); r[t] = (r[t] || 0) + Math.abs(n); }
+function recordDay(t, n, d) { const x = X(), k = n > 0 ? 'dg' : 'dl', r = (x[k][d] ||= {}), key = t + '@' + DEV; r[key] = (r[key] || 0) + Math.abs(n); }
 LW.onXP = n => recordDay('uni', n, XPDAY || day());
 const FORM = [0, 60, 180, 400, 750, 1200, 1800];          // rank thresholds on the last 30 active days
 const TARGET7 = { uni: 350, gym: 240, read: 210, write: 200, life: 140 };  // a "full" 7-day signal
 const SEASON = () => (X().season ||= { mode: 'semester', paused: {}, ranges: {}, t: 0 });
 const isPaused = t => !!(SEASON().paused || {})[t];
 const pausedOn = (t, d) => ((SEASON().ranges || {})[t] || []).some(([f, to]) => d >= f && (!to || d <= to));
-const dayNet = (d, t) => Math.max(0, ((X().dg[d] || {})[t] || 0) - ((X().dl[d] || {})[t] || 0));
+const dayNet = (d, t) => Math.max(0, sumKey(X().dg[d], t) - sumKey(X().dl[d], t));
 function activeDays(t, n) { const out = [], d = new Date(); for (let i = 0; i < 400 && out.length < n; i++) { const k = dkey(d); if (!pausedOn(t, k)) out.push(k); d.setDate(d.getDate() - 1); } return out; }
 const sumNet = (t, n) => activeDays(t, n).reduce((a, d) => a + dayNet(d, t), 0);
 const sig = t => { const v = sumNet(t, 7); return { v, pct: Math.min(100, v / TARGET7[t] * 100) }; };
@@ -113,9 +116,9 @@ function addT(t, n, msg, d) {
   if (t === 'uni') { XPDAY = d || null; LW.addXP(n, msg); XPDAY = null; LW.save(); return; }
   recordDay(t, n, d || day());
   const before = formRank(t).name;
-  const x = X(); if (x.tg[t] == null) x.tg[t] = x.tx[t] || 0;
-  if (n > 0) x.tg[t] += n; else x.tl[t] = (x.tl[t] || 0) - n;
-  x.tx[t] = xpOf(t);
+  const x = X(), key = t + '@' + DEV;
+  if (x.tg[t] == null) x.tg[t] = x.tx[t] || 0;          // freeze the pre-v3 total as the shared base
+  if (n > 0) x.tg[key] = (x.tg[key] || 0) + n; else x.tl[key] = (x.tl[key] || 0) - n;
   const after = formRank(t).name;
   if (msg) LW.toast(`${TRACKS[t].name} ${n > 0 ? '+' : ''}${n} XP · ${msg}`, n < 0);
   if (n > 0 && after !== before) setTimeout(() => { LW.toast(`${TRACKS[t].name} RANK UP // ${after}`); sfx('rankup'); }, 1600);
@@ -137,13 +140,8 @@ LW.mergeOps = (out, a, b) => {
   const A = a.x || {}, B = b.x || {}; if (!a.x && !b.x) return;
   const o = out.x = JSON.parse(JSON.stringify(A));
   const sub = k => (o[k] ||= {});
-  const G = x => Object.assign({}, x.tx || {}, x.tg || {});
-  const ga = G(A), gb = G(B); sub('tg'); sub('tl'); sub('tx');
-  new Set([...Object.keys(ga), ...Object.keys(gb), ...Object.keys(B.tl || {})]).forEach(k => {
-    o.tg[k] = Math.max(ga[k] || 0, gb[k] || 0);
-    o.tl[k] = Math.max((A.tl || {})[k] || 0, (B.tl || {})[k] || 0);
-    o.tx[k] = Math.max(0, o.tg[k] - o.tl[k]);
-  });
+  sub('tg'); sub('tl'); sub('tx');
+  ['tg', 'tl', 'tx'].forEach(K => new Set([...Object.keys(A[K] || {}), ...Object.keys(B[K] || {})]).forEach(k => { o[K][k] = Math.max((A[K] || {})[k] || 0, (B[K] || {})[k] || 0); }));
   ['min', 'cnt'].forEach(K => Object.entries(B[K] || {}).forEach(([d, r]) => { const t = (sub(K)[d] ||= {}); Object.entries(r || {}).forEach(([k, v]) => { t[k] = Math.max(t[k] || 0, v || 0); }); }));
   ['tasks', 'habits'].forEach(K => Object.entries(B[K] || {}).forEach(([id, v]) => { const cur = sub(K)[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o[K][id] = v; }));
   Object.entries(B.hlog || {}).forEach(([d, r]) => { const t = (sub('hlog')[d] ||= {}); Object.entries(r || {}).forEach(([id, v]) => { if (!t[id] || (v.t || 0) > (t[id].t || 0)) t[id] = v; }); });
@@ -155,11 +153,11 @@ LW.mergeOps = (out, a, b) => {
   const bj = B.jr || {};
   if (!o.jr.ver && bj.ver) { o.jr.ver = bj.ver; o.jr.salt = bj.salt; }
   Object.entries(bj.items || {}).forEach(([id, v]) => { const cur = o.jr.items[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o.jr.items[id] = v; });
-  ['sess', 'books', 'prs', 'ink', 'papers', 'pat'].forEach(K => Object.entries(B[K] || {}).forEach(([id, v]) => { const cur = sub(K)[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o[K][id] = v; }));
+  ['sess', 'books', 'prs', 'ink', 'papers', 'pat', 'devs', 'pdone'].forEach(K => Object.entries(B[K] || {}).forEach(([id, v]) => { const cur = sub(K)[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o[K][id] = v; }));
   ['dg', 'dl'].forEach(K => Object.entries(B[K] || {}).forEach(([d, r]) => { const t = (sub(K)[d] ||= {}); Object.entries(r || {}).forEach(([k, v]) => { t[k] = Math.max(t[k] || 0, v || 0); }); }));
   Object.entries(B.deb || {}).forEach(([d, r]) => { const t = (sub('deb')[d] ||= {}); Object.entries(r || {}).forEach(([q, v]) => { if (!t[q] || (v.t || 0) > (t[q].t || 0)) t[q] = v; }); });
-  ['badges', 'wrapSeen', 'pdone'].forEach(K => Object.entries(B[K] || {}).forEach(([k, v]) => { if (v) sub(K)[k] = v; }));
-  ['season', 'notif', 'ui'].forEach(K => { if (B[K] && (!o[K] || (B[K].t || 0) > (o[K].t || 0))) o[K] = B[K]; });
+  ['badges', 'wrapSeen'].forEach(K => Object.entries(B[K] || {}).forEach(([k, v]) => { if (v) sub(K)[k] = v; }));
+  ['season', 'notif', 'ui', 'lastnode'].forEach(K => { if (B[K] && (!o[K] || (B[K].t || 0) > (o[K].t || 0))) o[K] = B[K]; });
 };
 
 // ================= NETWORK HUB (radial) =================
@@ -221,10 +219,11 @@ const BR = [
     { k: 'hash', f: 'cipher', n: 'Hash', d: 'SHA family + the avalanche effect', run: () => openOp('cipher', 'hash') },
     { k: 'pass', f: 'cipher', n: 'Password Forge', d: 'Generate and test passwords', run: () => openOp('cipher', 'pass') },
     { k: 'manual', f: 'manual', n: 'Field Manual', d: 'Lights up when you mark an entry studied', run: () => openOp('manual') }] },
-  { id: 'focus', name: 'FOCUS', sub: 'lock-in · infiltration · saver', nodes: [
+  { id: 'focus', name: 'FOCUS', sub: 'lock-in · infiltration · hub', nodes: [
     { k: 'lockin', f: 'lockin', n: 'LOCK-IN', d: 'Full HUD mode: missions, timer, comms', run: () => LW.lockin && LW.lockin.setup() },
     { k: 'focus', f: 'focus', n: 'Infiltration', d: 'Lights up when a run completes', run: () => openOp('focus') },
-    { k: 'saver', f: 'saver', n: 'Screensaver', d: 'Glitch clock for idle time', run: () => openOp('saver') }] }
+    { k: 'saver', f: 'saver', n: 'Screensaver', d: 'Glitch clock for idle time', run: () => openOp('saver') },
+    { k: 'hub', f: 'hub', i: 1, n: 'Hub', d: 'Your devices, live: ping, send screen', run: () => openOp('hub') }] }
 ];
 // features you can hide in Rig (sidebar tabs + wheel nodes + home cards)
 const FEATURES = [
@@ -234,7 +233,7 @@ const FEATURES = [
   ['boss', 'Exam Bosses'], ['heist', 'Heist'], ['bounties', 'Weekly Bounties'], ['log', 'Breach log', 'log'], ['wrapped', 'Weekly Wrapped'],
   ['debrief', 'Debrief'], ['tasks', 'Tasks'], ['habits', 'Habits'], ['gymlab', 'Gym Lab'], ['tracks', 'Tracks & Seasons'],
   ['library', 'Library'], ['ink', 'Ink Log'], ['journal', 'Journal / Vault'], ['cipher', 'Cipher Lab'], ['manual', 'Field Manual'],
-  ['lockin', 'Lock-in'], ['focus', 'Infiltration timer'], ['saver', 'Screensaver']
+  ['lockin', 'Lock-in'], ['focus', 'Infiltration timer'], ['saver', 'Screensaver'], ['hub', 'Hub (multi-device)']
 ];
 const UI = () => (X().ui ||= { hide: {}, t: 0 });
 const hidden = f => !!(UI().hide || {})[f];

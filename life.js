@@ -626,6 +626,7 @@ const Lock = (() => {
     try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { if (L) L.wake = w; }).catch(() => {}); } catch (e) {}
     document.body.classList.add('locked-in');
     build(); feed(); comms('Systems green. Mission feed is live, Sir.');
+    LW.hub && LW.hub.lockin('start', { t0: L.t0, end: L.end, min: L.min, tr: L.tr });
     L.tick = setInterval(tick, 1000); L.feedT = setInterval(feed, 30000);
     btn();
   }
@@ -680,8 +681,7 @@ const Lock = (() => {
     s.innerHTML = TR.filter(t => !O.isPaused(t)).map(t => `<div class="row2" style="justify-content:space-between"><span>${O.trDot(t)}${TRACKS[t].name}</span><b style="color:${TRACKS[t].c}">+${O.todayXP(t)}</b></div>`).join('') +
       `<div class="mut" style="margin-top:6px">this session: ${(r.cards || 0) - L.c0} cards · ${(r.drills || 0) - L.d0} drills · ${(r.missions || 0) - L.m0} missions</div>`;
   }
-  async function feed() {
-    if (!L) return;
+  async function buildItems() {
     const items = [];
     const mods = LW.modules().map(m => ({ m, ex: (LW.S.exams || {})[m.id] })).sort((a, b) => (a.ex || '9') < (b.ex || '9') ? -1 : 1);
     if (!O.isPaused('uni')) for (const { m, ex } of mods.slice(0, 3)) {
@@ -702,10 +702,15 @@ const Lock = (() => {
     const h = new Date().getHours();
     if (h >= 18 && debStatus(day()).done < debStatus(day()).n) items.push({ t: 'File tonight\'s Debrief', s: 'Life', go: () => openOp('debrief') });
     if (!O.isPaused('read')) { const b = books().filter(b => !b.done && b.kind === 'pdf').sort((a, c) => (c.t || 0) - (a.t || 0))[0]; if (b) items.push({ t: `Continue “${clip(b.title, 28)}”`, s: 'Library', go: () => Reader.open(b.id) }); }
-    const f = $('#lkFeed'); if (!f) return;
-    L.items = items.slice(0, 6);
+    return items.slice(0, 6);
+  }
+  async function feed() {
+    if (!L) return;
+    const items = await buildItems();
+    const f = $('#lkFeed'); if (!f || !L) return;
+    L.items = items;
     f.innerHTML = L.items.map((x, i) => `<button class="lkm" data-lk="${i}"><b>${esc(x.t)}</b><small>${esc(x.s)}</small><span>ENGAGE ▸</span></button>`).join('') || '<p class="mut">All clear. Nothing left in the queue, Sir. Impressive.</p>';
-    if (!L.said.first && L.items[0]) { L.said.first = 1; setTimeout(() => comms(`First target: ${L.items[0].t.toLowerCase()}. I'd start there, Sir.`, true), 2600); }
+    if (!L.said.first && L.items[0]) { L.said.first = 1; const ft = L.items[0].t; setTimeout(() => { if (L) comms(`First target: ${ft.toLowerCase()}. I'd start there, Sir.`, true); }, 2600); }
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-lk]'); if (b && L && L.items[+b.dataset.lk]) { sfx('granted'); L.items[+b.dataset.lk].go(); } });
   function comms(text, voice) {
@@ -715,6 +720,7 @@ const Lock = (() => {
     let i = 0; const tt = setInterval(() => { i += 2; row.innerHTML = `<small>${ts}</small> ${esc(text.slice(0, i))}`; if (i >= text.length) clearInterval(tt); }, 18);
     while (c.children.length > 8) c.lastChild.remove();
     if (voice) speak(text);
+    LW.hub && LW.hub.lockin('comms', { text });
   }
   function pop(big, small) {
     const p = document.createElement('div'); p.className = 'lkpop';
@@ -735,6 +741,7 @@ const Lock = (() => {
     if (why !== 'broken' && mins >= 5) { logged = mins; O.addSession(tr, mins, mins, 'lockin', null, null); }
     const gain = xpNow() - L.xp0, cards = (r.cards || 0) - L.c0;
     document.body.classList.remove('locked-in'); const h = $('#lkHud'); if (h) h.remove();
+    LW.hub && LW.hub.lockin('end', { mins, why });
     L = null; btn();
     const m = document.createElement('div'); m.className = 'lkmodal';
     m.innerHTML = `<div class="lkbox"><div class="glitch" data-t="${why === 'broken' ? 'STEALTH BROKEN' : 'LOCK-IN COMPLETE'}" style="${why === 'broken' ? 'color:var(--red)' : ''}">${why === 'broken' ? 'STEALTH BROKEN' : 'LOCK-IN COMPLETE'}</div>
@@ -751,7 +758,7 @@ const Lock = (() => {
     b.classList.toggle('live', !!L); b.querySelector('span').textContent = L ? 'End lock-in' : 'Lock-in';
   }
   setTimeout(btn, 0);
-  return { setup, start, stop: () => stop('manual'), get active() { return !!L; } };
+  return { setup, start, stop: () => stop('manual'), get active() { return !!L; }, get state() { return L ? { t0: L.t0, end: L.end, min: L.min, tr: L.tr } : null; }, items: buildItems };
 })();
 LW.lockin = Lock;
 LW.life = { resumeBook() { const b = books().filter(x => x.kind === 'pdf' && !x.done).sort((a, c) => (c.t || 0) - (a.t || 0))[0]; if (!b) return LW.toast('No PDF book in the Library yet', true); Reader.open(b.id).catch(() => openOp('library')); } };
