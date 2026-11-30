@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LONEWOLF OS</title>
-<meta name="theme-color" content="#050607">
+<meta name="theme-color" content="#07050c">
+<script>(function(){var t="dedsec";try{t=localStorage.getItem("lw-theme")||"dedsec"}catch(e){}var h=document.documentElement;h.dataset.theme=t;if(t!=="classic")h.classList.add("hx")})()</script>
 <meta name="description" content="Hades's personal study rig.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" type="image/png">
@@ -14,6 +15,7 @@
 <link rel="stylesheet" href="libs/cm/codemirror.css">
 <link rel="stylesheet" href="ops.css">
 <link rel="stylesheet" href="life.css">
+<link rel="stylesheet" href="theme.css">
 <style>
 /* VOICE everyday study tool with the swagger of a hacker's rig; quiet when reading, loud when you win
    IDEA a lone-wolf operator's terminal: his own wolf-circuit emblem, node map, burner phone, black notebook
@@ -466,40 +468,9 @@ h2{font:500 18px/1.3 var(--mono);margin:0}
 
     <section class="view" id="v-forge">
       <h1>Forge</h1>
-      <p class="sub">Turn notes into modules. Packs and notes are checked before anything touches your vault.</p>
-      <div class="forge">
-        <div class="fcol">
-          <div class="panel fbox">
-            <h2>1 · Load a pack</h2>
-            <p class="hint2">A <code>.lwpack.json</code> file from Claude, Gemini or a backup. Or paste the JSON.</p>
-            <div class="row"><label class="btn" for="fPackFile">Choose pack file</label><input type="file" id="fPackFile" accept=".json,.lwpack,application/json" hidden></div>
-            <textarea class="ta" id="fPackText" placeholder='{"format":"lwpack", ...}' aria-label="Pack JSON"></textarea>
-            <div class="row"><button class="btn go" id="fPackCheck">Check pack</button></div>
-          </div>
-          <div class="panel fbox">
-            <h2>2 · Copy Forge prompt (best quality)</h2>
-            <p class="hint2">Copies instructions for an AI. Paste them into the chat with your notes attached, then load the pack it returns in step 1.</p>
-            <div class="grid2">
-              <label>Target<select class="inp" id="fTarget"></select></label>
-              <label>Code<input class="inp" id="fCode" placeholder="e.g. FLOGIC" maxlength="12"></label>
-              <label>Module name<input class="inp" id="fName" placeholder="e.g. Formal Logic"></label>
-              <label>Language<select class="inp" id="fLang"><option value="none">No code (theory)</option><option value="php">PHP</option><option value="python">Python</option><option value="java">Java</option><option value="csharp">C#</option><option value="sql">SQL</option><option value="javascript">JavaScript</option></select></label>
-            </div>
-            <div class="row"><select class="mod" id="fAi"></select><button class="btn go" id="fPrompt">Copy prompt &amp; open AI</button></div>
-          </div>
-          <div class="panel fbox">
-            <h2>3 · Auto-parse notes (offline)</h2>
-            <p class="hint2">Drop .md, .txt, .docx or .pdf. Headings become nodes, code blocks become drills, "Term: definition" lines become cards. Uses the target and details from step 2.</p>
-            <div class="row"><label class="btn" for="fNotesFile">Choose notes file</label><input type="file" id="fNotesFile" accept=".md,.txt,.docx,.pdf,text/plain,text/markdown" hidden><span class="hint2" id="fNotesName"></span></div>
-            <textarea class="ta" id="fNotesText" placeholder="…or paste notes here" aria-label="Notes text"></textarea>
-            <div class="row"><button class="btn go" id="fParse">Parse offline</button><button class="btn" id="fGemini" hidden>Forge with Gemini ✦</button></div>
-          </div>
-        </div>
-        <div class="fcol">
-          <div class="panel fbox" id="fPreview"><h2>Preview</h2><p class="empty">Load a pack or parse notes. A preview of every change appears here before deploying.</p></div>
-          <div class="panel fbox"><h2>Vault</h2><div id="fVault"></div></div>
-        </div>
-      </div>
+      <p class="sub">Build and update your arsenal. Everything is made in your Claude Project, then checked here before it touches the vault.</p>
+      <div class="fmodes" id="fModes" role="tablist"></div>
+      <div class="panel fpanel" id="fBody"></div>
     </section>
 
     <section class="view" id="v-rig">
@@ -519,7 +490,7 @@ h2{font:500 18px/1.3 var(--mono);margin:0}
           </div>
           <div class="panel fbox">
             <h2>Gemini (optional, free tier)</h2>
-            <p class="hint2">A key from Google AI Studio unlocks the in-app Ask and one-click Forge while online. Paste it once: it syncs privately to your other devices. On the free tier Google may use what you send to improve its models.</p>
+            <p class="hint2">A key from Google AI Studio unlocks the "Gemini in-app" option inside Ask AI while online. Paste it once: it syncs privately to your other devices. On the free tier Google may use what you send to improve its models.</p>
             <div class="grid2">
               <label>API key<input class="inp" type="password" id="rgKey" autocomplete="off" placeholder="AIza…"></label>
               <label>Model<input class="inp" id="rgModel" placeholder="gemini-3.8-flash"></label>
@@ -602,6 +573,7 @@ h2{font:500 18px/1.3 var(--mono);margin:0}
 <script src="ops.js"></script>
 <script src="life.js"></script>
 <script src="papers.js"></script>
+<script src="theme.js"></script>
 <script src="pwa.js"></script>
 </body>
 </html>

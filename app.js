@@ -12,7 +12,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.9.0';
 
 // ============ vault: IndexedDB key-value storage ============
 const Vault = (() => {
@@ -800,7 +800,9 @@ const Home = (() => {
   let on = false, raf = 0, zapT = 0, tagT = 0, traces = [], packets = [], W = 0, H = 0, ctx = null;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  let GO = '61,255,154';
   function layout() {
+    GO = (getComputedStyle(document.documentElement).getPropertyValue('--goRGB') || '').trim() || '61,255,154';
     const c = $('#hNet'); if (!c) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     W = c.clientWidth; H = c.clientHeight;
@@ -839,9 +841,9 @@ const Home = (() => {
     packets.forEach(pk => {
       const tr = traces[pk.t]; pk.d = (pk.d + pk.v * dt) % tr.len;
       const [x, y] = at(tr, pk.d), [x2, y2] = at(tr, Math.max(0, pk.d - 26));
-      const g = ctx.createLinearGradient(x2, y2, x, y); g.addColorStop(0, 'rgba(61,255,154,0)'); g.addColorStop(1, 'rgba(61,255,154,.9)');
+      const g = ctx.createLinearGradient(x2, y2, x, y); g.addColorStop(0, `rgba(${GO},0)`); g.addColorStop(1, `rgba(${GO},.9)`);
       ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x, y); ctx.stroke();
-      ctx.fillStyle = '#3dff9a'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.fill();
+      ctx.fillStyle = `rgb(${GO})`; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.fill();
     });
     raf = requestAnimationFrame(frame);
   }

@@ -94,6 +94,7 @@ function mountImporter(el, modId) {
   const ta = q('.pimTxt');
   ta.addEventListener('dragover', e => e.preventDefault());
   ta.addEventListener('drop', async e => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); ta.value = await f.text(); q('.pimChk').click(); } });
+  q('.pimMod').onchange = () => { ta.value = ''; q('.pimOut').innerHTML = ''; };   // new module = fresh box
   q('.pimChk').onclick = () => {
     const out = q('.pimOut');
     let r; try { r = validatePaper(ta.value); } catch (er) { sfx('denied'); out.innerHTML = `<p class="perr">✕ ${esc(er.message)}</p>`; return; }
@@ -105,13 +106,15 @@ function mountImporter(el, modId) {
     sfx('granted');
     out.querySelector('.pimGo').onclick = () => {
       X().papers[r.pid] = { mod: q('.pimMod').value, title: r.title, year: r.year, dur: r.dur, instr: r.instr, qs: r.qs, t: Date.now(), added: day() };
-      O.visit('pimport'); LW.save(); sfx('deploy'); LW.toast(`Paper imported: ${r.title}`);
+      O.visit('pimport'); LW.save(); sfx('deploy'); LW.toast(`Paper imported: ${r.title} → ${modName(q('.pimMod').value)}`);
+      ta.value = ''; out.innerHTML = '';   // ready for the next paper
       openOp('papers');
     };
   };
 }
 
 // ================= best score per module (feeds Exam Boss HP) =================
+LW.papers = { mountImporter, list: () => papers().map(x => ({ id: x.id, title: x.title, code: modName(x.mod), qs: x.qs.length, marks: sumMarks(x.qs) })), remove: id => { X().papers[id] = { del: 1, t: Date.now() }; LW.save(); } };
 LW.papersBest = mod => { const ids = papers(mod).map(p => p.id); const a = attempts().filter(x => ids.includes(x.paper)); return a.length ? Math.max(...a.map(x => x.pct)) : null; };
 
 // ================= PAPERS page =================
@@ -315,14 +318,7 @@ document.addEventListener('change', e => {
   if (c.checked) delete u.hide[c.dataset.feat]; else u.hide[c.dataset.feat] = 1;
   u.t = Date.now(); LW.save(); applyUI(); sfx('tick');
 });
-// Forge: past-paper import lives here too
-function forgePanel() {
-  const f = $('#v-forge'); if (!f || $('#forgePaper')) return;
-  const sub = f.querySelector('.sub');
-  sub.insertAdjacentHTML('afterend', '<details class="panel" id="forgePaper" style="padding:16px 18px;margin-bottom:18px;max-width:1100px"><summary style="cursor:pointer"><b style="font:15px var(--wide)">📝 Past exam paper</b> <span class="mut">· turn a lecturer\'s paper (printed, PDF or text) into a practice pack</span></summary><div id="fpImp" style="margin-top:12px"></div></details>');
-  $('#forgePaper').addEventListener('toggle', e => { if (e.target.open) mountImporter($('#fpImp')); });
-}
-applyUI(); forgePanel();
+applyUI();
 LW.on('ready', () => { applyUI(); rigPanel(); });
 let rT = 0; LW.on('save', () => { clearTimeout(rT); rT = setTimeout(() => { applyUI(); if ($('#v-rig').classList.contains('on') && !document.activeElement.matches('[data-feat]')) rigPanel(); }, 300); });
 const rigObs = new MutationObserver(() => { if ($('#v-rig').classList.contains('on')) rigPanel(); });

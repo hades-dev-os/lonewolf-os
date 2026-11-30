@@ -196,7 +196,7 @@ const BR = [
   { id: 'papers', name: 'PAPERS', sub: 'past exams · exam sim', nodes: [
     { k: 'papers', f: 'papers', n: 'Practice a paper', d: 'Question by question, self-marked with the mark scheme', run: () => openOp('papers') },
     { k: 'examsim', f: 'papers', n: 'Exam Sim', d: 'Full paper under the real timer', run: () => openOp('papers', 'sim') },
-    { k: 'pimport', f: 'papers', n: 'Import a paper', d: 'Paste the pack Claude made from your paper', run: () => openOp('papers', 'import') }] },
+    { k: 'pimport', f: 'papers', n: 'Import a paper', d: 'Opens Forge → Past paper', run: () => LW.forge.open('paper') }] },
   { id: 'targets', name: 'TARGETS', sub: 'bosses · heist · bounties', nodes: [
     { k: 'boss', f: 'boss', n: 'Exam Bosses', d: 'Lights up when you launch an attack from it', run: () => openOp('boss') },
     { k: 'heist', f: 'heist', n: 'Heist', d: 'Timed mock exam with a weak-spot radar', run: () => openOp('heist') },

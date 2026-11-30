@@ -1,12 +1,13 @@
-// LONEWOLF OS Forge: load packs, auto-parse notes, copy AI prompts, preview, deploy.
+// LONEWOLF OS Forge (v2.9): one place, four jobs. New module · Update module · Past paper · Vault.
+// Packs are made in your Claude Project from a copied prompt, then pasted here, checked, previewed and deployed.
 {
 const $ = s => document.querySelector(s);
 const esc = s => LW.esc(s);
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32);
 const LANGS = ['none', 'php', 'python', 'java', 'csharp', 'sql', 'javascript'];
-let PENDING = null; // validated pack waiting for Deploy
+const LNAME = { none: 'No code (theory)', php: 'PHP', python: 'Python', java: 'Java', csharp: 'C#', sql: 'SQL', javascript: 'JavaScript' };
+let PENDING = null, MODE = 'new';
 
-// ---------- pack format ----------
 const SPEC = `LWPACK FORMAT (JSON, version 1)
 {
   "format": "lwpack",
@@ -91,47 +92,15 @@ function diffCount(oldL, newL) {
   return { add, upd };
 }
 
-// ---------- preview ----------
-async function preview(result, source) {
-  const box = $('#fPreview');
-  if (result.errors.length) {
-    PENDING = null;
-    box.innerHTML = `<h2>Preview</h2><p class="warn" style="color:var(--red)">✕ Pack rejected</p>${result.errors.map(e => `<p class="hint2">${esc(e)}</p>`).join('')}`;
-    LW.toast('Pack rejected', true); return;
-  }
-  EXIST = await LW.getModule(result.pack.module.id);
-  const fresh = validate(Object.assign({ format: 'lwpack' }, result.pack));
-  fresh.warnings = (result.extra || []).concat(fresh.warnings);
-  result = fresh;
-  const p = result.pack;
-  PENDING = p;
-  const rows = [['Nodes', p.nodes, EXIST && EXIST.nodes], ['Cards', p.cards, EXIST && EXIST.cards], ['Drills', p.drills, EXIST && EXIST.drills], ['Missions', p.challenges, EXIST && EXIST.challenges]];
-  box.innerHTML = `<h2>Preview <span class="pill ${EXIST ? '' : 'go'}">${EXIST ? 'UPDATE' : 'NEW MODULE'}</span></h2>
-    <p class="hint2">${esc(source)} · <b style="color:var(--ink)">${esc(p.module.code)}</b> ${esc(p.module.name)} · ${esc(p.module.lang.toUpperCase())}${p.replace ? ' · <span class="warn">replace mode: old items are dropped</span>' : ''}</p>
-    <div class="grid">${'<table><thead><tr><th></th><th>New</th><th>Updated</th><th>After deploy</th></tr></thead><tbody>' + rows.map(([k, l, old]) => { const d = diffCount(old, l); const total = p.replace ? l.length : (old ? old.length : 0) + d.add; return `<tr><td>${k}</td><td>+${d.add}</td><td>${d.upd}</td><td>${total}</td></tr>`; }).join('') + '</tbody></table>'}</div>
-    ${result.warnings.length ? `<details><summary class="warn">${result.warnings.length} warning${result.warnings.length > 1 ? 's' : ''}</summary>${result.warnings.slice(0, 40).map(w => `<p class="hint2">⚠ ${esc(w)}</p>`).join('')}</details>` : ''}
-    <div class="plist">${p.nodes.map(n => `<div><span class="pill">${esc(n.code)}</span>${esc(n.name)}</div>`).join('')}</div>
-    <div class="row"><button class="btn go" id="fDeploy">Deploy to vault</button><button class="btn" id="fDownload">Save pack file</button><button class="btn" id="fDiscard">Discard</button></div>
-    ${EXIST ? '<p class="hint2">Your progress on this module is kept. Items with the same id are updated.</p>' : ''}`;
-  LW.go('forge');
-  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+// ---------- prompt for the Claude Project ----------
+function buildPrompt(t) {
+  const ex = t.exist;
+  const existing = ex ? `\nTHIS IS AN UPDATE. Existing module "${ex.id}" already has:\n- nodes: ${ex.nodes.map(n => `${n.id} (${n.name})`).join('; ')}\n- ${ex.cards.length} cards (highest id ${ex.cards.map(c => c.id).slice(-1)[0] || 'none'}), ${ex.drills.length} drills, ${ex.challenges.length} missions.\nImprove existing topics by REUSING their node ids (same id = update). Add new topics as new nodes. Give new cards, drills and missions new ids that don't clash. Only include what is new or changed.` : '\nTHIS IS A NEW MODULE.';
+  return `You are building a study pack for LONEWOLF OS, my personal revision app. Convert my lecture notes (attached to this message) into ONE lwpack JSON.\n\nMODULE: id "${t.mod.id}", code "${t.mod.code}", name "${t.mod.name}", language "${t.mod.lang}".${existing}\n\n${SPEC}\n\n${RULES}`;
 }
-$('#fPreview').addEventListener('click', async e => {
-  if (e.target.id === 'fDiscard') { PENDING = null; $('#fPreview').innerHTML = '<h2>Preview</h2><p class="empty">Discarded.</p>'; }
-  if (e.target.id === 'fDownload' && PENDING) download(`${PENDING.module.id}.lwpack.json`, toPack(merged(PENDING, null)));
-  if (e.target.id === 'fDeploy' && PENDING) {
-    const mod = merged(PENDING, EXIST);
-    await LW.putModule(mod);
-    window.SFX && SFX.play('deploy');
-    LW.addXP(20, `${mod.code} DEPLOYED`);
-    LW.save();
-    PENDING = null;
-    $('#fPreview').innerHTML = `<h2>Preview</h2><p class="hint2">✓ ${esc(mod.code)} deployed: ${mod.nodes.length} nodes, ${mod.cards.length} cards, ${mod.drills.length} drills, ${mod.challenges.length} missions. It is now in the module menu.</p>`;
-    renderVault();
-  }
-});
 
 // ---------- files ----------
+const readText = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f); });
 function download(name, obj) {
   const blob = new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -140,220 +109,110 @@ function download(name, obj) {
   LW.toast('Saved ' + name);
 }
 LW.download = download;
-function toPack(mod) {
-  return { format: 'lwpack', version: 1, module: { id: mod.id, code: mod.code, name: mod.name, lang: mod.lang }, replace: false, nodes: mod.nodes, cards: mod.cards, drills: mod.drills, challenges: mod.challenges };
-}
-const readText = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f); });
-const readBuf = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsArrayBuffer(f); });
-const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
+const toPack = mod => ({ format: 'lwpack', version: 1, module: { id: mod.id, code: mod.code, name: mod.name, lang: mod.lang }, replace: false, nodes: mod.nodes, cards: mod.cards, drills: mod.drills, challenges: mod.challenges });
 
-async function fileToNotes(f) {
-  const ext = (f.name.split('.').pop() || '').toLowerCase();
-  if (ext === 'docx') {
-    await loadScript('libs/doc/mammoth.browser.min.js');
-    const r = await mammoth.convertToMarkdown({ arrayBuffer: await readBuf(f) });
-    const md = r.value
-      .replace(/<a id="[^"]*"><\/a>/g, '')
-      .replace(/__(.+?)__/g, '**$1**')
-      .replace(/\\([\\._()\-#*+!>`[\]{}|])/g, '$1')
-      .replace(/[ \t]+$/gm, '');
-    return { text: md, kind: 'docx' };
+// ---------- UI ----------
+const MODES = [['new', '＋', 'New module', 'Lecture notes → a brand-new module'], ['update', '↻', 'Update module', 'New or better notes → merged into Intel, cards, drills'], ['paper', '✎', 'Past paper', 'Lecturer\'s exam → practice + Exam Sim'], ['vault', '▤', 'Vault', 'Modules & papers: open, export, delete']];
+const steps = (one) => `<div class="fstep"><span class="fn">01</span><div>${one}</div></div>
+  <div class="fstep"><span class="fn">02</span><div><b>In Claude → LONEWOLF Forge project → new session:</b> paste the prompt, attach the notes (PDF, Word, photos), send.</div></div>
+  <div class="fstep"><span class="fn">03</span><div><b>Paste Claude's JSON reply</b> (or load the .json file), then check it.
+    <textarea class="ta" id="fPackText" placeholder='{"format":"lwpack", ...}' aria-label="Pack JSON"></textarea>
+    <div class="row"><button class="btn go" id="fPackCheck">Check pack</button><label class="btn" for="fPackFile">Load .json file</label><input type="file" id="fPackFile" accept=".json,.lwpack,application/json" hidden></div></div></div>
+  <div id="fPreview"></div>`;
+function render() {
+  $('#fModes').innerHTML = MODES.map(([k, ic, t, d]) => `<button class="fmode${MODE === k ? ' on' : ''}" data-fm="${k}"><i>${ic}</i><b>${t}</b><small>${d}</small></button>`).join('');
+  const body = $('#fBody'); PENDING = null;
+  if (MODE === 'new') {
+    body.innerHTML = steps(`<b>Name the module, then copy the prompt.</b><div class="grid2" style="margin-top:8px">
+      <label>Code<input class="inp" id="fCode" placeholder="e.g. FLOGIC" maxlength="12"></label>
+      <label>Module name<input class="inp" id="fName" placeholder="e.g. Formal Logic"></label>
+      <label>Code language<select class="inp" id="fLang">${LANGS.map(l => `<option value="${l}">${LNAME[l]}</option>`).join('')}</select></label></div>
+      <div class="row"><button class="btn go" id="fPrompt">⧉ Copy prompt</button></div>`);
+  } else if (MODE === 'update') {
+    const mods = LW.modules();
+    if (!mods.length) { body.innerHTML = '<p class="empty">No modules yet. Use New module first.</p>'; return; }
+    const cur = (LW.MOD && LW.MOD.id) || mods[0].id;
+    body.innerHTML = steps(`<b>Pick the module, then copy the prompt</b> (it lists everything the module already has, so Claude updates instead of duplicating).
+      <div class="row" style="margin-top:8px"><select class="inp" id="fTarget" style="flex:1;margin:0">${mods.map(m => `<option value="${esc(m.id)}"${m.id === cur ? ' selected' : ''}>${esc(m.code)} · ${esc(m.name)}</option>`).join('')}</select><button class="btn go" id="fPrompt">⧉ Copy prompt</button></div>
+      <p class="hint2" style="margin-top:6px">Your progress (read, hacked, card boxes) is kept. Same id = updated, new id = added. Changes show in Intel straight away.</p>`);
+  } else if (MODE === 'paper') {
+    body.innerHTML = '<div id="fPaper"></div>';
+    if (LW.papers) LW.papers.mountImporter($('#fPaper'));
+  } else renderVault();
+}
+async function targetInfo() {
+  if (MODE === 'new') {
+    const code = ($('#fCode').value || '').trim().toUpperCase(), name = ($('#fName').value || '').trim();
+    if (!code || !name) { LW.toast('Fill in Code and Module name first', true); return null; }
+    if (LW.modules().some(m => m.id === slug(code))) { LW.toast(`${code} already exists: use Update module`, true); return null; }
+    return { mod: { id: slug(code), code, name, lang: $('#fLang').value }, exist: null };
   }
-  if (ext === 'pdf') {
-    await loadScript('libs/doc/pdf.min.js');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/doc/pdf.worker.min.js';
-    const doc = await pdfjsLib.getDocument({ data: await readBuf(f) }).promise;
-    let text = '';
-    for (let i = 1; i <= doc.numPages; i++) {
-      const page = await doc.getPage(i);
-      const tc = await page.getTextContent();
-      let line = '';
-      tc.items.forEach(it => { line += it.str; if (it.hasEOL) { text += line + '\n'; line = ''; } });
-      text += line + '\n\n';
-    }
-    return { text, kind: 'pdf' };
+  const exist = await LW.getModule($('#fTarget').value);
+  return { mod: { id: exist.id, code: exist.code, name: exist.name, lang: exist.lang }, exist };
+}
+async function preview(result, source) {
+  const box = $('#fPreview'); if (!box) return;
+  if (result.errors.length) {
+    PENDING = null; window.SFX && SFX.play('denied');
+    box.innerHTML = `<div class="fprev bad"><b>✕ Pack rejected</b>${result.errors.map(e => `<p class="hint2">${esc(e)}</p>`).join('')}</div>`; return;
   }
-  return { text: await readText(f), kind: 'text' };
+  EXIST = await LW.getModule(result.pack.module.id);
+  const fresh = validate(Object.assign({ format: 'lwpack' }, result.pack));
+  const p = fresh.pack; PENDING = p;
+  const warn = fresh.warnings.slice();
+  if (MODE === 'update' && $('#fTarget') && p.module.id !== $('#fTarget').value) warn.unshift(`This pack is for "${p.module.code}", not the module you picked. Deploying will ${EXIST ? 'update ' + p.module.code : 'create a NEW module'}.`);
+  if (MODE === 'new' && EXIST) warn.unshift(`${p.module.code} already exists: this will UPDATE it.`);
+  const rows = [['Nodes', p.nodes, EXIST && EXIST.nodes], ['Cards', p.cards, EXIST && EXIST.cards], ['Drills', p.drills, EXIST && EXIST.drills], ['Missions', p.challenges, EXIST && EXIST.challenges]];
+  box.innerHTML = `<div class="fprev"><div class="row" style="justify-content:space-between"><b>${esc(p.module.code)} · ${esc(p.module.name)}</b><span class="pill ${EXIST ? '' : 'go'}">${EXIST ? 'UPDATE' : 'NEW MODULE'}</span></div>
+    <p class="hint2">${esc(source)} · ${esc(LNAME[p.module.lang] || p.module.lang)}${p.replace ? ' · <span class="warn">replace mode: old items are dropped</span>' : ''}</p>
+    <div class="grid"><table><thead><tr><th></th><th>New</th><th>Updated</th><th>After deploy</th></tr></thead><tbody>${rows.map(([k, l, old]) => { const d = diffCount(old, l); const total = p.replace ? l.length : (old ? old.length : 0) + d.add; return `<tr><td>${k}</td><td>+${d.add}</td><td>${d.upd}</td><td>${total}</td></tr>`; }).join('')}</tbody></table></div>
+    ${warn.length ? `<details ${warn.length < 3 ? 'open' : ''}><summary class="warn">${warn.length} warning${warn.length > 1 ? 's' : ''}</summary>${warn.slice(0, 40).map(w => `<p class="hint2">⚠ ${esc(w)}</p>`).join('')}</details>` : ''}
+    <div class="plist">${p.nodes.map(n => `<div><span class="pill">${esc(n.code)}</span>${esc(n.name)}</div>`).join('')}</div>
+    <div class="row"><button class="btn go" id="fDeploy">⇪ Deploy</button><button class="btn" id="fDiscard">Discard</button></div></div>`;
+  window.SFX && SFX.play('granted');
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function renderVault() {
+  const mods = LW.modules(), papers = (LW.papers && LW.papers.list()) || [];
+  $('#fBody').innerHTML = `<h3 class="fh">MODULES · ${mods.length}</h3><div id="fVault">${mods.map(m => `<div class="vrow"><div><b>${esc(m.code)}</b> ${esc(m.name)}<small>${m.src === 'vault' ? (LW.VAULT[m.id] && LW.VAULT[m.id].updated ? 'forged · updated ' + new Date(LW.VAULT[m.id].updated).toLocaleDateString() : 'forged') : 'built-in'}</small></div>
+    <div class="row"><button class="btn sm" data-open="${esc(m.id)}">Open</button><button class="btn sm" data-exp="${esc(m.id)}">Export</button>${m.src === 'vault' ? `<button class="btn sm red" data-del="${esc(m.id)}">Delete</button>` : ''}</div></div>`).join('') || '<p class="empty">No modules.</p>'}</div>
+    <h3 class="fh">PAST PAPERS · ${papers.length}</h3><div>${papers.map(p => `<div class="vrow"><div><b>${esc(p.code)}</b> ${esc(p.title)}<small>${p.qs} questions · ${p.marks} marks</small></div><div class="row"><button class="btn sm" data-popen="${esc(p.id)}">Open</button><button class="btn sm red" data-pdel2="${esc(p.id)}">Delete</button></div></div>`).join('') || '<p class="empty">No papers yet.</p>'}</div>
+    <p class="hint2" style="margin-top:12px">Restoring a module from an exported file? Use New module → step 03 → Load .json file.</p>`;
 }
 
-$('#fPackFile').addEventListener('change', async e => {
+// ---------- events ----------
+document.addEventListener('click', async e => {
+  if (!e.target.closest('#v-forge')) return;
+  const m = e.target.closest('[data-fm]'); if (m) { MODE = m.dataset.fm; window.SFX && SFX.play('tick'); return render(); }
+  const id = e.target.id, b = e.target.closest('button');
+  if (id === 'fPrompt') { const t = await targetInfo(); if (!t) return; await LW.copyText(buildPrompt(t), `Prompt copied. Paste it in a new LONEWOLF Forge session${t.exist ? '' : ' with your notes'}.`); return; }
+  if (id === 'fPackCheck') { const t = $('#fPackText').value.trim(); if (!t) return LW.toast('Paste a pack first', true); return preview(validate(t), 'Pasted pack'); }
+  if (id === 'fDiscard') { PENDING = null; $('#fPreview').innerHTML = ''; return; }
+  if (id === 'fDeploy' && PENDING) {
+    const mod = merged(PENDING, EXIST);
+    await LW.putModule(mod);
+    window.SFX && SFX.play('deploy');
+    LW.addXP(20, `${mod.code} DEPLOYED`); LW.save();
+    PENDING = null; $('#fPackText').value = '';
+    $('#fPreview').innerHTML = `<div class="fprev"><b>✓ ${esc(mod.code)} deployed</b><p class="hint2">${mod.nodes.length} nodes · ${mod.cards.length} cards · ${mod.drills.length} drills · ${mod.challenges.length} missions. It's live in Intel and the module menu.</p><div class="row"><button class="btn go" data-open="${esc(mod.id)}">Open in Intel</button></div></div>`;
+    return;
+  }
+  if (!b) return;
+  if (b.dataset.open) { $('#modSel').value = b.dataset.open; $('#modSel').dispatchEvent(new Event('change')); LW.go('intel'); }
+  if (b.dataset.exp) { const mm = await LW.getModule(b.dataset.exp); download(`${mm.id}.lwpack.json`, toPack(mm)); }
+  if (b.dataset.del) { if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Confirm delete'; return; } await LW.deleteModule(b.dataset.del); LW.toast('Module deleted'); renderVault(); }
+  if (b.dataset.popen) LW.ops.open('papers', { practice: b.dataset.popen, q: 0 });
+  if (b.dataset.pdel2) { if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Confirm delete'; return; } LW.papers.remove(b.dataset.pdel2); renderVault(); }
+});
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'fPackFile') return;
   const f = e.target.files[0]; if (!f) return;
   const txt = await readText(f);
   $('#fPackText').value = txt.length > 200000 ? '' : txt;
-  preview(validate(txt), f.name);
-  e.target.value = '';
+  preview(validate(txt), f.name); e.target.value = '';
 });
-$('#fPackCheck').addEventListener('click', () => {
-  const t = $('#fPackText').value.trim();
-  if (!t) return LW.toast('Paste a pack first', true);
-  preview(validate(t), 'Pasted pack');
-});
-
-let NOTES = null;
-$('#fNotesFile').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  $('#fNotesName').textContent = 'reading ' + f.name + '…';
-  try {
-    NOTES = await fileToNotes(f);
-    $('#fNotesText').value = NOTES.text.slice(0, 150000);
-    $('#fNotesName').textContent = `${f.name} · ${NOTES.text.length.toLocaleString()} characters`;
-  } catch (err) { $('#fNotesName').textContent = 'Could not read that file (' + (err.message || err) + ')'; }
-  e.target.value = '';
-});
-
-// ---------- target module fields ----------
-function fillTarget() {
-  const mods = LW.modules();
-  const cur = $('#fTarget').value;
-  $('#fTarget').innerHTML = '<option value="__new">New module</option>' + mods.map(m => `<option value="${esc(m.id)}">Update ${esc(m.code)} · ${esc(m.name)}</option>`).join('');
-  if ([...$('#fTarget').options].some(o => o.value === cur)) $('#fTarget').value = cur;
-}
-$('#fTarget').addEventListener('change', async () => {
-  const id = $('#fTarget').value;
-  if (id === '__new') { $('#fCode').value = ''; $('#fName').value = ''; $('#fCode').disabled = false; return; }
-  const m = await LW.getModule(id);
-  $('#fCode').value = m.code; $('#fName').value = m.name; $('#fLang').value = m.lang; $('#fCode').disabled = true;
-});
-async function targetInfo() {
-  const id = $('#fTarget').value;
-  const code = ($('#fCode').value || '').trim().toUpperCase();
-  const name = ($('#fName').value || '').trim();
-  const lang = $('#fLang').value;
-  if (id === '__new') {
-    if (!code || !name) { LW.toast('Fill in Code and Module name first', true); return null; }
-    return { mod: { id: slug(code), code, name, lang }, exist: null };
-  }
-  const exist = await LW.getModule(id);
-  return { mod: { id: exist.id, code: exist.code, name: name || exist.name, lang }, exist };
-}
-
-// ---------- AI prompt ----------
-function buildForgePrompt(t, notes) {
-  const ex = t.exist;
-  const existing = ex ? `\nTHIS IS AN UPDATE. Existing module "${ex.id}" already has:\n- nodes: ${ex.nodes.map(n => `${n.id} (${n.name})`).join('; ')}\n- ${ex.cards.length} cards (highest id ${ex.cards.map(c => c.id).slice(-1)[0] || 'none'}), ${ex.drills.length} drills, ${ex.challenges.length} missions.\nAdd new topics as new nodes; improve existing nodes by reusing their ids. Give new cards, drills and missions new ids that don't clash.` : '\nTHIS IS A NEW MODULE.';
-  return `You are building a study pack for LONEWOLF OS, my personal revision app. Convert my lecture notes (attached or pasted below) into ONE lwpack JSON.\n\nMODULE: id "${t.mod.id}", code "${t.mod.code}", name "${t.mod.name}", language "${t.mod.lang}".${existing}\n\n${SPEC}\n\n${RULES}${notes ? `\n\n--- MY NOTES ---\n${notes}` : '\n\n(My notes are attached to this message.)'}`;
-}
-$('#fPrompt').addEventListener('click', async () => {
-  const t = await targetInfo(); if (!t) return;
-  const notes = ($('#fNotesText').value || '').trim();
-  const prompt = buildForgePrompt(t, notes.length < 60000 ? notes : '');
-  const ai = LW.AIS.find(a => a.id === $('#fAi').value) || LW.AIS[0];
-  await LW.copyText(prompt, `Prompt copied. Paste into ${ai.name}${notes ? '' : ' and attach your notes'}`);
-  window.open(ai.url, '_blank', 'noopener');
-});
-
-// ---------- offline auto-parse ----------
-function looksLikeCode(l) { return /[;{}]\s*$/.test(l) || /^\s*(for|while|if|elif|else|def|class|try|except|with)\b.*:\s*$/.test(l) || /^\s*(<\?php|\$\w+\s*=|function |class |public |private |def |import |print\(|echo |for\s*\(|if\s*\(|return |SELECT |INSERT |CREATE TABLE)/i.test(l); }
-function fenceLooseCode(text, lang) {
-  const lines = text.split('\n'); const out = []; let buf = [];
-  const flush = () => { if (buf.length >= 3) out.push('```' + (lang === 'none' ? '' : lang), ...buf, '```'); else out.push(...buf); buf = []; };
-  let inFence = false;
-  for (const l of lines) {
-    if (/^\s*```/.test(l)) { flush(); inFence = !inFence; out.push(l); continue; }
-    if (inFence) { out.push(l); continue; }
-    if (looksLikeCode(l) || (buf.length && /^\s{2,}\S/.test(l))) buf.push(l); else { flush(); out.push(l); }
-  }
-  flush(); return out.join('\n');
-}
-function autoParse(text, mod, kind) {
-  if (kind !== 'text') text = fenceLooseCode(text, mod.lang);
-  text = text.replace(/\r/g, '');
-  const lines = text.split('\n');
-  // pick heading style
-  const counts = [1, 2, 3].map(l => lines.filter(x => new RegExp('^#{' + l + '}\\s+\\S').test(x)).length);
-  let lvl = counts.findIndex(c => c >= 2) + 1;
-  let isHead;
-  if (lvl > 0) isHead = l => new RegExp('^#{' + lvl + '}\\s+\\S').test(l);
-  else {
-    const numbered = l => /^\s*(\d+(\.\d+)?|[IVX]+)[.)]\s+[A-Z].{2,70}$/.test(l) && !/[.;:]$/.test(l.trim());
-    const caps = l => /^[A-Z0-9][A-Z0-9 &:,'()\-/]{4,70}$/.test(l.trim()) && /[A-Z]{3}/.test(l);
-    const n = lines.filter(numbered).length, c = lines.filter(caps).length;
-    isHead = n >= 2 ? numbered : c >= 2 ? caps : null;
-  }
-  const chunks = [];
-  if (isHead) {
-    let cur = null; let inFence = false;
-    lines.forEach(l => {
-      if (/^\s*```/.test(l)) inFence = !inFence;
-      if (!inFence && isHead(l)) { cur = { title: l.replace(/^#+\s*/, '').trim(), body: [] }; chunks.push(cur); }
-      else if (cur) cur.body.push(l); else { (chunks[0] && !chunks[0].title) ? chunks[0].body.push(l) : chunks.unshift(cur = { title: '', body: [l] }); }
-    });
-  } else {
-    for (let i = 0; i < lines.length; i += 60) chunks.push({ title: '', body: lines.slice(i, i + 60) });
-  }
-  const pack = { format: 'lwpack', module: mod, nodes: [], cards: [], drills: [], challenges: [] };
-  chunks.filter(c => c.body.join('').trim().length > 30).forEach((c, i) => {
-    const num = String(i + 1).padStart(2, '0');
-    const id = 'n-' + num;
-    const md = c.body.join('\n').trim();
-    pack.nodes.push({ id, code: `${mod.code.slice(0, 6)}-${num}`, name: c.title || `Part ${i + 1}`, md });
-    // drills from fenced code
-    const re = /```(\w*)\n([\s\S]*?)```/g; let m, k = 0;
-    while ((m = re.exec(md))) { if (m[2].trim().split('\n').length >= 3) pack.drills.push({ id: `${id}-d${++k}`, node: id, title: `${c.title || 'Part ' + (i + 1)} · code ${k}`, lang: m[1] || mod.lang, code: m[2].replace(/\s+$/, '') }); }
-    // cards from definitions
-    let n = 0;
-    md.split('\n').forEach(l => {
-      if (n >= 25 || /^\s*```/.test(l)) return;
-      let mm = l.match(/^\s*(?:[-*+]\s*)?\*\*(.{2,60}?)\*\*\s*[:\-–—=]\s*(.{6,400})$/) || l.match(/^\s*(?:[-*+]\s*)?\*\*(.{2,60}?):\*\*\s*(.{6,400})$/) || l.match(/^\s*(?:[-*+]\s*)?([A-Z][\w ()/'.-]{1,50}?)\s*[:–—]\s+(.{12,400})$/);
-      if (mm && !/https?$/.test(mm[1])) { pack.cards.push({ id: `${id}-k${++n}`, node: id, q: `${mm[1].replace(/[*_`]/g, '').trim()}?`, a: mm[2].replace(/\*\*/g, '').trim() }); return; }
-      const row = l.match(/^\|([^|]+)\|([^|]+)\|/);
-      if (row && !/^[\s|:-]+$/.test(l) && !/^\s*$/.test(row[1])) { const q = row[1].replace(/[*_`]/g, '').trim(), a = row[2].replace(/\*\*/g, '').trim(); if (q.length > 1 && a.length > 3 && !/^(term|function|keyword|part|name)$/i.test(q)) pack.cards.push({ id: `${id}-k${++n}`, node: id, q: `${q}?`, a }); }
-    });
-  });
-  return pack;
-}
-$('#fParse').addEventListener('click', async () => {
-  const t = await targetInfo(); if (!t) return;
-  const text = ($('#fNotesText').value || '').trim();
-  if (text.length < 40) return LW.toast('Add notes first (file or paste)', true);
-  const pack = autoParse(text, t.mod, NOTES && $('#fNotesText').value.startsWith(NOTES.text.slice(0, 200)) ? NOTES.kind : 'text');
-  if (t.exist) { // don't clobber existing node ids on update: prefix parsed ids
-    const stamp = Date.now().toString(36).slice(-4);
-    pack.nodes.forEach(n => { const old = n.id; n.id = `${old}-${stamp}`; pack.cards.forEach(c => { if (c.node === old) { c.node = n.id; c.id = `${c.id}-${stamp}`; } }); pack.drills.forEach(d => { if (d.node === old) { d.node = n.id; d.id = `${d.id}-${stamp}`; } }); });
-  }
-  const r = validate(pack);
-  r.extra = ['Auto-parse is a quick offline draft. For exam-quality cards and missions, use the Forge prompt with an AI.'];
-  preview(r, 'Auto-parsed notes');
-});
-
-// ---------- Gemini one-click ----------
-$('#fGemini').addEventListener('click', async () => {
-  const t = await targetInfo(); if (!t) return;
-  const notes = ($('#fNotesText').value || '').trim();
-  if (notes.length < 40) return LW.toast('Add notes first (file or paste)', true);
-  const btn = $('#fGemini'); btn.disabled = true; btn.textContent = 'Forging with Gemini…';
-  try {
-    const txt = await LW.gemini.ask(buildForgePrompt(t, notes), true);
-    preview(validate(txt), 'Gemini');
-  } catch (e) { LW.toast('Gemini: ' + (e.message || e), true); }
-  btn.disabled = false; btn.textContent = 'Forge with Gemini ✦';
-});
-
-// ---------- vault list ----------
-let delArm = null;
-function renderVault() {
-  const mods = LW.modules();
-  $('#fVault').innerHTML = mods.map(m => `<div class="vrow"><div><b style="font-weight:500">${esc(m.code)}</b> ${esc(m.name)}<small>${m.src === 'vault' ? (LW.VAULT[m.id] && LW.VAULT[m.id].updated ? 'forged · updated ' + new Date(LW.VAULT[m.id].updated).toLocaleDateString() : 'forged') : 'built-in'}</small></div>
-    <div class="row"><button class="btn sm" data-open="${esc(m.id)}">Open</button><button class="btn sm" data-exp="${esc(m.id)}">Export</button>${m.src === 'vault' ? `<button class="btn sm red" data-del="${esc(m.id)}">${delArm === m.id ? 'Confirm' : 'Delete'}</button>` : ''}</div></div>`).join('') || '<p class="empty">Vault empty.</p>';
-}
-$('#fVault').addEventListener('click', async e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.open) { $('#modSel').value = b.dataset.open; $('#modSel').dispatchEvent(new Event('change')); LW.go('intel'); }
-  if (b.dataset.exp) { const m = await LW.getModule(b.dataset.exp); download(`${m.id}.lwpack.json`, toPack(m)); }
-  if (b.dataset.del) {
-    if (delArm !== b.dataset.del) { delArm = b.dataset.del; renderVault(); setTimeout(() => { delArm = null; renderVault(); }, 3500); return; }
-    delArm = null; await LW.deleteModule(b.dataset.del); LW.toast('Module deleted'); renderVault(); fillTarget();
-  }
-});
-
-function refresh() {
-  fillTarget(); renderVault();
-  $('#fAi').innerHTML = LW.AIS.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
-  $('#fAi').value = LW.AIS.some(a => a.id === LW.getAI()) ? LW.getAI() : 'claude';
-  $('#fGemini').hidden = !(LW.gemini && LW.gemini.key());
-}
-LW.onView('forge', refresh);
-LW.on('ready', refresh);
-LW.on('module', () => { fillTarget(); renderVault(); });
-LW.forge = { validate, autoParse, SPEC };
+LW.onView('forge', () => { if (MODE === 'vault') renderVault(); });
+LW.on('ready', render);
+LW.on('module', () => { if (MODE === 'vault') renderVault(); });
+LW.forge = { validate, SPEC, open: m => { MODE = m; render(); LW.go('forge'); } };
 }
