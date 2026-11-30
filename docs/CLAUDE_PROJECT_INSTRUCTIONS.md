@@ -30,3 +30,17 @@ RULES
 - Drills: the code blocks or definitions worth writing from memory (4+ lines each).
 - Challenges: only if the language is php or python. Small programs that print text; "expect" must be the EXACT output of "solution" (no input, no files, no databases).
 - Use plain ASCII quotes in code. Escape newlines inside JSON strings as \n.
+
+
+---
+
+## Past exam papers (LONEWOLF OS v2.8)
+
+In the app: **Forge → 📝 Past exam paper → Copy the prompt** (or Network → PAPERS → Import a paper).
+The copied prompt already contains the module's node list and the exact JSON format, so:
+
+1. Open this Claude Project, paste the prompt.
+2. Attach the paper: photos of the printed pages, the PDF, or paste the text the lecturer sent.
+3. Copy Claude's JSON reply → paste it in the importer → **Check pack** → **Import**.
+
+Format reminder: `"format": "lwpaper"`, one entry per marked sub-question, each with `q`, `marks`, `answer` (model answer) and `scheme` (points that add up to the marks).

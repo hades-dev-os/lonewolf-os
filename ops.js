@@ -20,12 +20,12 @@ const fmt = s => { s = Math.max(0, Math.round(s)); return `${String(Math.floor(s
 // ================= state (lives in LW.S.x so it syncs) =================
 function X() {
   const s = LW.S, x = (s.x ||= {});
-  for (const k of ['tx', 'tg', 'tl', 'min', 'cnt', 'tasks', 'habits', 'hlog', 'heist', 'snap', 'opsPaid', 'seen', 'manual', 'reset', 'sess', 'dg', 'dl', 'deb', 'books', 'prs', 'ink', 'badges', 'wrapSeen']) x[k] ||= {};
+  for (const k of ['tx', 'tg', 'tl', 'min', 'cnt', 'tasks', 'habits', 'hlog', 'heist', 'snap', 'opsPaid', 'seen', 'manual', 'reset', 'sess', 'dg', 'dl', 'deb', 'books', 'prs', 'ink', 'badges', 'wrapSeen', 'papers', 'pat', 'pdone']) x[k] ||= {};
   x.jr ||= { items: {} }; x.jr.items ||= {};
   return x;
 }
 const cntDay = (d = day()) => (X().cnt[d] ||= {});
-const NODE_OF = { focusMin: 'focus', task: 'tasks', habit: 'habits', journal: 'journal' };
+const NODE_OF = { focusMin: 'focus', task: 'tasks', habit: 'habits', journal: 'journal', cipher: '_' };
 function mark(k) { const now = Date.now(); cntDay()['v:' + k] = now; X().seen[k] = now; }
 function count(k, n = 1) { const c = cntDay(); c[k] = Math.max(0, (c[k] || 0) + n); if (n > 0) mark(NODE_OF[k] || k); LW.save(); }
 function visit(k) { mark(k); LW.save(true); }
@@ -155,11 +155,11 @@ LW.mergeOps = (out, a, b) => {
   const bj = B.jr || {};
   if (!o.jr.ver && bj.ver) { o.jr.ver = bj.ver; o.jr.salt = bj.salt; }
   Object.entries(bj.items || {}).forEach(([id, v]) => { const cur = o.jr.items[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o.jr.items[id] = v; });
-  ['sess', 'books', 'prs', 'ink'].forEach(K => Object.entries(B[K] || {}).forEach(([id, v]) => { const cur = sub(K)[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o[K][id] = v; }));
+  ['sess', 'books', 'prs', 'ink', 'papers', 'pat'].forEach(K => Object.entries(B[K] || {}).forEach(([id, v]) => { const cur = sub(K)[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o[K][id] = v; }));
   ['dg', 'dl'].forEach(K => Object.entries(B[K] || {}).forEach(([d, r]) => { const t = (sub(K)[d] ||= {}); Object.entries(r || {}).forEach(([k, v]) => { t[k] = Math.max(t[k] || 0, v || 0); }); }));
   Object.entries(B.deb || {}).forEach(([d, r]) => { const t = (sub('deb')[d] ||= {}); Object.entries(r || {}).forEach(([q, v]) => { if (!t[q] || (v.t || 0) > (t[q].t || 0)) t[q] = v; }); });
-  ['badges', 'wrapSeen'].forEach(K => Object.entries(B[K] || {}).forEach(([k, v]) => { if (v) sub(K)[k] = v; }));
-  ['season', 'notif'].forEach(K => { if (B[K] && (!o[K] || (B[K].t || 0) > (o[K].t || 0))) o[K] = B[K]; });
+  ['badges', 'wrapSeen', 'pdone'].forEach(K => Object.entries(B[K] || {}).forEach(([k, v]) => { if (v) sub(K)[k] = v; }));
+  ['season', 'notif', 'ui'].forEach(K => { if (B[K] && (!o[K] || (B[K].t || 0) > (o[K].t || 0))) o[K] = B[K]; });
 };
 
 // ================= NETWORK HUB (radial) =================
@@ -172,106 +172,133 @@ const ICON = {
   life: P('M4 4h16v16H4z M8 12.5l3 3 5-6.5'),
   vault: P('M5.5 11h13v10h-13z M8.5 11V8a3.5 3.5 0 0 1 7 0v3 M12 15v2.5'),
   cipher: P('M3.5 14.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0 M9.5 12L19 2.5 M15 6.5l2.5 2.5 M17.2 4.3l2.3 2.3'),
-  focus: P('M19 13a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M12 9v4l2.5 2 M10 2.5h4')
+  focus: P('M19 13a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M12 9v4l2.5 2 M10 2.5h4'),
+  papers: P('M6 2.5h9l4 4V21.5H6z M9 9h7 M9 12.5h7 M9 16h4 M15 2.5v4h4')
 };
 const tab = v => () => LW.go(v);
+// i: info node (a page to look at, never "done"), q: quick action (runs straight from the wheel)
 const BR = [
-  { id: 'intel', name: 'INTEL', sub: 'notes · audio · AI · insights', nodes: [
-    { k: 'intel', n: 'Intel notes', d: 'Mission cards for the current module', run: tab('intel') },
-    { k: 'audio', n: 'Audio Intel', d: 'Your notes read aloud (bus mode)', run: () => openOp('audio') },
-    { k: 'ask', n: 'Ask AI', d: 'Claude, Gemini, ChatGPT, Copilot', run: () => { visit('ask'); $('#handBtn').click(); } },
-    { k: 'insights', n: 'Insights', d: 'Patterns found in your own data', run: () => openOp('insights') }] },
+  { id: 'intel', name: 'INTEL', sub: 'notes · audio · AI', nodes: [
+    { k: 'intel', f: 'intel', n: 'Intel notes', d: 'Mission cards. Lights up when you mark a note read or hacked', run: tab('intel') },
+    { k: 'qread', f: 'intel', q: 1, n: '✓ Mark last note read', d: 'Marks the note you last opened as read (+10 XP)', run: async () => { const r = await LW.markLastRead(); if (!r) return LW.toast('Open a note in Intel first', true); if (r.already) LW.toast(r.n.code + ' is already read'); else visit('qread'); renderHub(); } },
+    { k: 'audio', f: 'audio', n: 'Audio Intel', d: 'Your notes read aloud (bus mode)', run: () => openOp('audio') },
+    { k: 'ask', f: 'ask', n: 'Ask AI', d: 'Lights up when you actually send a question', run: () => $('#handBtn').click() },
+    { k: 'insights', f: 'insights', i: 1, n: 'Insights', d: 'Patterns found in your own data', run: () => openOp('insights') }] },
   { id: 'breach', name: 'BREACH', sub: 'cards · minigame · ops', nodes: [
-    { k: 'burner', n: 'Burner', d: 'Spaced-repetition flashcards', run: () => LW.burn() },
-    { k: 'breach', n: 'Breach', d: 'Hack the node chain before the trace hits 100%', run: () => openOp('breach') },
-    { k: 'ops', n: 'Daily Ops', d: '3 fresh missions every day', run: () => openOp('ops') }] },
-  { id: 'code', name: 'CODE', sub: 'terminal · blackbook · shell', nodes: [
-    { k: 'terminal', n: 'Terminal', d: 'Run real PHP and Python', run: tab('terminal') },
-    { k: 'blackbook', n: 'Blackbook', d: 'Write code blind, get a diff', run: tab('blackbook') },
-    { k: 'shell', n: 'WOLFSHELL', d: 'Command line for your whole rig', run: () => openOp('shell') }] },
-  { id: 'targets', name: 'TARGETS', sub: 'bosses · heist · bounties · wrapped', nodes: [
-    { k: 'boss', n: 'Exam Bosses', d: 'Drain each exam\'s HP before exam day', run: () => openOp('boss') },
-    { k: 'heist', n: 'Heist', d: 'Timed mock exam with a weak-spot radar', run: () => openOp('heist') },
-    { k: 'bounties', n: 'Weekly Bounties', d: '3 big challenges a week, with badges', run: () => openOp('bounties') },
-    { k: 'log', n: 'Breach log', d: 'Rank, heatmap, node grid', run: tab('log') },
-    { k: 'wrapped', n: 'Weekly Wrapped', d: 'Your leaked weekly report', run: () => openOp('wrapped') }] },
+    { k: 'burner', f: 'burner', n: 'Burner', d: 'Flashcards. Lights up after you answer one', run: () => LW.burn() },
+    { k: 'breach', f: 'breach', n: 'Breach', d: 'Hack the node chain before the trace hits 100%', run: () => openOp('breach') },
+    { k: 'ops', f: 'ops', n: 'Daily Ops', d: 'Lights up when you claim the payout', run: () => openOp('ops') }] },
+  { id: 'code', name: 'WORKBENCH', sub: 'run · missions · drill · shell', nodes: [
+    { k: 'wbrun', f: 'workbench', n: 'Run code', d: 'Scratchpad: real PHP / Python', run: () => LW.openScratch() },
+    { k: 'wbmis', f: 'workbench', n: 'Missions', d: 'Coding tasks with expected output', run: () => { const m = LW.MOD; const c = m && (m.challenges.find(x => !((LW.S.mods[m.id] || {}).chal || {})[x.id]) || m.challenges[0]); c ? LW.openChal(c.id) : LW.openScratch(); } },
+    { k: 'wbdrill', f: 'workbench', n: 'Blind drill', d: 'Write code from memory, get a diff', run: tab('blackbook') },
+    { k: 'shell', f: 'shell', n: 'WOLFSHELL', d: 'Command line for your whole rig', run: () => openOp('shell') }] },
+  { id: 'papers', name: 'PAPERS', sub: 'past exams · exam sim', nodes: [
+    { k: 'papers', f: 'papers', n: 'Practice a paper', d: 'Question by question, self-marked with the mark scheme', run: () => openOp('papers') },
+    { k: 'examsim', f: 'papers', n: 'Exam Sim', d: 'Full paper under the real timer', run: () => openOp('papers', 'sim') },
+    { k: 'pimport', f: 'papers', n: 'Import a paper', d: 'Paste the pack Claude made from your paper', run: () => openOp('papers', 'import') }] },
+  { id: 'targets', name: 'TARGETS', sub: 'bosses · heist · bounties', nodes: [
+    { k: 'boss', f: 'boss', n: 'Exam Bosses', d: 'Lights up when you launch an attack from it', run: () => openOp('boss') },
+    { k: 'heist', f: 'heist', n: 'Heist', d: 'Timed mock exam with a weak-spot radar', run: () => openOp('heist') },
+    { k: 'bounties', f: 'bounties', n: 'Weekly Bounties', d: 'Lights up when you claim one', run: () => openOp('bounties') },
+    { k: 'log', f: 'log', i: 1, n: 'Breach log', d: 'Rank, heatmap, node grid', run: tab('log') },
+    { k: 'wrapped', f: 'wrapped', i: 1, n: 'Weekly Wrapped', d: 'Your leaked weekly report', run: () => openOp('wrapped') }] },
   { id: 'life', name: 'LIFE OPS', sub: 'debrief · tasks · habits · gym', nodes: [
-    { k: 'debrief', n: 'Debrief', d: 'Daily field report: one tap per question', run: () => openOp('debrief') },
-    { k: 'tasks', n: 'Tasks', d: 'Personal missions with XP', run: () => openOp('tasks') },
-    { k: 'habits', n: 'Habits', d: 'Daily checks with streaks', run: () => openOp('habits') },
-    { k: 'gymlab', n: 'Gym Lab', d: 'Splits, personal records, progress', run: () => openOp('gymlab') },
-    { k: 'tracks', n: 'Tracks & Seasons', d: 'Signal, form ranks, session log (undo)', run: () => openOp('tracks') }] },
+    { k: 'debrief', f: 'debrief', n: 'Debrief', d: 'Daily field report: one tap per question', run: () => openOp('debrief') },
+    { k: 'tasks', f: 'tasks', n: 'Tasks', d: 'Lights up when you complete one', run: () => openOp('tasks') },
+    { k: 'habits', f: 'habits', n: 'Habits', d: 'Lights up when you check one off', run: () => openOp('habits') },
+    { k: 'gymlab', f: 'gymlab', n: 'Gym Lab', d: 'Lights up when you log a set', run: () => openOp('gymlab') },
+    { k: 'tracks', f: 'tracks', i: 1, n: 'Tracks & Seasons', d: 'Signal, form ranks, session log (undo)', run: () => openOp('tracks') }] },
   { id: 'vault', name: 'ARCHIVE', sub: 'library · ink · journal', nodes: [
-    { k: 'library', n: 'Library', d: 'Read PDFs like a real book, with bookmarks', run: () => openOp('library') },
-    { k: 'ink', n: 'Ink Log', d: 'Word counts from your .docx, daily goals', run: () => openOp('ink') },
-    { k: 'journal', n: 'Journal', d: 'PIN-locked, encrypted on this device', run: () => openOp('journal') },
-    { k: 'jlock', n: 'Lock vault', d: 'Wipe the key from memory', run: () => { lockVault(); visit('jlock'); LW.toast('Vault locked'); renderHub(); } }] },
+    { k: 'library', f: 'library', n: 'Library', d: 'Lights up when pages are read', run: () => openOp('library') },
+    { k: 'qbook', f: 'library', q: 1, n: '▶ Continue reading', d: 'Opens your last book at the bookmark', run: () => LW.life && LW.life.resumeBook() },
+    { k: 'ink', f: 'ink', n: 'Ink Log', d: 'Lights up when new words are counted', run: () => openOp('ink') },
+    { k: 'journal', f: 'journal', n: 'Journal', d: 'PIN-locked, encrypted on this device', run: () => openOp('journal') },
+    { k: 'jlock', f: 'journal', q: 1, n: 'Lock vault', d: 'Wipe the key from memory', run: () => { lockVault(); visit('jlock'); LW.toast('Vault locked'); renderHub(); } }] },
   { id: 'cipher', name: 'CIPHER LAB', sub: 'crypto · passwords · manual', nodes: [
-    { k: 'cipher', n: 'Ciphers', d: 'Caesar (brute force), Vigenère, Atbash', run: () => openOp('cipher', 'ciphers') },
-    { k: 'encode', n: 'Encode', d: 'Base64, hex, binary, URL', run: () => openOp('cipher', 'encode') },
-    { k: 'hash', n: 'Hash', d: 'SHA family + the avalanche effect', run: () => openOp('cipher', 'hash') },
-    { k: 'pass', n: 'Password Forge', d: 'Generate and test passwords', run: () => openOp('cipher', 'pass') },
-    { k: 'manual', n: 'Field Manual', d: 'Ethical hacking & secure coding tips', run: () => openOp('manual') }] },
+    { k: 'cipher', f: 'cipher', n: 'Ciphers', d: 'Caesar (brute force), Vigenère, Atbash', run: () => openOp('cipher', 'ciphers') },
+    { k: 'encode', f: 'cipher', n: 'Encode', d: 'Base64, hex, binary, URL', run: () => openOp('cipher', 'encode') },
+    { k: 'hash', f: 'cipher', n: 'Hash', d: 'SHA family + the avalanche effect', run: () => openOp('cipher', 'hash') },
+    { k: 'pass', f: 'cipher', n: 'Password Forge', d: 'Generate and test passwords', run: () => openOp('cipher', 'pass') },
+    { k: 'manual', f: 'manual', n: 'Field Manual', d: 'Lights up when you mark an entry studied', run: () => openOp('manual') }] },
   { id: 'focus', name: 'FOCUS', sub: 'lock-in · infiltration · saver', nodes: [
-    { k: 'lockin', n: 'LOCK-IN', d: 'Full HUD mode: missions, timer, comms', run: () => LW.lockin && LW.lockin.setup() },
-    { k: 'focus', n: 'Infiltration', d: 'Focus timer: leave the app and stealth breaks', run: () => openOp('focus') },
-    { k: 'saver', n: 'Screensaver', d: 'Glitch clock for idle time', run: () => openOp('saver') }] }
+    { k: 'lockin', f: 'lockin', n: 'LOCK-IN', d: 'Full HUD mode: missions, timer, comms', run: () => LW.lockin && LW.lockin.setup() },
+    { k: 'focus', f: 'focus', n: 'Infiltration', d: 'Lights up when a run completes', run: () => openOp('focus') },
+    { k: 'saver', f: 'saver', n: 'Screensaver', d: 'Glitch clock for idle time', run: () => openOp('saver') }] }
 ];
+// features you can hide in Rig (sidebar tabs + wheel nodes + home cards)
+const FEATURES = [
+  ['intel', 'Intel notes', 'intel'], ['audio', 'Audio Intel'], ['ask', 'Ask AI (wheel node)'], ['insights', 'Insights'],
+  ['burner', 'Burner flashcards', 'burner'], ['breach', 'Breach minigame'], ['ops', 'Daily Ops'],
+  ['workbench', 'Workbench (run · missions · drill)', 'terminal'], ['shell', 'WOLFSHELL'], ['papers', 'Past papers'],
+  ['boss', 'Exam Bosses'], ['heist', 'Heist'], ['bounties', 'Weekly Bounties'], ['log', 'Breach log', 'log'], ['wrapped', 'Weekly Wrapped'],
+  ['debrief', 'Debrief'], ['tasks', 'Tasks'], ['habits', 'Habits'], ['gymlab', 'Gym Lab'], ['tracks', 'Tracks & Seasons'],
+  ['library', 'Library'], ['ink', 'Ink Log'], ['journal', 'Journal / Vault'], ['cipher', 'Cipher Lab'], ['manual', 'Field Manual'],
+  ['lockin', 'Lock-in'], ['focus', 'Infiltration timer'], ['saver', 'Screensaver']
+];
+const UI = () => (X().ui ||= { hide: {}, t: 0 });
+const hidden = f => !!(UI().hide || {})[f];
+const VBR = () => BR.map(b => Object.assign({}, b, { nodes: b.nodes.filter(n => !hidden(n.f)) })).filter(b => b.nodes.length);
 const CX = 500, CY = 500, RI = 150, RO = 240;
 const pol = (r, deg) => { const a = deg * Math.PI / 180; return [CX + r * Math.cos(a), CY + r * Math.sin(a)]; };
 const LAYOUT = {
+  1: { p: [[300, 0]], e: [[-1, 0]] },
+  2: { p: [[300, 0], [372, 0]], e: [[-1, 0], [0, 1]] },
   3: { p: [[300, 0], [372, -9], [372, 9]], e: [[-1, 0], [0, 1], [0, 2]] },
   4: { p: [[300, 0], [368, -10], [368, 10], [436, -12]], e: [[-1, 0], [0, 1], [0, 2], [1, 3]] },
   5: { p: [[300, 0], [368, -10], [368, 10], [436, -13], [436, 13]], e: [[-1, 0], [0, 1], [0, 2], [1, 3], [2, 4]] }
 };
-let SEL = Math.max(0, BR.findIndex(b => b.id === local.get('lw-br')));
-function nodeCls(k) { return usedToday(k) ? 'today' : seenEver(k) ? 'seen' : 'never'; }
+let SEL = 0;
+function nodeCls(k, n) { return n && n.i ? 'info' : usedToday(k) ? 'today' : seenEver(k) ? 'seen' : 'never'; }
 function renderHub() {
   const host = $('#netHub'); if (!host) return;
+  const V = VBR(); if (!V.length) { host.innerHTML = '<p class="mut" style="padding:30px">Every feature is hidden. Turn some back on in Rig.</p>'; return; }
+  SEL = Math.max(0, V.findIndex(b => b.id === local.get('lw-br')));
+  const N = V.length, STEP = 360 / N, GAP = N > 8 ? 1.2 : 1.6;
   let svg = `<svg class="hub" viewBox="28 28 944 944" role="group" aria-label="Network hub">`;
   svg += `<circle class="ring2" cx="${CX}" cy="${CY}" r="${RO + 20}"/><circle class="ring2" cx="${CX}" cy="${CY}" r="470"/>`;
-  BR.forEach((b, i) => {
-    const th = -90 + i * 45, L = LAYOUT[b.nodes.length];
-    const pts = L.p.map(([r, d]) => pol(r, th + d));
+  V.forEach((b, i) => {
+    const th = -90 + i * STEP, L = LAYOUT[b.nodes.length], sc = Math.min(1, STEP / 40);
+    const pts = L.p.map(([r, d]) => pol(r, th + d * sc));
     L.e.forEach(([f, t]) => {
       const a = f < 0 ? pol(RO, th) : pts[f], z = pts[t];
-      const lit = usedToday(b.nodes[t].k);
+      const lit = !b.nodes[t].i && usedToday(b.nodes[t].k);
       svg += `<line class="edge${lit ? ' lit' : ''}" x1="${a[0]}" y1="${a[1]}" x2="${z[0]}" y2="${z[1]}"/>`;
     });
     b.nodes.forEach((n, j) => {
-      const [x, y] = pts[j];
-      svg += `<g class="nd ${nodeCls(n.k)}${i === SEL ? ' sel' : ''}" data-b="${i}" data-n="${j}" tabindex="0" role="button" aria-label="${esc(n.n)}"><circle class="h" cx="${x}" cy="${y}" r="24"/><circle class="c" cx="${x}" cy="${y}" r="${i === SEL ? 18 : 15}"/><title>${esc(n.n)}: ${esc(n.d)}</title></g>`;
-      if (i === SEL) svg += `<text class="nnum ${nodeCls(n.k)}" x="${x}" y="${y + 6}" text-anchor="middle">${j + 1}</text>`;
+      const [x, y] = pts[j], cls = nodeCls(n.k, n);
+      svg += `<g class="nd ${cls}${n.q ? ' qk' : ''}${i === SEL ? ' sel' : ''}" data-b="${i}" data-n="${j}" tabindex="0" role="button" aria-label="${esc(n.n)}"><circle class="h" cx="${x}" cy="${y}" r="24"/><circle class="c" cx="${x}" cy="${y}" r="${i === SEL ? 18 : 15}"/><title>${esc(n.n)}: ${esc(n.d)}</title></g>`;
+      if (i === SEL) svg += `<text class="nnum ${cls}" x="${x}" y="${y + 6}" text-anchor="middle">${n.q ? '⚡' : n.i ? 'i' : j + 1}</text>`;
     });
   });
-  BR.forEach((b, i) => {
-    const th = -90 + i * 45, a0 = th - 22.5 + 1.6, a1 = th + 22.5 - 1.6;
+  V.forEach((b, i) => {
+    const th = -90 + i * STEP, a0 = th - STEP / 2 + GAP, a1 = th + STEP / 2 - GAP;
     const [x1, y1] = pol(RO, a0), [x2, y2] = pol(RO, a1), [x3, y3] = pol(RI, a1), [x4, y4] = pol(RI, a0);
-    const [ix, iy] = pol((RI + RO) / 2, th);
-    svg += `<g class="seg${i === SEL ? ' on' : ''}" data-seg="${i}" tabindex="0" role="button" aria-label="${b.name}"><path d="M${x1} ${y1}A${RO} ${RO} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${RI} ${RI} 0 0 0 ${x4} ${y4}Z"/><g transform="translate(${ix - 21} ${iy - 21}) scale(1.75)">${ICON[b.id]}</g></g>`;
+    const [ix, iy] = pol((RI + RO) / 2, th), isc = N > 8 ? 1.55 : 1.75;
+    svg += `<g class="seg${i === SEL ? ' on' : ''}" data-seg="${i}" tabindex="0" role="button" aria-label="${b.name}"><path d="M${x1} ${y1}A${RO} ${RO} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${RI} ${RI} 0 0 0 ${x4} ${y4}Z"/><g transform="translate(${ix - 12 * isc} ${iy - 12 * isc}) scale(${isc})">${ICON[b.id]}</g></g>`;
   });
-  const B = BR[SEL];
-  const done = B.nodes.filter(n => usedToday(n.k)).length;
-  svg += `<circle class="ctr" cx="${CX}" cy="${CY}" r="${RI - 12}"/><text class="cname" x="${CX}" y="${CY - 6}" text-anchor="middle">${B.name}</text><text class="csub" x="${CX}" y="${CY + 22}" text-anchor="middle">${esc(B.sub)}</text><text class="csub" x="${CX}" y="${CY + 46}" text-anchor="middle" style="fill:${done ? 'var(--go)' : '#7d8c99'}">${done}/${B.nodes.length} active today</text></svg>`;
+  const B = V[SEL], work = B.nodes.filter(n => !n.i);
+  const done = work.filter(n => usedToday(n.k)).length;
+  svg += `<circle class="ctr" cx="${CX}" cy="${CY}" r="${RI - 12}"/><text class="cname" x="${CX}" y="${CY - 6}" text-anchor="middle">${B.name}</text><text class="csub" x="${CX}" y="${CY + 22}" text-anchor="middle">${esc(B.sub)}</text><text class="csub" x="${CX}" y="${CY + 46}" text-anchor="middle" style="fill:${done ? 'var(--go)' : '#7d8c99'}">${done}/${work.length} done today</text></svg>`;
   const op = opsState();
   host.innerHTML = `<div class="hubw">${svg}</div><div class="hubside">
     <div class="hud"><h3>OPERATOR // HADES</h3>${tracksHTML()}</div>
-    <div class="hud"><h3>${B.name}</h3><div class="blist">${B.nodes.map((n, j) => `<div class="bwrap"><button class="bnode" data-b="${SEL}" data-n="${j}"><i class="dt ${nodeCls(n.k)}">${j + 1}</i><div><b>${esc(n.n)}</b><span>${esc(n.d)}</span></div></button>${nodeCls(n.k) !== 'never' ? `<button class="brst" data-rst="${n.k}" title="Clear this mark" aria-label="Clear mark on ${esc(n.n)}">↺</button>` : ''}</div>`).join('')}</div>
-    ${B.nodes.some(n => nodeCls(n.k) !== 'never') ? `<button class="btn sm" data-rstb="${SEL}" style="margin-top:10px">↺ Clear ${B.name} marks</button>` : ''}</div>
-    <div class="hud"><h3>DAILY OPS ${op.done}/3${op.paid ? ' ✓' : ''}</h3><div class="hubleg"><span><i style="background:var(--go)"></i>used today</span><span><i style="background:#f4f7f9"></i>used before</span><span><i style="background:#050607"></i>not tried yet</span></div><p class="mut" style="margin:8px 0 0">Tap a segment to switch branch. Tap a node to open it. ← → keys rotate. ↺ clears a mark (opened by mistake). Clearing only resets the dot: XP and progress stay.</p><button class="btn sm red" id="rstAll" style="margin-top:10px">Clear ALL network marks</button></div></div>`;
+    <div class="hud"><h3>${B.name}</h3><div class="blist">${B.nodes.map((n, j) => { const cls = nodeCls(n.k, n); return `<div class="bwrap"><button class="bnode${n.q ? ' qk' : ''}" data-b="${SEL}" data-n="${j}"><i class="dt ${cls}">${n.q ? '⚡' : n.i ? 'i' : j + 1}</i><div><b>${esc(n.n)}</b><span>${esc(n.d)}</span></div></button>${cls === 'today' || cls === 'seen' ? `<button class="brst" data-rst="${n.k}" title="Clear this mark" aria-label="Clear mark on ${esc(n.n)}">↺</button>` : ''}</div>`; }).join('')}</div>
+    ${work.some(n => nodeCls(n.k) !== 'never') ? `<button class="btn sm" data-rstb="${SEL}" style="margin-top:10px">↺ Clear ${B.name} marks</button>` : ''}</div>
+    <div class="hud"><h3>DAILY OPS ${op.done}/3${op.paid ? ' ✓' : ''}</h3><div class="hubleg"><span><i style="background:var(--go)"></i>done today</span><span><i style="background:#f4f7f9"></i>done before</span><span><i style="background:#050607"></i>not yet</span><span><i class="lgi"></i>info page</span><span>⚡ instant action</span></div><p class="mut" style="margin:8px 0 0">Dots only light up when you actually do the work (answer, run, read, log…), never just by opening something. ⚡ nodes act straight from the wheel. ↺ clears a dot; XP and progress stay.</p><button class="btn sm red" id="rstAll" style="margin-top:10px">Clear ALL network marks</button></div></div>`;
 }
-function pick(i, silent) { SEL = (i + BR.length) % BR.length; local.set('lw-br', BR[SEL].id); if (!silent) sfx('tick'); renderHub(); }
+function pick(i, silent) { const V = VBR(); SEL = (i + V.length) % V.length; local.set('lw-br', V[SEL].id); if (!silent) sfx('tick'); renderHub(); }
 let rstArm = 0;
 document.addEventListener('click', e => {
   if (!e.target.closest('#netHub')) return;
   const r1 = e.target.closest('[data-rst]'); if (r1) { clearMark([r1.dataset.rst]); sfx('tick'); LW.toast('Mark cleared'); return renderHub(); }
-  const rb = e.target.closest('[data-rstb]'); if (rb) { clearMark(BR[+rb.dataset.rstb].nodes.map(n => n.k)); sfx('tick'); LW.toast(BR[+rb.dataset.rstb].name + ' marks cleared'); return renderHub(); }
+  const rb = e.target.closest('[data-rstb]'); if (rb) { const bb = VBR()[+rb.dataset.rstb]; clearMark(bb.nodes.map(n => n.k)); sfx('tick'); LW.toast(bb.name + ' marks cleared'); return renderHub(); }
   if (e.target.id === 'rstAll') {
     if (!rstArm) { rstArm = 1; e.target.textContent = 'Click again to clear every dot'; setTimeout(() => { rstArm = 0; const b = $('#rstAll'); if (b) b.textContent = 'Clear ALL network marks'; }, 3500); return; }
     rstArm = 0; clearMark(BR.flatMap(b => b.nodes.map(n => n.k))); sfx('glitch'); LW.toast('All marks cleared'); return renderHub();
   }
   const s = e.target.closest('[data-seg]'); if (s) return pick(+s.dataset.seg);
-  const n = e.target.closest('[data-n]'); if (n) { const b = BR[+n.dataset.b], node = b.nodes[+n.dataset.n]; sfx('granted'); node.run(); }
+  const n = e.target.closest('[data-n]'); if (n) { const b = VBR()[+n.dataset.b], node = b && b.nodes[+n.dataset.n]; if (!node) return; sfx('granted'); node.run(); }
 });
 document.addEventListener('keydown', e => {
   if (!$('#v-net').classList.contains('on')) return;
@@ -281,14 +308,15 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('svg [data-seg], svg [data-n]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
 });
 LW.onView('net', renderHub);
-['intel', 'blackbook', 'terminal', 'log'].forEach(v => LW.onView(v, () => visit(v)));
-LW.onView('burner', () => visit('burner'));
+// the Network only lights up from real work (app.js reports actions here)
+const BUMP_NODE = { card: 'burner', drill: 'wbdrill', mission: 'wbmis', run: 'wbrun', read: 'intel', hack: 'intel', ask: 'ask' };
+LW.onBump = k => { if (BUMP_NODE[k]) visit(BUMP_NODE[k]); };
 
 // ================= OP PAGE ROUTER =================
 let CUR = null;
 const PAGES = {};
 const onOp = id => $('#v-op').classList.contains('on') && CUR && (!id || CUR.id === id);
-function openOp(id, arg) { CUR = { id, arg }; visit(id === 'cipher' ? (arg === 'pass' ? 'pass' : arg === 'encode' ? 'encode' : arg === 'hash' ? 'hash' : 'cipher') : id === 'tracks' && arg === 'log' ? 'session' : id === 'journal' && arg === 'new' ? 'jnew' : id); if ($('#v-op').classList.contains('on')) showOp(); else LW.go('op'); }
+function openOp(id, arg) { CUR = { id, arg }; if ($('#v-op').classList.contains('on')) showOp(); else LW.go('op'); }
 function showOp() {
   audioStop();
   if (!CUR || !PAGES[CUR.id]) return LW.go('net');
@@ -325,7 +353,8 @@ const OPS_POOL = [
 function opsFor(d) {
   let h = 2166136261; for (const ch of d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
   const r = () => (h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296;
-  const avail = OPS_POOL.filter(o => !(o.tr && isPaused(o.tr)));
+  const OPF = { cards: 'burner', drills: 'workbench', missions: 'workbench', breach: 'breach', heist: 'heist', audio: 'audio', focus: 'focus', habit: 'habits', task: 'tasks', read: 'library', gym: 'debrief', manual: 'manual', cipher: 'cipher', shell: 'shell', write: 'ink' };
+  const avail = OPS_POOL.filter(o => !(o.tr && isPaused(o.tr)) && !hidden(OPF[o.k]));
   const from = (g, skip) => { let a = avail.filter(o => (g === 'any' || o.g === g) && !skip.includes(o)); if (!a.length) a = avail.filter(o => !skip.includes(o)); return a[Math.floor(r() * a.length)]; };
   const ex = SEASON().mode === 'exams';
   const a = from('uni', []), b = from(ex ? 'uni' : 'life', [a]), c = from('any', [a, b]);
@@ -338,7 +367,7 @@ function opsState() {
 function opsStreak() { let n = 0; const d = new Date(); if (!X().opsPaid[dkey(d)]) d.setDate(d.getDate() - 1); while (X().opsPaid[dkey(d)]) { n++; d.setDate(d.getDate() - 1); } return n; }
 function claimOps() {
   const st = opsState(); if (st.done < 3 || st.paid) return;
-  X().opsPaid[day()] = 1; sfx('breach');
+  X().opsPaid[day()] = 1; visit('ops'); sfx('breach');
   addT('uni', 40, 'DAILY OPS CLEARED'); setTimeout(() => addT('life', 20, 'Ops bonus'), 1200);
 }
 function opsHTML(compact) {
@@ -442,6 +471,7 @@ function mastery(mod) {
   if (mod.nodes.length) parts.push([.2, mod.nodes.filter(n => ((st.nodes || {})[n.id] || {}).hacked).length / mod.nodes.length]);
   if (mod.drills.length) parts.push([.15, mod.drills.filter(d => ((st.drills || {})[d.id] || 0) >= 90).length / mod.drills.length]);
   if (mod.challenges.length) parts.push([.15, mod.challenges.filter(c => (st.chal || {})[c.id]).length / mod.challenges.length]);
+  const pb = LW.papersBest ? LW.papersBest(mod.id) : null; if (pb != null) parts.push([.25, pb / 100]);   // past-paper exam sims
   const w = parts.reduce((a, p) => a + p[0], 0);
   return w ? parts.reduce((a, p) => a + p[0] * p[1], 0) / w : 0;
 }
@@ -472,6 +502,7 @@ page('boss', 'Exam Bosses', 'Every exam is a target. Cards, drills, missions and
 });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-att]'); if (!b) return;
+  visit('boss');
   const id = b.dataset.m, a = b.dataset.att;
   if (a === 'burn') return LW.burn(id);
   if (a === 'bb') { await LW.loadModule(id); return LW.go('blackbook'); }
@@ -847,6 +878,7 @@ page('journal', 'Vault', 'Encrypted journal. AES-256 with a key made from your P
     $('#jS').onclick = async () => {
       const o = { title: $('#jT').value.trim() || 'Untitled', body: $('#jB').value, d: $('#jD').value || day() };
       jr.items[editing.id] = Object.assign(await vEnc(o), { t: Date.now() });
+      visit('journal');
       if (editing.isNew && !cntDay().journal) { count('journal'); addT('life', 5, 'Vault entry sealed'); } else LW.save();
       sfx('deploy'); CUR.arg = null; PAGES.journal.r(body);
     };
@@ -897,8 +929,8 @@ page('cipher', 'Cipher Lab', 'Classic ciphers, encodings, hashes and passwords. 
   const tabs = { ciphers: 'Ciphers', encode: 'Encode', hash: 'Hash', pass: 'Password Forge' };
   const cur = tabs[arg] ? arg : 'ciphers';
   body.innerHTML = `<div class="chips">${Object.entries(tabs).map(([k, v]) => `<button class="chip${k === cur ? ' on' : ''}" data-ct="${k}">${v}</button>`).join('')}</div><div id="cBody"></div>`;
-  body.querySelector('.chips').onclick = e => { const b = e.target.closest('[data-ct]'); if (b) { CUR.arg = b.dataset.ct; visit(b.dataset.ct === 'ciphers' ? 'cipher' : b.dataset.ct); PAGES.cipher.r(body, b.dataset.ct); } };
-  const cb = $('#cBody'), hit = () => count('cipher');
+  body.querySelector('.chips').onclick = e => { const b = e.target.closest('[data-ct]'); if (b) { CUR.arg = b.dataset.ct; PAGES.cipher.r(body, b.dataset.ct); } };
+  const cb = $('#cBody'), hit = () => { count('cipher'); visit(cur === 'ciphers' ? 'cipher' : cur); };
   if (cur === 'ciphers') {
     cb.innerHTML = `<div class="opgrid"><div class="box"><h3>CAESAR</h3><textarea class="inp" id="cIn" placeholder="Type or paste text">Wkh zroi uhylvhv lq wkh gdun.</textarea><div class="row2" style="margin-top:8px"><label class="mut">Shift <b id="cK">3</b></label><input type="range" id="cR" min="0" max="25" value="3" style="flex:1"></div><div class="row2" style="margin-top:6px"><button class="btn sm" id="cE">Encrypt</button><button class="btn sm" id="cD">Decrypt</button><button class="btn sm go" id="cB">Brute force all 25</button><button class="btn sm" id="cRot">ROT13</button><button class="btn sm" id="cAt">Atbash</button></div><div class="out" id="cOut"></div></div>
       <div class="box"><h3>VIGENÈRE</h3><textarea class="inp" id="vIn" placeholder="Text"></textarea><input class="inp" id="vK" placeholder="Key (letters)" value="WOLF"><div class="row2" style="margin-top:8px"><button class="btn sm" id="vE">Encrypt</button><button class="btn sm" id="vD">Decrypt</button></div><div class="out" id="vOut"></div><p class="mut" style="margin-top:10px">Caesar has only 25 keys, so brute force cracks it instantly. Vigenère resisted for ~300 years until frequency analysis on the key length broke it. Modern crypto (AES) has 2²⁵⁶ keys.</p></div></div>`;
@@ -1158,7 +1190,7 @@ page('saver', 'Screensaver', 'Glitch clock with live data traces. Shows your foc
   const cur = Saver.idleMin();
   body.innerHTML = `<div class="box" style="max-width:560px"><h3>AUTO START</h3><p class="mut">Start after this much idle time (this device only):</p><div class="chips" id="svI">${[0, 2, 5, 10, 15].map(m => `<button class="chip${m === cur ? ' on' : ''}" data-sv="${m}">${m ? m + ' min' : 'Off'}</button>`).join('')}</div><button class="btn go" id="svNow" style="width:100%">▶ Start now</button><p class="mut" style="margin-top:10px">Tap or press any key to return. Paused while you're in a Breach/Heist or Audio Intel is playing.</p></div>`;
   $('#svI').onclick = e => { const b = e.target.closest('[data-sv]'); if (!b) return; local.set('lw-saver', b.dataset.sv); document.querySelectorAll('#svI .chip').forEach(c => c.classList.toggle('on', c === b)); };
-  $('#svNow').onclick = () => setTimeout(Saver.show, 150);
+  $('#svNow').onclick = () => { visit('saver'); setTimeout(Saver.show, 150); };
 });
 
 // ================= HOME panel =================
@@ -1179,7 +1211,7 @@ function refreshAll() {
 }
 // re-draw after a sync pulls changes from the other device
 let rT = 0; LW.on('save', () => { clearTimeout(rT); rT = setTimeout(() => { if ($('#v-home').classList.contains('on')) renderHomeOps(); if ($('#v-net').classList.contains('on')) renderHub(); }, 300); });
-LW.ops = { open: openOp, page, PAGES, Saver, TRACKS, TR, addT, X, count, visit, addSession, delSession, sessOn, minDay, isPaused, setPaused, setMode, SEASON, sig, formRank, todayXP, dayNet, xpOf, refreshAll, opsState, opsHTML, F, focusStart, Amb, MAN, trSel, trDot, fmt, onOp, daysBack, dkey, uid, sfx, live: liveRecs, tracksHTML, TARGET7, renderHub, get CUR() { return CUR; } };
+LW.ops = { open: openOp, page, FEATURES, UI, hidden, BR, PAGES, Saver, TRACKS, TR, addT, X, count, visit, addSession, delSession, sessOn, minDay, isPaused, setPaused, setMode, SEASON, sig, formRank, todayXP, dayNet, xpOf, refreshAll, opsState, opsHTML, F, focusStart, Amb, MAN, trSel, trDot, fmt, onOp, daysBack, dkey, uid, sfx, live: liveRecs, tracksHTML, TARGET7, renderHub, get CUR() { return CUR; } };
 LW.on('ready', () => { migrateMin(); LW.topbar(); });
 LW.on('save', () => migrateMin());
 }

@@ -133,7 +133,7 @@ function bountiesFor(ws) {
 }
 function claimBounty(ws, k) {
   const it = bountiesFor(ws).find(x => x.b.k === k); if (!it || !it.done || it.paid) return;
-  X().badges[ws + ':' + k] = Date.now(); sfx('breach');
+  X().badges[ws + ':' + k] = Date.now(); O.visit('bounties'); sfx('breach');
   O.addT(it.b.tr || 'life', 60, 'BOUNTY CLAIMED · ' + it.b.t);
   O.refreshAll();
 }
@@ -169,6 +169,7 @@ function creditPages(id, n, quiet) {
   if (!s) { const sid = O.addSession('read', 0, 0, 'book', { pages: 0, book: id, note: clip(b.title, 40) }); b.sid = { d, id: sid }; s = X().sess[sid]; }
   const xp = Math.min(n, capLeft);
   s.pages = (s.pages || 0) + n; s.xp = (s.xp || 0) + xp; s.t = Date.now();
+  O.visit('library');
   if (xp) O.addT('read', xp, quiet ? null : `${n} page${n > 1 ? 's' : ''} read`);
   b.t = Date.now();
   if (b.total && b.furthest >= b.total && !b.done) { b.done = Date.now(); setTimeout(() => { O.addT('read', 50, 'BOOK FINISHED · ' + clip(b.title, 30)); sfx('rankup'); }, 900); }
@@ -342,7 +343,6 @@ const Reader = (() => {
     let sx = 0; el.querySelector('.desk').addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
     el.querySelector('.desk').addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1); });
     R.tick = setInterval(() => { if (!R || document.hidden || Date.now() - R.act > 120e3) return; addMinutesRead(R.id, 10); }, 10000);
-    O.visit('library');
     requestAnimationFrame(() => show(b.page || 1, 0));
   }
   function turn(d) { if (!R) return; R.act = Date.now(); const step = spread() ? (R.s === 1 && d > 0 ? 1 : 2) : 1; const ns = d > 0 ? R.s + step : (spread() && R.s === 2 ? 1 : R.s - step); if (ns < 1 || ns > R.doc.numPages) return; show(ns, d); }
@@ -386,7 +386,7 @@ page('gymlab', 'Gym Lab', 'Your training, from Debrief answers and logged sessio
     const lift = L.value === '__new' ? $('#gNew').value.trim() : L.value, w = +$('#gW').value, r = Math.round(+$('#gR').value);
     if (!lift || !(w > 0) || !(r > 0) || r > 30) return LW.toast('Enter weight and reps (1–30)', true);
     const prev = bestOf(lift), v = e1rm(w, r), isPR = v > prev, xp = isPR ? 20 : 0;
-    X().prs[O.uid()] = { lift, w, reps: r, d: day(), xp, t: Date.now() };
+    X().prs[O.uid()] = { lift, w, reps: r, d: day(), xp, t: Date.now() }; O.visit('gymlab');
     local.set('lw-gym-lift', lift);
     if (xp) { O.addT('gym', 20, `NEW PR · ${lift} ≈ ${v} kg`); sfx('rankup'); } else { LW.save(); sfx('tick'); LW.toast('Set logged'); }
     PAGES().gymlab.r(body);
@@ -407,7 +407,7 @@ const inks = () => O.live(X().ink).map(([id, p]) => Object.assign({ id }, p));
 const countWords = t => (String(t).replace(/[—–]/g, ' ').match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length;
 function inkUpdate(id, total, how) {
   const p = X().ink[id]; if (!p) return;
-  total = Math.round(total);
+  total = Math.round(total); O.visit('ink');
   if (p.base == null) { p.base = total; p.t = Date.now(); LW.save(); sfx('deploy'); return LW.toast(`Baseline set: ${total.toLocaleString()} words. New words count from now.`); }
   const delta = total - p.base;
   p.base = total; p.t = Date.now(); p.last = { d: day(), how };
@@ -611,7 +611,6 @@ const Lock = (() => {
       local.set('lw-voice', m.querySelector('#lkV').checked ? 'on' : 'off'); local.set('lw-lk-pref', JSON.stringify(o));
       m.remove(); start(o);
     };
-    O.visit('lockin');
   }
   const xpNow = () => TR.reduce((a, t) => a + O.todayXP(t), 0);
   const dayRec = () => LW.S.days[day()] || {};
@@ -621,6 +620,7 @@ const Lock = (() => {
     document.body.append(intro); sfx('uplink');
     speak(`Lock-in engaged. ${o.min ? o.min + ' minutes on the clock.' : 'Open session.'} Let's begin, Sir.`);
     setTimeout(() => { intro.classList.add('out'); setTimeout(() => intro.remove(), 500); }, 2100);
+    O.visit('lockin');
     L = Object.assign({}, o, { t0: Date.now(), end: o.min ? Date.now() + o.min * 60e3 : 0, xp0: xpNow(), c0: dayRec().cards || 0, d0: dayRec().drills || 0, m0: dayRec().missions || 0, lastXP: xpNow(), said: {}, hiddenAt: 0 });
     if (o.amb) O.Amb.start();
     try { navigator.wakeLock && navigator.wakeLock.request('screen').then(w => { if (L) L.wake = w; }).catch(() => {}); } catch (e) {}
@@ -754,6 +754,7 @@ const Lock = (() => {
   return { setup, start, stop: () => stop('manual'), get active() { return !!L; } };
 })();
 LW.lockin = Lock;
+LW.life = { resumeBook() { const b = books().filter(x => x.kind === 'pdf' && !x.done).sort((a, c) => (c.t || 0) - (a.t || 0))[0]; if (!b) return LW.toast('No PDF book in the Library yet', true); Reader.open(b.id).catch(() => openOp('library')); } };
 
 // ======================================================================
 // HOME additions
@@ -764,7 +765,8 @@ O.homeExtra = () => {
   const S_ = O.SEASON(), due = wrapDue();
   const banner = S_.mode === 'holidays' ? `<div class="hban hol">🌴 <b>HOLIDAY MODE</b> · UNI is asleep. No draining, no nagging. Flip to Semester in Tracks when it's time: I'll wake it up.</div>` : S_.mode === 'exams' ? `<div class="hban exm">🔥 <b>EXAM SEASON</b> · Daily Ops are all-uni. Lock-in is your friend.</div>` : '';
   const wb = due && !X().wrapSeen[due] && O.sessOn(null).length ? `<button class="hban wrap" onclick="LW.ops.open('wrapped','${due === weekStart() ? 'now' : 'last'}')">📁 <b>WEEKLY WRAPPED LEAKED</b> · tap to open your dossier</button>` : '';
-  box.innerHTML = banner + wb + `<div class="hlgrid">${debriefCard()}<div class="box"><div class="row2" style="justify-content:space-between"><h3 style="margin:0">WEEKLY BOUNTIES</h3><button class="btn sm" onclick="LW.ops.open('bounties')">All</button></div><div style="margin-top:10px">${bountyHTML(weekStart(), true)}</div></div><div class="box lkcard"><h3>LOCK-IN</h3><p class="mut">Full HUD mode: mission feed, comms, pop-ups. The app tells you what to hit next.</p><button class="btn go" onclick="LW.lockin.setup()" style="width:100%">⚡ Engage lock-in</button></div></div>`;
+  const H = O.hidden;
+  box.innerHTML = banner + (H('wrapped') ? '' : wb) + `<div class="hlgrid">${H('debrief') ? '' : debriefCard()}${H('bounties') ? '' : `<div class="box"><div class="row2" style="justify-content:space-between"><h3 style="margin:0">WEEKLY BOUNTIES</h3><button class="btn sm" onclick="LW.ops.open('bounties')">All</button></div><div style="margin-top:10px">${bountyHTML(weekStart(), true)}</div></div>`}${H('lockin') ? '' : `<div class="box lkcard"><h3>LOCK-IN</h3><p class="mut">Full HUD mode: mission feed, comms, pop-ups. The app tells you what to hit next.</p><button class="btn go" onclick="LW.lockin.setup()" style="width:100%">⚡ Engage lock-in</button></div>`}${LW.papersHome ? LW.papersHome() : ''}</div>`;
 };
 
 // boot: notification deep links + background-check registration

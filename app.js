@@ -12,7 +12,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '2.7.1';
+const APP_VERSION = '2.8.0';
 
 // ============ vault: IndexedDB key-value storage ============
 const Vault = (() => {
@@ -67,6 +67,7 @@ function bump(kind) {
   if (kind === 'drill') d.drills = (d.drills || 0) + 1;
   if (kind === 'mission') d.missions = (d.missions || 0) + 1;
   checkContract();
+  if (window.LW && LW.onBump) LW.onBump(kind);
 }
 function checkContract() {
   const d = dayRec(), c = S.contract || {};
@@ -226,6 +227,7 @@ function openNode(id) {
   const n = MOD.nodes.find(x => x.id === id) || MOD.nodes[0];
   NODE = n.id;
   const st = (M().nodes[n.id] ||= {});
+  try { localStorage.setItem('lw-lastnode', JSON.stringify({ mod: MOD.id, id: n.id })); } catch (e) {}
   CODES = [];
   const body = marked.parse(n.md || '');
   const cardCount = MOD.cards.filter(c => c.node === n.id).length;
@@ -554,6 +556,7 @@ async function run() {
   const code = tEd.getValue();
   $('#tRun').disabled = true;
   window.SFX && SFX.play('run');
+  if (window.LW && LW.onBump) LW.onBump('run');
   try {
     if (!rt.inst) out.innerHTML = `<span class="m">// loading ${rt.label} runtime (${rt.size}, first run only)…</span>`;
     await rt.load();
@@ -703,6 +706,7 @@ function bubble(text, who) {
   $('#msgs').append(d); $('#msgs').scrollTop = 1e9; return s;
 }
 async function ask(q) {
+  if (window.LW && LW.onBump) LW.onBump('ask');
   q = (q || '').trim() || 'Explain this clearly and give me one likely exam question.';
   const choice = $('#aiSel').value;
   if (choice === 'gemini-app') {
@@ -972,6 +976,20 @@ window.LW = {
   rankOf, RANKS, today, streak, compare, DAY,
   loadModule,
   openNode: id => { go('intel'); openNode(id); },
+  get CH() { return CH; },
+  openChal: id => { go('terminal'); openChal(id); },
+  openScratch: () => { go('terminal'); openScratch(S.drafts['t:' + MOD.id + ':scratch'] || null); },
+  async markLastRead() {
+    let l = null; try { l = JSON.parse(localStorage.getItem('lw-lastnode') || 'null'); } catch (e) {}
+    if (!l || !MODS.some(m => m.id === l.mod)) return null;
+    if (!MOD || MOD.id !== l.mod) await loadModule(l.mod);
+    const n = MOD.nodes.find(x => x.id === l.id); if (!n) return null;
+    const st = (M().nodes[n.id] ||= {});
+    if (st.read) return { n, already: true };
+    st.read = 1; st.t = Date.now(); addXP(10, n.code + ' marked read'); bump('read'); save();
+    if (NODE === n.id && VIEW === 'intel') openNode(n.id);
+    return { n };
+  },
   burn: async id => { if (id && (!MOD || MOD.id !== id)) await loadModule(id); cardFilter = 'due'; go('burner'); }
 };
 
