@@ -45,7 +45,7 @@ $('#rgSave').addEventListener('click', () => {
   (LW.S.stamps ||= {}).cfg = Date.now();
   LW.save();
   $('#rgMsg').textContent = key ? 'Saved. Your other devices get it on their next sync.' : 'Key removed everywhere.';
-  $('#fGemini').hidden = !LW.gemini.key();
+  { const fg = $('#fGemini'); if (fg) fg.hidden = !LW.gemini.key(); }
   LW.refreshAsk();
 });
 $('#rgTest').addEventListener('click', async () => {
@@ -278,7 +278,7 @@ async function syncNow(loud) {
     local.set('lw-lastsync', String(Date.now()));
     // a synced Gemini key overrides an old one stored only on this device
     if (LW.S.cfg && LW.S.cfg.gemKey !== undefined && local.get('lw-gem-key') !== LW.S.cfg.gemKey) { local.set('lw-gem-key', LW.S.cfg.gemKey); local.set('lw-gem-model', LW.S.cfg.gemModel || ''); }
-    $('#fGemini').hidden = !LW.gemini.key();
+    { const fg = $('#fGemini'); if (fg) fg.hidden = !LW.gemini.key(); }
     syncLabel();
     dispatchEvent(new Event('lw-synced'));
     if (loud) { LW.toast('Synced'); window.SFX && SFX.play('sync'); }
