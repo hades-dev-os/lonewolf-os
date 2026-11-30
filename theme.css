@@ -187,3 +187,7 @@ html.rm .hx .scan::after,html.rm .ticker .tk,html.rm .hx .meter i,html.rm .hx .b
   linear-gradient(var(--go),var(--go)) right bottom/18px 2px no-repeat,linear-gradient(var(--go),var(--go)) right bottom/2px 18px no-repeat,
   repeating-linear-gradient(0deg,rgba(255,255,255,.015) 0 1px,transparent 1px 4px),rgba(8,5,16,.9);box-shadow:0 0 50px rgba(var(--accRGB),.18)}
 .hx .znode{border-radius:2px}
+
+/* v3.1.1: exam chip never squeezes; its box always wraps the text */
+#examChip{flex:none!important;display:inline-flex;align-items:center;min-width:max-content;line-height:1.4}
+#examChip[hidden]{display:none}
