@@ -597,7 +597,7 @@ const Lock = (() => {
     if (L) return LW.toast('Lock-in already running');
     let pref = {}; try { pref = JSON.parse(local.get('lw-lk-pref') || '{}'); } catch (e) {}
     const m = document.createElement('div'); m.className = 'lkmodal';
-    m.innerHTML = `<div class="lkbox"><div class="glitch" data-t="LOCK-IN">LOCK-IN</div><p class="mut">Full HUD mode. A mission feed tells you what to hit next, comms keep you on track, pop-ups confirm every win. Move around the app freely; the HUD follows you.</p>
+    m.innerHTML = `<div class="lkbox"><div class="glitch" data-t="LOCK-IN">LOCK-IN</div><p class="mut">Study only. Everything else hides: one slim bar with the clock and your next target, picked from your nearest exam. Notes, flashcards and the workbench stay; the rest waits.</p>
       <label class="mut">Duration</label><div class="chips" id="lkD">${[[25, '25 min'], [50, '50 min'], [90, '90 min'], [0, '∞ open']].map(([v, l]) => `<button class="chip${(pref.min ?? 50) === v ? ' on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
       <label class="mut">Track</label>${O.trSel('lkT', pref.tr || (O.isPaused('uni') ? 'read' : 'uni'))}
       <div class="row2" style="margin-top:10px"><label class="row2"><input type="checkbox" id="lkV" ${local.get('lw-voice') === 'off' ? '' : 'checked'}> Voice comms</label><label class="row2"><input type="checkbox" id="lkA" ${pref.amb ? 'checked' : ''}> Ambience</label><label class="row2"><input type="checkbox" id="lkS" ${pref.strict ? 'checked' : ''}> Strict (leaving the app ends it)</label></div>
@@ -615,6 +615,7 @@ const Lock = (() => {
   const xpNow = () => TR.reduce((a, t) => a + O.todayXP(t), 0);
   const dayRec = () => LW.S.days[day()] || {};
   function start(o) {
+    if (o.linked) { L = Object.assign({}, o, { t0: o.t0, end: o.end, xp0: xpNow(), c0: dayRec().cards || 0, d0: dayRec().drills || 0, m0: dayRec().missions || 0, lastXP: xpNow(), said: { first: 1 }, hiddenAt: 0, ni: 0 }); document.body.classList.add('locked-in'); build(); feed(); L.tick = setInterval(tick, 1000); L.feedT = setInterval(feed, 30000); btn(); sfx('uplink'); return; }
     const intro = document.createElement('div'); intro.className = 'lkintro';
     intro.innerHTML = `<div class="lkring"></div><div class="glitch" data-t="LOCK-IN PROTOCOL">LOCK-IN PROTOCOL</div><p>non-essential systems muted · ${o.min ? o.min + ' minutes' : 'open session'} · ${TRACKS[o.tr].name}</p>`;
     document.body.append(intro); sfx('uplink');
@@ -635,14 +636,18 @@ const Lock = (() => {
     return `<section class="lkp" id="lk-${id}" style="${p.x != null ? `left:${p.x}px;top:${p.y}px;right:auto;bottom:auto` : ''}"><header data-drag="${id}"><span>${title}</span><button class="lkmin" data-min="${id}" aria-label="Minimise">–</button></header><div class="lkb">${html}</div></section>`;
   }
   function build() {
+    const v = ($('.view.on') || {}).id || ''; if (['v-home', 'v-net', 'v-log', 'v-forge', 'v-rig', ''].includes(v)) LW.go('intel');   // land on study, not the dashboard
     const h = document.createElement('div'); h.id = 'lkHud';
-    h.innerHTML = `<div class="lkframe"><i></i><i></i><i></i><i></i></div>` +
-      panel('timer', `LOCK-IN · ${TRACKS[L.tr].name}`, `<div class="lkt" id="lkTime">00:00</div><div class="bar3"><i id="lkBar" style="background:${TRACKS[L.tr].c}"></i></div><div class="row2" style="margin-top:8px;justify-content:space-between"><span class="mut" id="lkGain">+0 XP</span><button class="btn red sm" id="lkEnd">End</button></div>`) +
-      panel('feed', 'MISSION FEED', '<div id="lkFeed" class="lkfeed"><p class="mut">scanning…</p></div>') +
-      panel('sys', 'SYSTEMS', '<div id="lkSys"></div>') +
-      panel('comms', 'COMMS', '<div id="lkComms" class="lkcomms"></div>');
+    h.innerHTML = `<div class="lkbar" style="--tc:${TRACKS[L.tr].c}">
+      <div class="lkclock"><b id="lkTime">00:00</b><i class="lkprog"><i id="lkBar"></i></i><small id="lkGain">+0 XP</small></div>
+      <div class="lknext"><small>${L.linked ? '⛓ ' + esc(L.linked) + ' · ' : ''}NEXT</small><b id="lkNextT">scanning…</b><small id="lkNextS"></small></div>
+      <button class="btn go sm" id="lkGoNext">Engage ▸</button><button class="btn sm" id="lkSkip" title="Another target" aria-label="Another target">↻</button>
+      <button class="btn red sm" id="lkEnd">${L.linked ? 'Leave' : 'End'}</button></div>`;
     document.body.append(h);
-    h.querySelector('#lkEnd').onclick = () => { const b = h.querySelector('#lkEnd'); if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected) { b.dataset.arm = ''; b.textContent = 'End'; } }, 2500); return; } stop('manual'); };
+    h.querySelector('#lkGoNext').onclick = () => { const x = L && L.items[L.ni % L.items.length]; if (x) { sfx('granted'); x.go(); } };
+    h.querySelector('#lkSkip').onclick = () => { if (!L) return; L.ni++; sfx('tick'); showNext(); };
+    h.querySelector('#lkEnd').onclick = () => { const b = h.querySelector('#lkEnd'); if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected) { b.dataset.arm = ''; b.textContent = L && L.linked ? 'Leave' : 'End'; } }, 2500); return; } stop('manual'); };
+    return;
     // drag + minimise
     let drag = null;
     h.addEventListener('pointerdown', e => {
@@ -653,6 +658,12 @@ const Lock = (() => {
     h.addEventListener('pointermove', e => { if (!drag) return; const x = Math.max(0, Math.min(innerWidth - 120, e.clientX - drag.dx)), y = Math.max(56, Math.min(innerHeight - 40, e.clientY - drag.dy)); Object.assign(drag.s.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }); });
     h.addEventListener('pointerup', () => { if (!drag) return; const p = pos(); p[drag.id] = { x: parseInt(drag.s.style.left), y: parseInt(drag.s.style.top) }; local.set('lw-lk-pos', JSON.stringify(p)); drag = null; });
     if (innerWidth < 700) ['feed', 'sys', 'comms'].forEach(id => h.querySelector('#lk-' + id).classList.add('mini'));
+  }
+  function showNext() {
+    const t = $('#lkNextT'), s = $('#lkNextS'), go = $('#lkGoNext'); if (!t || !L) return;
+    const x = L.items.length ? L.items[L.ni % L.items.length] : null;
+    t.textContent = x ? x.t : 'All clear. Nothing left in the queue, Sir.'; s.textContent = x ? x.s : '';
+    go.hidden = !x; $('#lkSkip').hidden = L.items.length < 2;
   }
   function tick() {
     if (!L) return;
@@ -682,45 +693,50 @@ const Lock = (() => {
       `<div class="mut" style="margin-top:6px">this session: ${(r.cards || 0) - L.c0} cards · ${(r.drills || 0) - L.d0} drills · ${(r.missions || 0) - L.m0} missions</div>`;
   }
   async function buildItems() {
-    const items = [];
-    const mods = LW.modules().map(m => ({ m, ex: (LW.S.exams || {})[m.id] })).sort((a, b) => (a.ex || '9') < (b.ex || '9') ? -1 : 1);
-    if (!O.isPaused('uni')) for (const { m, ex } of mods.slice(0, 3)) {
+    // Learning only. Order: upcoming exams (soonest first) → modules with no date yet (current first). Exams already over are skipped.
+    const items = [], tr = (L && L.tr) || 'uni';
+    const g = LW.modsByExam ? LW.modsByExam(LW.modules()) : { up: [], none: LW.modules().map(m => ({ m, d: null })), done: [] };
+    let mods = g.up.concat(g.none);
+    if (!mods.length && LW.MOD) mods = [{ m: LW.modules().find(x => x.id === LW.MOD.id) || LW.MOD, d: null }];
+    const paperMods = new Set(Object.values(X().papers || {}).filter(p => !p.del).map(p => p.mod));
+    if (tr !== 'read' && !O.isPaused('uni')) for (const { m, d } of mods.slice(0, 3)) {
       let mod; try { mod = await LW.getModule(m.id); } catch (e) { continue; }
       const st = LW.S.mods[m.id] || { nodes: {}, cards: {}, drills: {}, chal: {} };
+      const tag = d == null ? '' : d === 0 ? ' · EXAM TODAY' : ` · exam in ${d}d`;
       const due = mod.cards.filter(c => !(st.cards || {})[c.id] || st.cards[c.id].d <= Date.now()).length;
-      const days = ex ? Math.ceil((new Date(ex + 'T09:00') - new Date()) / LW.DAY) : null;
-      const tag = days != null && days >= 0 ? ` · exam ${days}d` : '';
-      if (due) items.push({ t: `Burn ${Math.min(due, 20)} due cards`, s: m.code + tag, go: () => LW.burn(m.id) });
       const unread = mod.nodes.find(n => !((st.nodes || {})[n.id] || {}).read);
-      if (unread) items.push({ t: `Read ${unread.code}: ${clip(unread.name, 34)}`, s: m.code, go: async () => { await LW.loadModule(m.id); LW.openNode(unread.id); } });
-      const drill = mod.drills.find(d => ((st.drills || {})[d.id] || 0) < 90);
-      if (drill) items.push({ t: `Drill blind: ${clip(drill.title, 34)}`, s: m.code, go: async () => { await LW.loadModule(m.id); LW.go('blackbook'); } });
+      const drill = mod.drills.find(x => ((st.drills || {})[x.id] || 0) < 90);
       const ch = mod.challenges.find(c => !(st.chal || {})[c.id]);
-      if (ch) items.push({ t: `Terminal mission: ${clip(ch.title, 30)}`, s: m.code, go: async () => { await LW.loadModule(m.id); LW.go('terminal'); } });
+      const mi = [];
+      if (d != null && d <= 7 && paperMods.has(m.id)) mi.push({ t: 'Past paper practice', s: m.code + tag, view: 'op', mod: m.id, go: async () => { await LW.loadModule(m.id); openOp('papers'); } });
+      if (due) mi.push({ t: `Burn ${Math.min(due, 20)} due cards`, s: m.code + tag, view: 'burner', mod: m.id, go: () => LW.burn(m.id) });
+      if (unread) mi.push({ t: `Read ${unread.code}: ${clip(unread.name, 34)}`, s: m.code + tag, view: 'intel', mod: m.id, go: async () => { await LW.loadModule(m.id); LW.openNode(unread.id); } });
+      if (drill) mi.push({ t: `Drill blind: ${clip(drill.title, 34)}`, s: m.code + tag, view: 'blackbook', mod: m.id, go: async () => { await LW.loadModule(m.id); LW.go('blackbook'); } });
+      if (ch) mi.push({ t: `Terminal mission: ${clip(ch.title, 30)}`, s: m.code + tag, view: 'terminal', mod: m.id, go: async () => { await LW.loadModule(m.id); LW.go('terminal'); } });
+      items.push(...mi);
     }
-    O.opsState().list.filter(x => !x.done).forEach(x => items.push({ t: x.o.t, s: 'Daily Op', go: x.o.go }));
-    const h = new Date().getHours();
-    if (h >= 18 && debStatus(day()).done < debStatus(day()).n) items.push({ t: 'File tonight\'s Debrief', s: 'Life', go: () => openOp('debrief') });
-    if (!O.isPaused('read')) { const b = books().filter(b => !b.done && b.kind === 'pdf').sort((a, c) => (c.t || 0) - (a.t || 0))[0]; if (b) items.push({ t: `Continue “${clip(b.title, 28)}”`, s: 'Library', go: () => Reader.open(b.id) }); }
-    return items.slice(0, 6);
+    if (tr === 'read' || O.isPaused('uni') || !items.length) { const b = books().filter(b => !b.done && b.kind === 'pdf').sort((a, c) => (c.t || 0) - (a.t || 0))[0]; if (b) items.push({ t: `Continue “${clip(b.title, 28)}”`, s: 'Library', view: 'op', mod: '', go: () => Reader.open(b.id) }); }
+    // other devices in the Hub: push targets they're already on to the back, so each screen gets its own job
+    const busy = Object.values((LW.hub && LW.hub.peers) || {}).map(p => p.loc && p.loc.nav ? p.loc.nav.view + '|' + (p.loc.nav.mod || '') : '');
+    const free = items.filter(x => !busy.includes(x.view + '|' + x.mod)), taken = items.filter(x => busy.includes(x.view + '|' + x.mod));
+    return free.concat(taken).slice(0, 8);
   }
   async function feed() {
     if (!L) return;
     const items = await buildItems();
-    const f = $('#lkFeed'); if (!f || !L) return;
-    L.items = items;
-    f.innerHTML = L.items.map((x, i) => `<button class="lkm" data-lk="${i}"><b>${esc(x.t)}</b><small>${esc(x.s)}</small><span>ENGAGE ▸</span></button>`).join('') || '<p class="mut">All clear. Nothing left in the queue, Sir. Impressive.</p>';
+    if (!L) return;
+    L.items = items; L.ni = L.ni || 0; showNext();
     if (!L.said.first && L.items[0]) { L.said.first = 1; const ft = L.items[0].t; setTimeout(() => { if (L) comms(`First target: ${ft.toLowerCase()}. I'd start there, Sir.`, true); }, 2600); }
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-lk]'); if (b && L && L.items[+b.dataset.lk]) { sfx('granted'); L.items[+b.dataset.lk].go(); } });
   function comms(text, voice) {
+    if (voice) speak(text);
+    if (L && !L.linked) LW.hub && LW.hub.lockin('comms', { text });
     const c = $('#lkComms'); if (!c) return;
     const row = document.createElement('div'); row.className = 'cm'; c.prepend(row);
     const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     let i = 0; const tt = setInterval(() => { i += 2; row.innerHTML = `<small>${ts}</small> ${esc(text.slice(0, i))}`; if (i >= text.length) clearInterval(tt); }, 18);
     while (c.children.length > 8) c.lastChild.remove();
-    if (voice) speak(text);
-    LW.hub && LW.hub.lockin('comms', { text });
   }
   function pop(big, small) {
     const p = document.createElement('div'); p.className = 'lkpop';
@@ -738,15 +754,16 @@ const Lock = (() => {
     clearInterval(L.tick); clearInterval(L.feedT); O.Amb.stop(); try { L.wake && L.wake.release(); } catch (e) {}
     const mins = Math.round((Math.min(Date.now(), L.end || Date.now()) - L.t0) / 60e3), r = dayRec(), tr = L.tr;
     let logged = 0;
-    if (why !== 'broken' && mins >= 5) { logged = mins; O.addSession(tr, mins, mins, 'lockin', null, null); }
+    const linked = L.linked;
+    if (!linked && why !== 'broken' && mins >= 5) { logged = mins; O.addSession(tr, mins, mins, 'lockin', null, null); }
     const gain = xpNow() - L.xp0, cards = (r.cards || 0) - L.c0;
     document.body.classList.remove('locked-in'); const h = $('#lkHud'); if (h) h.remove();
-    LW.hub && LW.hub.lockin('end', { mins, why });
+    if (!linked) LW.hub && LW.hub.lockin('end', { mins, why });
     L = null; btn();
     const m = document.createElement('div'); m.className = 'lkmodal';
     m.innerHTML = `<div class="lkbox"><div class="glitch" data-t="${why === 'broken' ? 'STEALTH BROKEN' : 'LOCK-IN COMPLETE'}" style="${why === 'broken' ? 'color:var(--red)' : ''}">${why === 'broken' ? 'STEALTH BROKEN' : 'LOCK-IN COMPLETE'}</div>
       <div class="lksum"><div><b>${mins}m</b><small>duration</small></div><div><b>+${gain}</b><small>XP earned</small></div><div><b>${cards}</b><small>cards</small></div></div>
-      <p class="mut">${why === 'broken' ? 'You left the app in strict mode. Time not logged.' : logged ? `${logged} min logged to ${TRACKS[tr].name} (undo it in Tracks → Session log).` : 'Under 5 minutes: nothing logged.'}</p><button class="btn go" style="width:100%">Close</button></div>`;
+      <p class="mut">${why === 'broken' ? 'You left the app in strict mode. Time not logged.' : linked ? `Linked to ${esc(linked)}: the time is logged there, your XP here.` : logged ? `${logged} min logged to ${TRACKS[tr].name} (undo it in Tracks → Session log).` : 'Under 5 minutes: nothing logged.'}</p><button class="btn go" style="width:100%">Close</button></div>`;
     document.body.append(m); m.querySelector('button').onclick = () => m.remove();
     sfx(why === 'broken' ? 'denied' : 'breach');
     speak(why === 'broken' ? 'Lock-in broken. We go again when you are ready, Sir.' : `Lock-in complete. ${mins} minutes, ${gain} XP. Excellent work, Sir.`);
@@ -758,7 +775,7 @@ const Lock = (() => {
     b.classList.toggle('live', !!L); b.querySelector('span').textContent = L ? 'End lock-in' : 'Lock-in';
   }
   setTimeout(btn, 0);
-  return { setup, start, stop: () => stop('manual'), get active() { return !!L; }, get state() { return L ? { t0: L.t0, end: L.end, min: L.min, tr: L.tr } : null; }, items: buildItems };
+  return { setup, start, stop: (why) => stop(why || 'manual'), get active() { return !!L; }, get state() { return L ? { t0: L.t0, end: L.end, min: L.min, tr: L.tr, linked: !!L.linked } : null; }, items: buildItems, follow: (lk, name) => { if (!L) start({ linked: name || 'host', t0: lk.t0, end: lk.end, min: lk.min, tr: lk.tr || 'uni', amb: false, strict: false }); } };
 })();
 LW.lockin = Lock;
 LW.life = { resumeBook() { const b = books().filter(x => x.kind === 'pdf' && !x.done).sort((a, c) => (c.t || 0) - (a.t || 0))[0]; if (!b) return LW.toast('No PDF book in the Library yet', true); Reader.open(b.id).catch(() => openOp('library')); } };

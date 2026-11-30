@@ -12,7 +12,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '3.0.1';
+const APP_VERSION = '3.1.0';
 // this device's id (shared by the browser and the installed app on the same device)
 const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
@@ -758,10 +758,26 @@ function registry() {
   Object.values(VAULT).forEach(m => list.push({ id: m.id, code: m.code, name: m.name, src: 'vault' }));
   return list.sort((a, b) => a.code.localeCompare(b.code));
 }
+// exam tiers: 'up' (dated, not over) · 'none' (no date yet) · 'done' (exam over). Exam day itself still counts as 'up'.
+function examDays(id) { const ex = S.exams && S.exams[id]; return ex ? Math.ceil((new Date(ex + 'T09:00') - new Date()) / DAY) : null; }
+function modsByExam(list) {
+  const cur = MOD ? MOD.id : null;
+  const rows = (list || registry()).map(m => { const d = examDays(m.id); return { m, d, tier: d == null ? 'none' : d >= 0 ? 'up' : 'done' }; });
+  const by = t => rows.filter(r => r.tier === t);
+  return {
+    up: by('up').sort((a, b) => a.d - b.d),
+    none: by('none').sort((a, b) => (b.m.id === cur) - (a.m.id === cur) || a.m.code.localeCompare(b.m.code)),
+    done: by('done').sort((a, b) => b.d - a.d)
+  };
+}
 function fillModSel() {
   MODS = registry();
-  const cur = MOD ? MOD.id : null;
-  $('#modSel').innerHTML = MODS.map(m => `<option value="${esc(m.id)}">${esc(m.code)}</option>`).join('');
+  const cur = MOD ? MOD.id : null, g = modsByExam(MODS);
+  const opt = (r, tag) => `<option value="${esc(r.m.id)}">${esc(r.m.code)}${tag ? ' · ' + tag : ''}</option>`;
+  const grp = (label, rows, tag) => rows.length ? `<optgroup label="${label}">${rows.map(r => opt(r, tag(r))).join('')}</optgroup>` : '';
+  const any = g.up.length || g.done.length;
+  $('#modSel').innerHTML = !any ? g.none.map(r => opt(r, '')).join('') :
+    grp('▲ UPCOMING EXAMS', g.up, r => r.d === 0 ? 'TODAY' : r.d + 'd') + grp('◇ NO DATE YET', g.none, () => '') + grp('✓ EXAM DONE', g.done, () => 'done');
   if (cur && MODS.some(m => m.id === cur)) $('#modSel').value = cur;
 }
 async function getModule(id) {
@@ -1000,6 +1016,7 @@ window.LW = {
     const st = ((S.mods[l.mod] || {}).nodes || {})[l.id] || {};
     return { code: code || l.id, name: name || '', mc: mc || '', t: l.t || 0, read: !!st.read };
   },
+  examDays, modsByExam, fillModSel: () => fillModSel(),
   async markLastRead() {
     let l = (S.x && S.x.lastnode) || null; if (!l) { try { l = JSON.parse(localStorage.getItem('lw-lastnode') || 'null'); } catch (e) {} }
     if (!l || !MODS.some(m => m.id === l.mod)) return null;

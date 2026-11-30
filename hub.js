@@ -61,7 +61,7 @@ function onPresence() {
   // keep the shared registry in step with what's actually online
   Object.values(peers).forEach(p => { const d = X().devs[p.dev]; if (!d) X().devs[p.dev] = { name: p.name, kind: p.kind, t: Date.now(), last: Date.now() }; });
   // a Lock-in is running on another screen and you haven't answered yet
-  const host = Object.values(peers).find(p => p.lk && (!p.lk.end || p.lk.end > Date.now()));
+  const host = Object.values(peers).find(p => p.lk && !p.lk.linked && (!p.lk.end || p.lk.end > Date.now()));
   if (host && !(LW.lockin && LW.lockin.active) && !JOIN && promptedFor !== host.lk.t0) offerJoin(host);
   if (JOIN && !Object.values(peers).some(p => p.dev === JOIN.host && p.lk && p.lk.t0 === JOIN.lk.t0)) setTimeout(() => { if (JOIN && !Object.values(peers).some(p => p.dev === JOIN.host)) leaveJoin('host offline'); }, 8000);
   paint();
@@ -95,7 +95,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('pagehide', () => { try { ch && ch.unsubscribe(); } catch (e) {} });
 addEventListener('online', () => setTimeout(connect, 1500));
-addEventListener('lw-synced', () => { if (!ch) connect(); });
+addEventListener('lw-synced', () => { if (!ch) connect(); LW.fillModSel && LW.fillModSel(); });
 
 // ---------- ping flash + send-to-device ----------
 function flash(what, from) {
@@ -121,20 +121,21 @@ let JOIN = null;   // { mode, lk, host, hostName, comms:[], xp0, last }
 function onLock(p) {
   if (p.a === 'start') { const host = peers[p.from] || { dev: p.from, name: p.fromName || 'another device', lk: p }; host.lk = { t0: p.t0, end: p.end, min: p.min, tr: p.tr }; if (!(LW.lockin && LW.lockin.active) && !JOIN && promptedFor !== p.t0) offerJoin(host); }
   if (p.a === 'comms' && JOIN) { JOIN.comms.unshift({ t: Date.now(), text: p.text }); JOIN.comms = JOIN.comms.slice(0, 12); if (JOIN.mode === 'comms') renderJoin(); }
+  if (p.a === 'end' && LW.lockin && LW.lockin.active && LW.lockin.state.linked) LW.lockin.stop('done');
   if (p.a === 'end' && JOIN) leaveJoin(p.why === 'broken' ? 'stealth broken' : `complete · ${p.mins || 0} min`);
 }
 LW.hub = {
   lockin(a, data) { send(Object.assign({ t: 'lk', a, fromName: me().name }, data)); track(); },
-  get online() { return online; }, get peers() { return peers; }, me, send, debug: { onMsg, onPresence, setPeers: ps => { peers = ps; LW.sync.fast = Object.keys(ps).length > 0; paint(); const host = Object.values(ps).find(p => p.lk); if (host && !JOIN && promptedFor !== host.lk.t0) offerJoin(host); } }
+  get online() { return online; }, get peers() { return peers; }, me, send, debug: { onMsg, onPresence, setPeers: ps => { peers = ps; LW.sync.fast = Object.keys(ps).length > 0; paint(); const host = Object.values(ps).find(p => p.lk && !p.lk.linked); if (host && !JOIN && promptedFor !== host.lk.t0) offerJoin(host); } }
 };
 function offerJoin(host) {
   promptedFor = host.lk.t0;
   const m = document.createElement('div'); m.className = 'lkmodal'; m.id = 'hubJoinAsk';
   const lk = host.lk, tr = O.TRACKS[lk.tr] || O.TRACKS.uni;
   m.innerHTML = `<div class="lkbox"><div class="glitch" data-t="LOCK-IN">LOCK-IN</div><p class="mut"><b style="color:#fff">${esc(host.name || 'Another device')}</b> just engaged lock-in · ${lk.min ? lk.min + ' min' : 'open session'} · <span style="color:${tr.c}">${tr.name}</span>. Use this screen as:</p>
-    <div class="joingrid"><button class="btn go" data-join="timer">⏱ Timer</button><button class="btn go" data-join="feed">◎ Mission feed</button><button class="btn go" data-join="comms">⌁ Comms</button></div><button class="btn" data-join="no" style="margin-top:6px">Not this screen</button></div>`;
+    <div class="joingrid"><button class="btn go" data-join="study">⚡ Study here<small>own target, same clock</small></button><button class="btn go" data-join="timer">⏱ Timer<small>big countdown</small></button><button class="btn go" data-join="comms">⌁ Comms<small>live updates</small></button></div><button class="btn" data-join="no" style="margin-top:6px">Not this screen</button></div>`;
   document.body.append(m); sfx('popup');
-  m.addEventListener('click', e => { const b = e.target.closest('[data-join]'); if (!b) return; m.remove(); if (b.dataset.join !== 'no') startJoin(b.dataset.join, host); });
+  m.addEventListener('click', e => { const b = e.target.closest('[data-join]'); if (!b) return; m.remove(); const j = b.dataset.join; if (j === 'study') { LW.lockin && LW.lockin.follow(host.lk, host.name); } else if (j !== 'no') startJoin(j, host); });
 }
 const xpToday = () => O.TR.reduce((a, t) => a + O.todayXP(t), 0);
 function startJoin(mode, host) {
@@ -159,7 +160,7 @@ function pop(big) { const p = document.createElement('div'); p.className = 'lkpo
 function renderJoin() {
   const el = $('#lkJoin'); if (!el || !JOIN) return;
   const tr = O.TRACKS[JOIN.lk.tr] || O.TRACKS.uni, mode = JOIN.mode;
-  const head = `<header class="lkjh"><span class="lkjtag">⚡ LOCK-IN · ${esc(JOIN.hostName || '')}</span><div class="chips" style="margin:0">${[['timer', '⏱ Timer'], ['feed', '◎ Feed'], ['comms', '⌁ Comms']].map(([k, l]) => `<button class="chip${mode === k ? ' on' : ''}" data-jm="${k}">${l}</button>`).join('')}</div><span class="sp"></span><button class="btn sm" data-jmin>Minimise</button><button class="btn sm" data-jleave>Leave</button></header>`;
+  const head = `<header class="lkjh"><span class="lkjtag">⚡ LOCK-IN · ${esc(JOIN.hostName || '')}</span><div class="chips" style="margin:0">${[['timer', '⏱ Timer'], ['comms', '⌁ Comms']].map(([k, l]) => `<button class="chip${mode === k ? ' on' : ''}" data-jm="${k}">${l}</button>`).join('')}</div><span class="sp"></span><button class="btn sm" data-jmin>Minimise</button><button class="btn sm" data-jleave>Leave</button></header>`;
   let body = '';
   if (mode === 'timer') body = `<div class="lkjtimer"><div class="ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1.2"/><circle id="lkjBar" cx="18" cy="18" r="15.9" fill="none" stroke="${tr.c}" stroke-width="1.2" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" style="${JOIN.lk.end ? '' : 'opacity:.35'}"/></svg><div><div class="lkjt" id="lkjTime">--:--</div><small style="color:${tr.c}">${tr.name} · ${JOIN.lk.end ? 'remaining' : 'elapsed'}</small></div></div><p class="mut" id="lkjGain"></p><button class="btn red" data-jend>End lock-in on all screens</button></div>`;
   if (mode === 'feed') body = `<div class="lkjfeed">${(JOIN.items || []).map((x, i) => `<button class="lkm" data-jgo="${i}"><b>${esc(x.t)}</b><small>${esc(x.s)}</small><span>ENGAGE ▸</span></button>`).join('') || '<p class="mut">Scanning targets…</p>'}<p class="mut" style="margin-top:10px">Engage opens it on THIS screen and tucks the HUD away.</p></div>`;

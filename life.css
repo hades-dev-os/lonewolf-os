@@ -290,3 +290,19 @@ html.rm .lkp,html.rm .lkpop,html.rm .lkring,html.rm .wake svg,html.rm .hban.wrap
 .lkjcomms .cm small{color:#4f7ea3;margin-right:8px}
 .lkjpill{position:fixed;right:14px;bottom:80px;z-index:96;border:1px solid #7fd8ff;background:rgba(4,12,22,.92);color:#fff;border-radius:30px;padding:10px 16px;font:15px var(--wide);box-shadow:0 0 20px rgba(127,216,255,.3)}
 @media(min-width:861px){.lkjpill{bottom:20px}}
+
+/* ===== v3.1 · minimal lock-in ===== */
+body.locked-in .top>*:not(.brand){visibility:hidden}
+body.locked-in .rail .tab:not([data-v=intel]):not([data-v=burner]):not([data-v=blackbook]):not([data-v=terminal]),body.locked-in .rail .foot{display:none}
+body.locked-in .ticker,body.locked-in .graff,body.locked-in #hubBtn{display:none!important}
+#lkHud .lkbar{position:fixed;top:0;left:220px;right:0;height:56px;z-index:80;display:flex;align-items:center;gap:12px;padding:0 16px;background:linear-gradient(#0a0d14,#05070b);border-bottom:1px solid var(--tc);box-shadow:0 0 24px color-mix(in srgb,var(--tc) 25%,transparent)}
+.lkclock{display:grid;grid-template-columns:auto;gap:2px;min-width:92px}
+.lkclock b{font:22px var(--wide);letter-spacing:.06em;color:#fff;line-height:1}
+.lkprog{display:block;height:3px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}.lkprog i{display:block;height:100%;width:0;background:var(--tc)}
+.lkclock small{font:10.5px var(--mono);color:var(--tc);letter-spacing:.08em}
+.lknext{flex:1;min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--line2);padding-left:12px}
+.lknext small{font:10.5px var(--mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lknext b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+.lkbar .btn[hidden]{display:none}
+.joingrid .btn small{display:block;font-size:10px;opacity:.65;letter-spacing:.06em;margin-top:4px;text-transform:none}
+@media(max-width:860px){#lkHud .lkbar{left:0;height:52px;gap:8px;padding:0 8px}.lkclock{min-width:64px}.lkclock b{font-size:18px}.lkclock small{display:none}.lknext{padding-left:8px}.lknext b{font-size:12.5px}#lkHud .lkbar .btn{padding:6px 9px;font-size:11px}}

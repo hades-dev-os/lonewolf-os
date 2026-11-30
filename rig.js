@@ -157,7 +157,7 @@ $('#rExams').addEventListener('change', e => {
   LW.S.exams = LW.S.exams || {};
   if (e.target.value) LW.S.exams[id] = e.target.value; else delete LW.S.exams[id];
   (LW.S.stamps ||= {})['exam:' + id] = Date.now();
-  LW.save(); LW.topbar(); LW.toast('Exam date saved');
+  LW.save(); LW.topbar(); LW.fillModSel && LW.fillModSel(); LW.toast('Exam date saved');
 });
 ['rcCards', 'rcDrills', 'rcMissions'].forEach(id => $('#' + id).addEventListener('change', () => {
   LW.S.contract = { cards: Math.max(0, +$('#rcCards').value || 0), drills: Math.max(0, +$('#rcDrills').value || 0), missions: Math.max(0, +$('#rcMissions').value || 0) };
