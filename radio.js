@@ -8,7 +8,7 @@ const synth = window.speechSynthesis;
 const local = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
 const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
-const docs = () => O.live(X().rdocs || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.t || 0) - (a.t || 0));
+const docs = () => O.live(X().rdocs || {}).filter(([id]) => !id.startsWith('in~')).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.t || 0) - (a.t || 0));
 const pref = () => (X().rpref ||= { rate: 1, code: 0, front: 0, t: 0 });
 
 // ================= local text store (IndexedDB) =================
@@ -46,7 +46,22 @@ async function cloudGet(id) {
 }
 async function cloudDel(id) { const k = await client(); if (!k) return; try { await k.c.from('lonewolf_radio').delete().eq('user_id', k.uid).eq('id', id); } catch (e) {} }
 function setCloud(s) { if (cloudState !== s) { cloudState = s; local.set('lw-radio-cloud', s); if (O.onOp('radio') && !P.doc) paintLib(); } }
+async function intelText(id) {
+  const [, mod, node] = id.split('~'); let m; try { m = await LW.getModule(mod); } catch (e) { return null; }
+  const ns = node === 'all' ? m.nodes : m.nodes.filter(n => n.id === node); if (!ns.length) return null;
+  const p = parseMd(ns.map(n => `# ${n.code}: ${n.name}\n\n${n.md || ''}`).join('\n\n'), node === 'all' ? `${m.code || m.id} · all Intel notes` : `${ns[0].code} · ${ns[0].name}`);
+  return { v: 1, title: p.title, blocks: p.blocks };
+}
+async function ensureIntelDoc(mod, node) {
+  const id = `in~${mod}~${node}`, t = await intelText(id); if (!t) return null;
+  const m = await LW.getModule(mod), links = {};
+  t.blocks.forEach((b, i) => { if (b.k === 'h1') { const n = m.nodes.find(x => b.t.startsWith(x.code + ':')); if (n) links[i] = n.id; } });
+  const cur = X().rdocs[id], n = itemize(t.blocks).length;
+  if (!cur || cur.del || cur.n !== n) X().rdocs[id] = Object.assign({ pos: 0, done: {}, hb: {} }, cur && !cur.del ? cur : {}, { title: t.title, kind: 'intel', mod, tr: 'uni', n, words: t.blocks.reduce((a, b) => a + b.t.split(/\s+/).length, 0), links, cloud: 2, t: Date.now() });
+  return id;
+}
 async function getText(id) {
+  if (id.startsWith('in~')) return intelText(id);
   let t = await IDB.get(id).catch(() => null);
   if (!t) { t = await cloudGet(id); if (t) await IDB.put(id, t).catch(() => {}); }
   return t;
@@ -216,6 +231,31 @@ function itemize(blocks) {
   return items;
 }
 
+// ================= sections (heading → items) =================
+function sections(blocks, items) {
+  const heads = []; blocks.forEach((b, i) => { if (/^h[123]$/.test(b.k)) heads.push(i); });
+  const map = {}, byItem = [], list = [];
+  items.forEach((it, j) => {
+    const k = blocks[it.b].k; if (k === 'cover' || k === 'toc') { byItem[j] = null; return; }
+    let key = -1; for (const h of heads) { if (h <= it.b) key = h; else break; }
+    byItem[j] = key; let s = map[key];
+    if (!s) { s = map[key] = { key, title: key >= 0 ? blocks[key].t : 'Introduction', lvl: key >= 0 ? +blocks[key].k[1] : 0, i0: j, idx: [], words: 0 }; list.push(s); }
+    s.idx.push(j); s.words += it.t.split(/\s+/).length;
+  });
+  list.forEach(s => { s.n = s.idx[s.idx.length - 1] - s.i0 + 1; s.track = s.idx.length >= 2; });
+  return { list, map, byItem };
+}
+const secs = () => P.secs || (P.secs = sections(P.blocks, P.items));
+// every finished line counts; 80% of a linked section's lines → section cleared → its Intel card is marked read (+ hack prompt)
+function heard(i) {
+  const d = P.id && X().rdocs[P.id]; if (!d || !d.mod || !d.links) return;
+  const S = secs(), key = S.byItem[i]; if (key == null) return;
+  const sec = S.map[key], node = d.links[key]; if (!sec || !sec.track || !node || (d.done || {})[key]) return;
+  const off = i - sec.i0; let bits = ((d.hb ||= {})[key] || '').padEnd(sec.n, '0'); bits = bits.slice(0, off) + '1' + bits.slice(off + 1); d.hb[key] = bits;
+  const want = sec.idx.filter(j => !skipItem(j)); const got = want.filter(j => bits[j - sec.i0] === '1').length;
+  if (want.length && got >= Math.ceil(want.length * 0.8)) { (d.done ||= {})[key] = 1; delete d.hb[key]; d.t = Date.now(); LW.save(); LW.official && LW.official.cleared(P.id, key, 'heard'); }
+}
+
 // ================= player =================
 const P = { id: null, doc: null, blocks: [], items: [], i: 0, playing: false, gen: 0, sleepAt: 0, spent: 0, tick0: 0, wake: null, saveN: 0 };
 const skipKind = k => (k === 'cover' || k === 'toc') ? !pref().front : false;
@@ -248,7 +288,7 @@ function speakCur(g) {
   hl();
   const next = () => {
     if (g !== P.gen) return;
-    if (n >= parts.length) { P.i++; if (++P.saveN % 4 === 0) savePos(); return setTimeout(() => speakCur(g), /^h[123]$/.test(b.k) ? 380 : 60); }
+    if (n >= parts.length) { try { heard(P.i); } catch (e) {} P.i++; if (++P.saveN % 4 === 0) savePos(); return setTimeout(() => speakCur(g), /^h[123]$/.test(b.k) ? 380 : 60); }
     const u = new SpeechSynthesisUtterance(parts[n++]); const v = voice(); if (v) { u.voice = v; u.lang = v.lang; }
     u.rate = pref().rate || 1; let done = false; const end = () => { if (done) return; done = true; clearTimeout(wd); next(); };
     u.onend = end; u.onerror = e => { if (e.error === 'interrupted' || e.error === 'canceled') return; end(); };
@@ -295,6 +335,7 @@ async function addDoc(parsed, meta) {
   await IDB.put(id, payload);
   const n = itemize(blocks).length, words = blocks.reduce((a, b) => a + b.t.split(/\s+/).length, 0);
   X().rdocs[id] = Object.assign({ title: parsed.title, kind: meta.kind, tr: meta.tr || 'uni', n, words, pos: 0, t: Date.now(), added: Date.now(), cloud: 0 }, meta.extra || {});
+  if (meta.link) try { X().rdocs[id].links = meta.link(blocks, sections(blocks, itemize(blocks))); } catch (e) {}
   LW.save(true);
   cloudPut(id, payload).then(ok => { if (ok) { X().rdocs[id].cloud = 1; X().rdocs[id].t = Date.now(); LW.save(); paint(); } });
   return id;
@@ -316,7 +357,7 @@ async function importFile(f) {
 }
 
 // ================= UI =================
-function paint() { if (!O.onOp('radio')) { pill(); return; } if (P.doc && $('#rdPlayer')) { paintBar(); hl(); } else paintLib(); pill(); }
+function paint() { dispatchEvent(new Event('lw-radio')); if (!O.onOp('radio')) { pill(); return; } if (P.doc && $('#rdPlayer')) { paintBar(); hl(); } else paintLib(); pill(); }
 function paintLib() {
   const body = $('#rdBody'); if (!body) return;
   const ds = docs(), mods = LW.modules(), bks = O.live(X().books || {}).filter(([, b]) => b.kind === 'pdf');
@@ -329,7 +370,7 @@ function paintLib() {
       ${bks.length ? `<label class="mut" style="margin-top:10px;display:block">Library book</label><div class="row2"><select class="sel" id="rdBook" style="flex:1">${bks.map(([id, b]) => `<option value="${id}">${esc(clip(b.title, 40))}</option>`).join('')}</select><button class="btn sm" id="rdBookGo">Load</button></div>` : ''}</div>
   </div>
   ${cloudState === 'missing' ? `<div class="box rdsql"><h3>ONE-TIME SETUP · TEXT SYNC</h3><p class="mut">Your list and positions already sync. For the <b>text</b> to reach your other devices, run this once in Supabase → SQL Editor → New query → Run. Then tap Retry.</p><pre id="rdSql">${esc(SQL)}</pre><div class="row2"><button class="btn sm" id="rdSqlCp">Copy SQL</button><button class="btn sm go" id="rdRetry">Retry upload</button></div></div>` : ''}
-  <div class="box" style="margin-top:14px"><h3>YOUR STATION · ${ds.length}</h3>${ds.map(d => { const pc = d.n ? Math.round((d.pos || 0) / Math.max(1, d.n - 1) * 100) : 0; return `<div class="rdoc" data-ropen="${d.id}"><div class="rdk">${esc((d.kind || 'txt').toUpperCase())}</div><div class="rdt"><b>${esc(d.title)}</b><small>${pc}% · ${Math.round((d.words || 0) / 150)} min total · ${esc(O.TRACKS[d.tr || 'uni'].name)}${d.cloud ? ' · synced' : ' · <span style="color:var(--amber)">this device only</span>'}</small><i class="rdpr"><i style="width:${pc}%"></i></i></div><button class="btn sm" data-rdel="${d.id}" aria-label="Delete">✕</button></div>`; }).join('') || '<p class="mut">Nothing loaded yet. Your Ultimate Exam Notes .docx is a perfect first station.</p>'}</div>`;
+  <div class="box" style="margin-top:14px"><h3>YOUR STATION · ${ds.length}</h3>${ds.map(d => { const pc = d.n ? Math.round((d.pos || 0) / Math.max(1, d.n - 1) * 100) : 0; return `<div class="rdoc" data-ropen="${d.id}"><div class="rdk">${esc((d.kind || 'txt').toUpperCase())}</div><div class="rdt"><b>${esc(d.title)}</b><small>${pc}% · ${Math.round((d.words || 0) / 150)} min total · ${esc(O.TRACKS[d.tr || 'uni'].name)}${d.mod ? ` · ${esc((LW.modules().find(m => m.id === d.mod) || {}).code || '')} ${d.role === 'ultimate' ? 'Ultimate' : 'Lecturer'} notes` : ''}${d.cloud ? ' · synced' : ' · <span style="color:var(--amber)">this device only</span>'}</small><i class="rdpr"><i style="width:${pc}%"></i></i></div><button class="btn sm" data-rdel="${d.id}" aria-label="Delete">✕</button></div>`; }).join('') || '<p class="mut">Nothing loaded yet. Your Ultimate Exam Notes .docx is a perfect first station.</p>'}</div>`;
   const fi = $('#rdFile'); fi.onchange = () => { if (fi.files[0]) importFile(fi.files[0]); };
   $('#rdTr').onchange = e => local.set('lw-radio-tr', e.target.value);
   const dz = $('#rdDrop'); dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over'); dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) importFile(f); };
@@ -347,15 +388,22 @@ function pasteBox() {
   document.body.append(m); m.querySelector('#rpNo').onclick = () => m.remove();
   m.querySelector('#rpGo').onclick = async () => { const x = m.querySelector('#rpX').value.trim(); if (!x) return; const id = await addDoc(parseMd(x, m.querySelector('#rpT').value.trim() || clip(x.split('\n')[0], 40)), { kind: 'text', tr: local.get('lw-radio-tr') || 'uni' }).catch(e => LW.toast(e.message, true)); m.remove(); if (id) openDoc(id); };
 }
+async function load(id) {
+  const meta = X().rdocs[id]; if (!meta || meta.del) return false;
+  if (P.id === id && P.doc) return true;
+  if (P.playing) pause(true);
+  const t = await getText(id);
+  if (!t) { LW.toast(cloudState === 'missing' ? 'Text isn\'t synced yet: run the one-time SQL (Radio page) on the device that has it' : 'This document\'s text is on another device (it uploads when that device syncs)', true); return false; }
+  const items = itemize(t.blocks);
+  Object.assign(P, { id, doc: t, blocks: t.blocks, items, secs: null, i: Math.min(meta.pos || 0, Math.max(0, items.length - 1)), spent: 0 });
+  while (P.i < P.items.length - 1 && skipItem(P.i)) P.i++;   // land on the first line that's actually read
+  return true;
+}
 async function openDoc(id, auto) {
   const meta = X().rdocs[id]; if (!meta || meta.del) return;
   if (P.id !== id) {
-    if (P.playing) pause(true);
     const body = $('#rdBody'); if (body && O.onOp('radio')) body.innerHTML = '<p class="mut">Tuning in…</p>';
-    const t = await getText(id);
-    if (!t) { if (O.onOp('radio')) LW.toast(cloudState === 'missing' ? 'Text isn\'t synced yet: run the one-time SQL on the device that has it' : 'This document\'s text is on another device (it uploads when that device syncs)', true); paint(); return; }
-    Object.assign(P, { id, doc: t, blocks: t.blocks, items: itemize(t.blocks), i: Math.min(meta.pos || 0, Math.max(0, itemize(t.blocks).length - 1)), spent: 0 });
-    while (P.i < P.items.length - 1 && skipItem(P.i)) P.i++;   // land on the first line that's actually read
+    if (!await load(id)) { paint(); return; }
   }
   if (O.CUR && O.CUR.id === 'radio') O.CUR.arg = { doc: id };
   if (O.onOp('radio')) renderPlayer(); else O.open('radio', { doc: id });
@@ -409,7 +457,7 @@ function hl(jump) {
   const t = $('#rdText'); if (!t) return paintBus();
   t.querySelectorAll('.rs.on').forEach(e => e.classList.remove('on'));
   const s = t.querySelector(`[data-ri="${P.i}"]`); if (s) { s.classList.add('on'); const host = $('#v-op'), r = s.getBoundingClientRect(); if (jump || r.top < 140 || r.bottom > innerHeight - 90) host.scrollTop += r.top - innerHeight * 0.4; }
-  paintBar(); paintBus(); pill();
+  paintBar(); paintBus(); pill(); dispatchEvent(new Event('lw-radio'));
 }
 document.addEventListener('click', e => {
   const o = e.target.closest('[data-ropen]'); if (o && !e.target.closest('[data-rdel]')) { openDoc(o.dataset.ropen); return; }
@@ -430,7 +478,7 @@ function bus() {
 function paintBus() { const l = $('#rdBusL'); if (!l || !P.doc) return; l.textContent = P.items[P.i] ? P.items[P.i].t : ''; $('#rdBusS').textContent = `${P.doc.title} · ${P.i + 1}/${P.items.length}`; $('#rdBusP').textContent = P.playing ? '⏸' : '▶'; }
 // mini player pill when you leave the Radio page (it keeps reading)
 function pill() {
-  let p = $('#rdPill'); const show = P.doc && P.playing && !O.onOp('radio');
+  let p = $('#rdPill'); const iaud = $('#iAud'), show = P.doc && P.playing && !O.onOp('radio') && !(iaud && !iaud.hidden && $('#v-intel.on'));
   if (!show) { if (p) p.remove(); return; }
   if (!p) { document.body.insertAdjacentHTML('beforeend', '<div class="rdpill" id="rdPill" role="button"><span>📻</span><b></b><button class="btn sm" data-rpp>⏸</button></div>'); p = $('#rdPill'); }
   p.querySelector('b').textContent = clip(P.items[P.i] ? P.items[P.i].t : P.doc.title, 46);
@@ -449,5 +497,8 @@ O.page('radio', 'Radio', 'Anything read out loud: your notes, lectures, PDFs, Wo
   if (arg && arg.doc && X().rdocs[arg.doc] && !X().rdocs[arg.doc].del) openDoc(arg.doc);
   else if (P.doc && P.playing) renderPlayer(); else paintLib();
 });
-LW.radio = { parseDocx, parsePdf, parseMd, itemize, speakable, open: openDoc, get state() { return { id: P.id, i: P.i, playing: P.playing, n: P.items.length }; }, play, pause };
+LW.radio = { parseDocx, parsePdf, parseMd, itemize, speakable, sections, addDoc, getText, load, ensureIntelDoc, open: openDoc, step, section,
+  get state() { return { id: P.id, i: P.i, playing: P.playing, n: P.items.length, line: P.items[P.i] ? P.items[P.i].t : '', title: P.doc ? P.doc.title : '' }; },
+  play, pause, playSection: async (id, key) => { if (!await load(id)) return; const s = secs().map[key]; play(s ? s.i0 : 0); },
+  get rate() { return pref().rate || 1; }, setRate: r => { pref().rate = r; pref().t = Date.now(); LW.save(); if (P.playing) play(); } };
 }

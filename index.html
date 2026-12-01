@@ -384,7 +384,10 @@ html.rm .hwolf.zap *,html.rm .glitch.zap::before,html.rm .glitch.zap::after,html
     <section class="view" id="v-op"><div class="ophead"><button class="btn sm" id="opBack">◂ Network</button><h1 id="opTitle"></h1><span class="hint2" id="opSub"></span></div><div id="opBody"></div></section>
 
     <section class="view" id="v-intel">
-      <div class="intel">
+      <div class="fmodes itabs" id="iTabs" role="tablist"></div>
+      <div class="ioff" id="iOff" hidden></div>
+      <div class="iaud" id="iAud" hidden></div>
+      <div class="intel" id="iCards">
         <div class="nlist"><input class="nsearch" id="nSearch" type="search" placeholder="Search intel…" aria-label="Search intel"><div id="nodes" class="nlist" style="overflow:visible"></div></div>
         <article class="panel card" id="nodeCard"></article>
       </div>
@@ -577,6 +580,7 @@ html.rm .hwolf.zap *,html.rm .glitch.zap::before,html.rm .glitch.zap::after,html
 <script src="sfxui.js"></script>
 <script src="hub.js"></script>
 <script src="radio.js"></script>
+<script src="official.js"></script>
 <script src="pwa.js"></script>
 </body>
 </html>

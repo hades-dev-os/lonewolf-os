@@ -12,7 +12,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.3.0';
 // this device's id (shared by the browser and the installed app on the same device)
 const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
@@ -244,11 +244,12 @@ function openNode(id) {
     `<div class="chead"><div><div class="code">${esc(n.code)}</div><h1>${esc(n.name)}</h1></div>` +
     `<div class="row">${st.read ? '<button class="btn go" id="unreadBtn" title="Tap to mark as unread (−10 XP)">✓ Read · undo</button>' : '<button class="btn" id="readBtn" title="+10 XP">📖 Mark read</button>'}<button class="btn${st.hacked ? ' go' : ''}" id="hackBtn">${st.hacked ? '✓ Node hacked' : 'Mark node hacked'}</button>` +
     (cardCount ? `<button class="btn" id="burnBtn">Burn ${cardCount} cards</button>` : '') +
-    `<button class="btn" id="askNode">Ask AI</button></div></div><div class="md">${body}<div id="readEnd" style="height:1px"></div></div>`;
+    `<button class="btn" id="askNode">Ask AI</button><span id="nodeOff"></span></div></div><div class="md">${body}<div id="readEnd" style="height:1px"></div></div>`;
   $$('#nodeCard pre[data-i]').forEach(p => { const c = CODES[+p.dataset.i]; paint(p, c.code, c.lang); });
   $$('#nodeCard .md input[type=checkbox]').forEach(c => c.disabled = true);
   $('#nodeCard').scrollTop = 0;
   renderNodes();
+  if (LW.onNodeOpen) try { LW.onNodeOpen(n, MOD); } catch (e) {}
 }
 $('#nodes').addEventListener('click', e => { const b = e.target.closest('[data-node]'); if (b) openNode(b.dataset.node); });
 $('#nSearch').addEventListener('input', renderNodes);
@@ -1017,6 +1018,17 @@ window.LW = {
     return { code: code || l.id, name: name || '', mc: mc || '', t: l.t || 0, read: !!st.read };
   },
   examDays, modsByExam, fillModSel: () => fillModSel(),
+  get NODE() { return NODE; },
+  // mark any module's node read / hacked from anywhere (Official notes, Radio). Same XP rules as the buttons.
+  async markNode(modId, nodeId, kind) {
+    const st = ((S.mods[modId] ||= { nodes: {}, cards: {}, drills: {}, chal: {} }).nodes[nodeId] ||= {});
+    let changed = false;
+    if (!st.read) { st.read = 1; st.t = Date.now(); addXP(10, 'INTEL READ'); bump('read'); changed = true; }
+    if (kind === 'hacked' && !st.hacked) { st.hacked = 1; st.t = Date.now(); if (!st.hackedOnce) { st.hackedOnce = 1; addXP(25, 'NODE HACKED'); bump('hack'); } changed = true; }
+    if (changed) { save(); if (MOD && MOD.id === modId && VIEW === 'intel') { if (NODE === nodeId) openNode(nodeId); else renderNodes(); } }
+    return st;
+  },
+  nodeState: (modId, nodeId) => ((S.mods[modId] || {}).nodes || {})[nodeId] || {},
   async markLastRead() {
     let l = (S.x && S.x.lastnode) || null; if (!l) { try { l = JSON.parse(localStorage.getItem('lw-lastnode') || 'null'); } catch (e) {} }
     if (!l || !MODS.some(m => m.id === l.mod)) return null;
