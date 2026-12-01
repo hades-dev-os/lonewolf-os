@@ -29,7 +29,7 @@ function locNow() {
   const v = $('.view.on'), view = v ? v.id.slice(2) : '';
   const mod = LW.MOD || null; let detail = '', label = VNAME[view] || view, nav = { view, mod: mod && mod.id };
   if (view === 'intel') { let l = null; try { l = JSON.parse(localStorage.getItem('lw-lastnode') || 'null'); } catch (e) {} const code = ($('#nodeCard .code') || {}).textContent || ''; detail = (mod ? mod.id : '') + ':' + code; label = `Intel · ${code}`; if (l) nav.node = l.id; }
-  else if (view === 'op') { const c = O.CUR; const a = c && c.arg; detail = c ? c.id + (typeof a === 'string' ? ':' + a : a && (a.practice || a.sim) ? ':' + (a.practice || a.sim) : '') : ''; label = ($('#opTitle') || {}).textContent || 'Tool'; nav.op = c ? { id: c.id, arg: a } : null; }
+  else if (view === 'op') { const c = O.CUR; const a = c && c.arg; detail = c ? c.id + (typeof a === 'string' ? ':' + a : a && (a.practice || a.sim || a.doc) ? ':' + (a.practice || a.sim || a.doc) : '') : ''; label = ($('#opTitle') || {}).textContent || 'Tool'; nav.op = c ? { id: c.id, arg: a } : null; }
   else if (['burner', 'blackbook', 'terminal', 'log'].includes(view)) { detail = mod ? mod.id : ''; label = `${VNAME[view]} · ${mod ? mod.code : ''}`; }
   const content = ['intel', 'op', 'burner', 'blackbook', 'terminal'].includes(view);
   return { view, label, key: content ? view + '|' + detail : '', nav };

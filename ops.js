@@ -20,7 +20,7 @@ const fmt = s => { s = Math.max(0, Math.round(s)); return `${String(Math.floor(s
 // ================= state (lives in LW.S.x so it syncs) =================
 function X() {
   const s = LW.S, x = (s.x ||= {});
-  for (const k of ['tx', 'tg', 'tl', 'min', 'cnt', 'tasks', 'habits', 'hlog', 'heist', 'snap', 'opsPaid', 'seen', 'manual', 'reset', 'sess', 'dg', 'dl', 'deb', 'books', 'prs', 'ink', 'badges', 'wrapSeen', 'papers', 'pat', 'pdone', 'devs']) x[k] ||= {};
+  for (const k of ['tx', 'tg', 'tl', 'min', 'cnt', 'tasks', 'habits', 'hlog', 'heist', 'snap', 'opsPaid', 'seen', 'manual', 'reset', 'sess', 'dg', 'dl', 'deb', 'books', 'prs', 'ink', 'badges', 'wrapSeen', 'papers', 'pat', 'pdone', 'devs', 'rdocs']) x[k] ||= {};
   x.jr ||= { items: {} }; x.jr.items ||= {};
   return x;
 }
@@ -153,11 +153,11 @@ LW.mergeOps = (out, a, b) => {
   const bj = B.jr || {};
   if (!o.jr.ver && bj.ver) { o.jr.ver = bj.ver; o.jr.salt = bj.salt; }
   Object.entries(bj.items || {}).forEach(([id, v]) => { const cur = o.jr.items[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o.jr.items[id] = v; });
-  ['sess', 'books', 'prs', 'ink', 'papers', 'pat', 'devs', 'pdone'].forEach(K => Object.entries(B[K] || {}).forEach(([id, v]) => { const cur = sub(K)[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o[K][id] = v; }));
+  ['sess', 'books', 'prs', 'ink', 'papers', 'pat', 'devs', 'pdone', 'rdocs'].forEach(K => Object.entries(B[K] || {}).forEach(([id, v]) => { const cur = sub(K)[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o[K][id] = v; }));
   ['dg', 'dl'].forEach(K => Object.entries(B[K] || {}).forEach(([d, r]) => { const t = (sub(K)[d] ||= {}); Object.entries(r || {}).forEach(([k, v]) => { t[k] = Math.max(t[k] || 0, v || 0); }); }));
   Object.entries(B.deb || {}).forEach(([d, r]) => { const t = (sub('deb')[d] ||= {}); Object.entries(r || {}).forEach(([q, v]) => { if (!t[q] || (v.t || 0) > (t[q].t || 0)) t[q] = v; }); });
   ['badges', 'wrapSeen'].forEach(K => Object.entries(B[K] || {}).forEach(([k, v]) => { if (v) sub(K)[k] = v; }));
-  ['season', 'notif', 'ui', 'lastnode'].forEach(K => { if (B[K] && (!o[K] || (B[K].t || 0) > (o[K].t || 0))) o[K] = B[K]; });
+  ['season', 'notif', 'ui', 'lastnode', 'rpref'].forEach(K => { if (B[K] && (!o[K] || (B[K].t || 0) > (o[K].t || 0))) o[K] = B[K]; });
 };
 
 // ================= NETWORK HUB (radial) =================
@@ -176,10 +176,11 @@ const ICON = {
 const tab = v => () => LW.go(v);
 // i: info node (a page to look at, never "done"), q: quick action (runs straight from the wheel)
 const BR = [
-  { id: 'intel', name: 'INTEL', sub: 'notes · audio · AI', nodes: [
+  { id: 'intel', name: 'INTEL', sub: 'notes · audio · radio · AI', nodes: [
     { k: 'intel', f: 'intel', n: 'Intel notes', d: 'Mission cards. Lights up when you mark a note read or hacked', run: tab('intel') },
     { k: 'qread', f: 'intel', q: 1, n: '✓ Mark last note read', d: 'Marks the note you last opened as read (+10 XP)', run: async () => { const r = await LW.markLastRead(); if (!r) return LW.toast('Open a note in Intel first', true); if (r.already) LW.toast(r.n.code + ' is already read'); else { visit('qread'); LW.toast('✓ ' + r.n.code + ' · ' + r.n.name + ' marked read'); } renderHub(); } },
     { k: 'audio', f: 'audio', n: 'Audio Intel', d: 'Your notes read aloud (bus mode)', run: () => openOp('audio') },
+    { k: 'radio', f: 'radio', n: 'Radio', d: 'Any .docx / PDF / text read aloud · lights up after 1 min of listening', run: () => openOp('radio') },
     { k: 'ask', f: 'ask', n: 'Ask AI', d: 'Lights up when you actually send a question', run: () => $('#handBtn').click() },
     { k: 'insights', f: 'insights', i: 1, n: 'Insights', d: 'Patterns found in your own data', run: () => openOp('insights') }] },
   { id: 'breach', name: 'BREACH', sub: 'cards · minigame · ops', nodes: [
@@ -227,7 +228,7 @@ const BR = [
 ];
 // features you can hide in Rig (sidebar tabs + wheel nodes + home cards)
 const FEATURES = [
-  ['intel', 'Intel notes', 'intel'], ['audio', 'Audio Intel'], ['ask', 'Ask AI (wheel node)'], ['insights', 'Insights'],
+  ['intel', 'Intel notes', 'intel'], ['audio', 'Audio Intel'], ['radio', 'Radio (read anything aloud)'], ['ask', 'Ask AI (wheel node)'], ['insights', 'Insights'],
   ['burner', 'Burner flashcards', 'burner'], ['breach', 'Breach minigame'], ['ops', 'Daily Ops'],
   ['workbench', 'Workbench (run · missions · drill)', 'terminal'], ['shell', 'WOLFSHELL'], ['papers', 'Past papers'],
   ['boss', 'Exam Bosses'], ['heist', 'Heist'], ['bounties', 'Weekly Bounties'], ['log', 'Breach log', 'log'], ['wrapped', 'Weekly Wrapped'],
@@ -245,7 +246,8 @@ const LAYOUT = {
   2: { p: [[300, 0], [372, 0]], e: [[-1, 0], [0, 1]] },
   3: { p: [[300, 0], [372, -9], [372, 9]], e: [[-1, 0], [0, 1], [0, 2]] },
   4: { p: [[300, 0], [368, -10], [368, 10], [436, -12]], e: [[-1, 0], [0, 1], [0, 2], [1, 3]] },
-  5: { p: [[300, 0], [368, -10], [368, 10], [436, -13], [436, 13]], e: [[-1, 0], [0, 1], [0, 2], [1, 3], [2, 4]] }
+  5: { p: [[300, 0], [368, -10], [368, 10], [436, -13], [436, 13]], e: [[-1, 0], [0, 1], [0, 2], [1, 3], [2, 4]] },
+  6: { p: [[300, 0], [368, -10], [368, 10], [436, -14], [436, 14], [444, 0]], e: [[-1, 0], [0, 1], [0, 2], [1, 3], [2, 4], [0, 5]] }
 };
 let SEL = 0;
 function nodeCls(k, n) { return n && n.i ? 'info' : usedToday(k) ? 'today' : seenEver(k) ? 'seen' : 'never'; }
