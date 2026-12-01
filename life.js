@@ -568,7 +568,7 @@ function speak(text, force) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text), vs = speechSynthesis.getVoices();
     u.voice = vs.find(v => /en-GB/i.test(v.lang) && /male|daniel|george|ryan|arthur/i.test(v.name)) || vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
-    u.rate = 1.03; u.pitch = .88; speechSynthesis.speak(u);
+    u.rate = 1.03; u.pitch = .88; u.onstart = () => LW.anthem && LW.anthem.duck(true); u.onend = u.onerror = () => LW.anthem && LW.anthem.duck(false); speechSynthesis.speak(u);
   } catch (e) {}
 }
 O.onWake = async t => {
@@ -619,7 +619,8 @@ const Lock = (() => {
     const intro = document.createElement('div'); intro.className = 'lkintro';
     intro.innerHTML = `<div class="lkring"></div><div class="glitch" data-t="LOCK-IN PROTOCOL">LOCK-IN PROTOCOL</div><p>non-essential systems muted · ${o.min ? o.min + ' minutes' : 'open session'} · ${TRACKS[o.tr].name}</p>`;
     document.body.append(intro); sfx('uplink');
-    speak(`Lock-in engaged. ${o.min ? o.min + ' minutes on the clock.' : 'Open session.'} Let's begin, Sir.`);
+    const hello = () => speak(`Lock-in engaged. ${o.min ? o.min + ' minutes on the clock.' : 'Open session.'} Let's begin, Sir.`);
+    if (o.anthem) setTimeout(() => { if (L) hello(); }, (o.anthemDelay || 12) * 1000); else hello();
     setTimeout(() => { intro.classList.add('out'); setTimeout(() => intro.remove(), 500); }, 2100);
     O.visit('lockin');
     L = Object.assign({}, o, { t0: Date.now(), end: o.min ? Date.now() + o.min * 60e3 : 0, xp0: xpNow(), c0: dayRec().cards || 0, d0: dayRec().drills || 0, m0: dayRec().missions || 0, lastXP: xpNow(), said: {}, hiddenAt: 0 });
@@ -751,7 +752,7 @@ const Lock = (() => {
   });
   function stop(why) {
     if (!L) return;
-    clearInterval(L.tick); clearInterval(L.feedT); O.Amb.stop(); try { L.wake && L.wake.release(); } catch (e) {}
+    clearInterval(L.tick); clearInterval(L.feedT); O.Amb.stop(); LW.anthem && LW.anthem.stop(); try { L.wake && L.wake.release(); } catch (e) {}
     const mins = Math.round((Math.min(Date.now(), L.end || Date.now()) - L.t0) / 60e3), r = dayRec(), tr = L.tr;
     let logged = 0;
     const linked = L.linked;

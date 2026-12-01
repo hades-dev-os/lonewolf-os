@@ -12,7 +12,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.4.0';
 // this device's id (shared by the browser and the installed app on the same device)
 const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
@@ -926,7 +926,7 @@ async function renderHome() {
   const VNAME = { intel: 'Intel', burner: 'Burner', blackbook: 'Blackbook', terminal: 'Terminal', log: 'Breach log', forge: 'Forge', rig: 'Rig' };
   $('#hActs').innerHTML =
     (lastMod ? `<button class="btn go" data-act="resume">▶ Resume · ${esc(lastMod.code)} ${esc(VNAME[last.view] || '')}</button>` : '') +
-    `<button class="btn" data-act="burn">Burn due cards</button><button class="btn" data-act="log">Daily contract</button><button class="btn" data-act="forge">Forge</button>`;
+    `<button class="btn" data-act="burn">Burn due cards</button><button class="btn" data-act="log">Daily contract</button><button class="btn" data-act="forge">Forge</button><button class="btn ghostbtn" data-act="ghost" data-t="GHOST MODE">GHOST MODE</button>`;
   // module targets
   const box = $('#hTargets');
   const mods = registry();
@@ -947,6 +947,7 @@ async function renderHome() {
 $('#hActs').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
+  if (a === 'ghost') { setTimeout(() => LW.ghost && LW.ghost.on(), 150); return; }
   if (a === 'resume') { let l = null; try { l = JSON.parse(localStorage.getItem('lw-last')); } catch (er) {} if (l) { if (!MOD || MOD.id !== l.mod) await loadModule(l.mod); go(l.view); } }
   if (a === 'burn') { cardFilter = 'due'; go('burner'); }
   if (a === 'log') go('log');

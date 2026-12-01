@@ -220,10 +220,10 @@ const BR = [
     { k: 'hash', f: 'cipher', n: 'Hash', d: 'SHA family + the avalanche effect', run: () => openOp('cipher', 'hash') },
     { k: 'pass', f: 'cipher', n: 'Password Forge', d: 'Generate and test passwords', run: () => openOp('cipher', 'pass') },
     { k: 'manual', f: 'manual', n: 'Field Manual', d: 'Lights up when you mark an entry studied', run: () => openOp('manual') }] },
-  { id: 'focus', name: 'FOCUS', sub: 'lock-in · infiltration · hub', nodes: [
+  { id: 'focus', name: 'FOCUS', sub: 'lock-in · ghost · hub', nodes: [
     { k: 'lockin', f: 'lockin', n: 'LOCK-IN', d: 'Full HUD mode: missions, timer, comms', run: () => LW.lockin && LW.lockin.setup() },
     { k: 'focus', f: 'focus', n: 'Infiltration', d: 'Lights up when a run completes', run: () => openOp('focus') },
-    { k: 'saver', f: 'saver', n: 'Screensaver', d: 'Glitch clock for idle time', run: () => openOp('saver') },
+    { k: 'saver', f: 'saver', n: 'Ghost mode', d: 'Silent "awaiting command" screen · 👏👏 clap to lock in', run: () => LW.ghost ? LW.ghost.on() : openOp('saver') },
     { k: 'hub', f: 'hub', i: 1, n: 'Hub', d: 'Your devices, live: ping, send screen', run: () => openOp('hub') }] }
 ];
 // features you can hide in Rig (sidebar tabs + wheel nodes + home cards)
@@ -234,7 +234,7 @@ const FEATURES = [
   ['boss', 'Exam Bosses'], ['heist', 'Heist'], ['bounties', 'Weekly Bounties'], ['log', 'Breach log', 'log'], ['wrapped', 'Weekly Wrapped'],
   ['debrief', 'Debrief'], ['tasks', 'Tasks'], ['habits', 'Habits'], ['gymlab', 'Gym Lab'], ['tracks', 'Tracks & Seasons'],
   ['library', 'Library'], ['ink', 'Ink Log'], ['journal', 'Journal / Vault'], ['cipher', 'Cipher Lab'], ['manual', 'Field Manual'],
-  ['lockin', 'Lock-in'], ['focus', 'Infiltration timer'], ['saver', 'Screensaver'], ['hub', 'Hub (multi-device)']
+  ['lockin', 'Lock-in'], ['focus', 'Infiltration timer'], ['saver', 'Ghost mode'], ['hub', 'Hub (multi-device)']
 ];
 const UI = () => (X().ui ||= { hide: {}, t: 0 });
 const hidden = f => !!(UI().hide || {})[f];
@@ -1150,7 +1150,7 @@ const CMDS = {
   hash: async a => { if (!crypto.subtle) return shOut(sp('r', 'needs https')); shOut(sp('d', 'sha256 ') + await sha('SHA-256', a.join(' '))); count('cipher'); },
   pass: a => { const L = Math.min(64, Math.max(8, +a[0] || 20)), cs = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*-_=+?'; shOut(sp('g', Array.from({ length: L }, () => cs[rand(cs.length)]).join('')) + sp('d', `  ≈${Math.round(L * Math.log2(cs.length))} bits`)); },
   lock: () => { lockVault(); shOut(sp('g', 'vault locked')); },
-  saver: () => Saver.show(),
+  saver: () => LW.ghost && setTimeout(LW.ghost.on, 200),
   matrix: () => { let n = 0; const t = setInterval(() => { shOut(sp('g', Array.from({ length: 64 }, () => Math.random() < .5 ? ' ' : '01アイウエオカキ'[rnd(9)]).join(''))); if (++n > 24) clearInterval(t); }, 60); },
   sysinfo: async () => {
     let est = ''; try { const e = await navigator.storage.estimate(); est = `${(e.usage / 1048576).toFixed(1)} MB used`; } catch (e) {}
@@ -1227,7 +1227,7 @@ const Saver = (() => {
     if (!document.documentElement.classList.contains('rm')) { lt = performance.now(); raf = requestAnimationFrame(frame); }
   }
   function hide() { if (!on) return; on = false; el().hidden = true; cancelAnimationFrame(raf); clearInterval(clockT); clearInterval(tipT); last = Date.now(); }
-  const idleMin = () => +(local.get('lw-saver') || 0);
+  const idleMin = () => 0;   // v3.4: replaced by GHOST MODE (ghost.js)
   ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, e => {
     last = Date.now();
     if (on && ev !== 'pointermove') { if (ev === 'pointerdown' || ev === 'keydown') e.preventDefault(); swallow = Date.now(); hide(); }

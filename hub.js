@@ -73,6 +73,7 @@ function onMsg(p) {
   if (p.t === 'ping') return flash(p.why === 'dup' ? 'ALREADY OPEN HERE' : 'PING', p.fromName);
   if (p.t === 'goto') return goTo(p.nav, p.fromName);
   if (p.t === 'lk') return onLock(p);
+  if (p.t === 'clap') return LW.ghost && LW.ghost.peerClap(p.from);
   if (p.t === 'lkend' && LW.lockin && LW.lockin.active) LW.lockin.stop();
 }
 // push on real changes: after this device saves something and the sync lands, tell the others to pull
