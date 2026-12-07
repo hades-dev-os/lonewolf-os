@@ -32,12 +32,13 @@ create policy "radio own" on public.lonewolf_radio for all using (auth.uid() = u
 let cloudState = local.get('lw-radio-cloud') || '';   // '' unknown · 'ok' · 'missing'
 async function gz(str) { const s = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip')); const b = new Uint8Array(await new Response(s).arrayBuffer()); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(o); }
 async function gunz(b64) { const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
-async function client() { if (!(LW.sync && LW.sync.on())) return null; try { const c = await LW.sync.client(); const { data } = await c.auth.getSession(); return data && data.session ? { c, uid: data.session.user.id } : null; } catch (e) { return null; } }
+let lastErr = '';
+async function client() { if (!(LW.sync && LW.sync.on())) { lastErr = 'Sync is off on this device (Rig → Sync).'; return null; } try { const c = await LW.sync.client(); const { data } = await c.auth.getSession(); if (!(data && data.session)) lastErr = 'Not signed in to sync on this device.'; return data && data.session ? { c, uid: data.session.user.id } : null; } catch (e) { lastErr = 'Sync client error: ' + (e.message || e); return null; } }
 const missingTable = e => e && (/lonewolf_radio/.test(e.message || '') || ['42P01', 'PGRST205', 'PGRST204'].includes(e.code));
 async function cloudPut(id, payload) {
   const k = await client(); if (!k) return false;
-  try { const { error } = await k.c.from('lonewolf_radio').upsert({ user_id: k.uid, id, body: await gz(JSON.stringify(payload)), updated_at: new Date().toISOString() }); if (error) throw error; setCloud('ok'); return true; }
-  catch (e) { if (missingTable(e)) setCloud('missing'); return false; }
+  try { const { error } = await k.c.from('lonewolf_radio').upsert({ user_id: k.uid, id, body: await gz(JSON.stringify(payload)), updated_at: new Date().toISOString() }); if (error) throw error; setCloud('ok'); lastErr = ''; return true; }
+  catch (e) { lastErr = (e.code ? e.code + ': ' : '') + (e.message || 'upload failed'); if (missingTable(e)) setCloud('missing'); return false; }
 }
 async function cloudGet(id) {
   const k = await client(); if (!k) return null;
@@ -501,7 +502,7 @@ O.page('radio', 'Radio', 'Anything read out loud: your notes, lectures, PDFs, Wo
 });
 LW.radio = { source: (p, fn) => { SOURCES[p] = fn; },
   // generic synced storage (IndexedDB here + your Supabase table lonewolf_radio): used by 💻 Code for project files
-  store: { put: async (id, payload) => { await IDB.put(id, payload); return cloudPut(id, payload); }, get: async id => { let t = await IDB.get(id).catch(() => null); if (!t) { t = await cloudGet(id); if (t) await IDB.put(id, t).catch(() => {}); } return t; }, del: id => { IDB.del(id).catch(() => {}); cloudDel(id); } },
+  store: { put: async (id, payload) => { await IDB.put(id, payload); return cloudPut(id, payload); }, get: async id => { let t = await IDB.get(id).catch(() => null); if (!t) { t = await cloudGet(id); if (t) await IDB.put(id, t).catch(() => {}); } return t; }, del: id => { IDB.del(id).catch(() => {}); cloudDel(id); }, get lastError() { return lastErr; } },
   parseDocx, parsePdf, parseMd, itemize, speakable, sections, addDoc, getText, load, ensureIntelDoc, open: openDoc, step, section,
   get state() { return { id: P.id, i: P.i, playing: P.playing, n: P.items.length, line: P.items[P.i] ? P.items[P.i].t : '', title: P.doc ? P.doc.title : '' }; },
   play, pause, playSection: async (id, key) => { if (!await load(id)) return; const s = secs().map[key]; play(s ? s.i0 : 0); },

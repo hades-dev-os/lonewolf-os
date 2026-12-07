@@ -59,8 +59,9 @@ async function importPack(file) {
     const pack = JSON.parse(await file.text());
     if (pack.format !== 'lwcode') throw new Error('Not a LONEWOLF code pack (format "lwcode")');
     if (!P) throw new Error('Import the project .zip first');
-    P.pack = pack; await R().store.put('code~' + P.id, { v: 1, name: P.name, files: P.files, pack }).catch(() => {});
-    const rec = X().codes[P.id]; rec.pack = 1; rec.t = Date.now(); LW.save(true); sfx('breach');
+    P.pack = pack; const up = await R().store.put('code~' + P.id, { v: 1, name: P.name, files: P.files, pack }).catch(() => false);
+    const rec = X().codes[P.id]; rec.pack = 1; rec.cloud = up ? 1 : 0; rec.t = Date.now(); LW.save(true); sfx('breach');
+    if (!up) LW.toast('⚠ Saved on this device, but the cloud upload failed: ' + (R().store.lastError || 'unknown error'), true);
     const nf = Object.keys(pack.files || {}).length; LW.toast(`📘 Explanation pack loaded: ${nf} files · ${(pack.features || []).length} flows · ${(pack.questions || []).length} questions`);
     index(); render();
   } catch (e) { LW.toast(e.message || 'Could not read that pack', true); sfx('denied'); }
@@ -432,6 +433,8 @@ function render() {
       <label class="btn sm go">📘 ${P.pack ? 'Replace' : 'Add'} explanation pack (.json)<input type="file" accept=".json,application/json" id="cxPack" hidden></label>
       <label class="btn sm">＋ Import another project (.zip)<input type="file" accept=".zip" id="cxZip2" hidden></label>
       ${ps.length > 1 ? `<select class="sel" id="cxProj">${ps.map(p => `<option value="${p.id}"${p.id === cur ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}
+      <div class="cxcloud ${rec.cloud ? 'ok' : ''}">${rec.cloud ? '☁ Synced: your other devices can open it' : '⚠ Only on this device (not uploaded yet)'}</div>
+      <button class="btn sm" id="cxUp">☁ Upload now</button><small class="mut" id="cxUpErr"></small>
       <button class="btn sm red" id="cxDel">Remove this project</button></div>
     <div class="cxfound" id="cxFound" hidden></div>
     <div class="cxmain" id="cxMain"></div>
@@ -454,6 +457,7 @@ function bindBar() {
   $('#cxPack').onchange = e => e.target.files[0] && importPack(e.target.files[0]);
   $('#cxZip2').onchange = e => e.target.files[0] && importZip(e.target.files[0]);
   const ps = $('#cxProj'); if (ps) ps.onchange = () => { local.set('lw-cx-cur-' + MODID(), ps.value); P = null; render(); };
+  $('#cxUp').onclick = async () => { const b = $('#cxUp'); b.textContent = 'Uploading…'; const ok = await R().store.put('code~' + P.id, { v: 1, name: P.name, files: P.files, pack: P.pack }).catch(() => false); const rec = X().codes[P.id]; rec.cloud = ok ? 1 : 0; rec.t = Date.now(); LW.save(true); if (ok) { sfx('granted'); LW.toast('☁ Uploaded: open the Code tab on your phone'); render(); $('#cxMenu').hidden = false; } else { b.textContent = '☁ Upload now'; $('#cxUpErr').textContent = 'Failed: ' + (R().store.lastError || 'unknown error'); sfx('denied'); } };
   $('#cxDel').onclick = e => { const b = e.target; if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Sure? Remove it'; return; } X().codes[P.id] = { del: 1, t: Date.now() }; R().store.del('code~' + P.id); LW.save(); P = null; render(); };
   $('#cxSBtn').onclick = () => { $('.cx').classList.toggle('sopen'); if ($('.cx').classList.contains('sopen')) $('#cxFind').focus(); };
   const fd = $('#cxFind'); let ft; fd.oninput = () => { clearTimeout(ft); ft = setTimeout(() => search(fd.value), 200); };

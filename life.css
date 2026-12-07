@@ -547,3 +547,5 @@ body.cx-sheet-open.cx-on #iCode{margin-right:min(440px,40vw)}
   body.cx-sheet-open.cx-on #iCode{margin-right:46vw}
   body.cx-sheet-open.cx-on .cxcode{margin-bottom:90px}
 }
+
+.cxcloud{font:12px var(--mono);color:var(--amber)}.cxcloud.ok{color:var(--go)}#cxUpErr{color:var(--red,#ff4d6d);word-break:break-word}
