@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const O = LW.ops, esc = s => LW.esc(s), X = () => O.X(), sfx = n => O.sfx(n), R = () => LW.radio;
 const local = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
-const TABS = [['cards', '📇', 'Intel', 'Mission cards · mark read & hacked'], ['off', '📘', 'Official notes', 'Lecturer + Ultimate docs · cross-checked'], ['aud', '🎧', 'Audio', 'Pick any note · it reads aloud']];
+const TABS = [['cards', '📇', 'Intel', 'Mission cards · mark read & hacked'], ['off', '📘', 'Official notes', 'Lecturer + Ultimate docs · cross-checked'], ['aud', '🎧', 'Audio', 'Pick any note · it reads aloud'], ['code', '💻', 'Code', 'Your project · every line explained']];
 let TAB = local.get('lw-itab') || 'cards';
 const MODID = () => LW.MOD && LW.MOD.id;
 const offDocs = mod => O.live(X().rdocs || {}).filter(([id, d]) => d.mod === mod && !id.startsWith('in~')).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.role === 'ultimate') - (a.role === 'ultimate') || (a.added || 0) - (b.added || 0));
@@ -16,8 +16,9 @@ const ROLE = { ultimate: 'ULTIMATE', lecturer: 'LECTURER' };
 function tabs() {
   const host = $('#iTabs'); if (!host) return;
   host.innerHTML = TABS.map(([k, ic, t, d]) => `<button class="fmode${TAB === k ? ' on' : ''}" data-itab="${k}" role="tab" aria-selected="${TAB === k}"><i>${ic}</i><b>${t}</b><small>${d}</small></button>`).join('');
-  $('#iCards').hidden = TAB !== 'cards'; $('#iOff').hidden = TAB !== 'off'; $('#iAud').hidden = TAB !== 'aud';
-  if (TAB === 'off') renderOff(); if (TAB === 'aud') renderAud();
+  $('#iCards').hidden = TAB !== 'cards'; $('#iOff').hidden = TAB !== 'off'; $('#iAud').hidden = TAB !== 'aud'; if ($('#iCode')) $('#iCode').hidden = TAB !== 'code';
+  if (TAB === 'off') renderOff(); if (TAB === 'aud') renderAud(); if (TAB === 'code' && LW.code) LW.code.render();
+  document.body.classList.toggle('cx-on', TAB === 'code');
 }
 function setTab(k) { TAB = k; local.set('lw-itab', k); sfx('tick'); tabs(); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-itab]'); if (b) setTab(b.dataset.itab); });

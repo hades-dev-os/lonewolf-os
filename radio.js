@@ -8,7 +8,7 @@ const synth = window.speechSynthesis;
 const local = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
 const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
-const docs = () => O.live(X().rdocs || {}).filter(([id]) => !id.startsWith('in~')).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.t || 0) - (a.t || 0));
+const docs = () => O.live(X().rdocs || {}).filter(([id]) => !id.startsWith('in~') && !id.startsWith('cx~')).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.t || 0) - (a.t || 0));
 const pref = () => (X().rpref ||= { rate: 1, code: 0, front: 0, t: 0 });
 
 // ================= local text store (IndexedDB) =================
@@ -46,6 +46,7 @@ async function cloudGet(id) {
 }
 async function cloudDel(id) { const k = await client(); if (!k) return; try { await k.c.from('lonewolf_radio').delete().eq('user_id', k.uid).eq('id', id); } catch (e) {} }
 function setCloud(s) { if (cloudState !== s) { cloudState = s; local.set('lw-radio-cloud', s); if (O.onOp('radio') && !P.doc) paintLib(); } }
+const SOURCES = {};
 async function intelText(id) {
   const [, mod, node] = id.split('~'); let m; try { m = await LW.getModule(mod); } catch (e) { return null; }
   const ns = node === 'all' ? m.nodes : m.nodes.filter(n => n.id === node); if (!ns.length) return null;
@@ -62,6 +63,7 @@ async function ensureIntelDoc(mod, node) {
 }
 async function getText(id) {
   if (id.startsWith('in~')) return intelText(id);
+  for (const p in SOURCES) if (id.startsWith(p)) return SOURCES[p](id);
   let t = await IDB.get(id).catch(() => null);
   if (!t) { t = await cloudGet(id); if (t) await IDB.put(id, t).catch(() => {}); }
   return t;
@@ -497,7 +499,10 @@ O.page('radio', 'Radio', 'Anything read out loud: your notes, lectures, PDFs, Wo
   if (arg && arg.doc && X().rdocs[arg.doc] && !X().rdocs[arg.doc].del) openDoc(arg.doc);
   else if (P.doc && P.playing) renderPlayer(); else paintLib();
 });
-LW.radio = { parseDocx, parsePdf, parseMd, itemize, speakable, sections, addDoc, getText, load, ensureIntelDoc, open: openDoc, step, section,
+LW.radio = { source: (p, fn) => { SOURCES[p] = fn; },
+  // generic synced storage (IndexedDB here + your Supabase table lonewolf_radio): used by 💻 Code for project files
+  store: { put: async (id, payload) => { await IDB.put(id, payload); return cloudPut(id, payload); }, get: async id => { let t = await IDB.get(id).catch(() => null); if (!t) { t = await cloudGet(id); if (t) await IDB.put(id, t).catch(() => {}); } return t; }, del: id => { IDB.del(id).catch(() => {}); cloudDel(id); } },
+  parseDocx, parsePdf, parseMd, itemize, speakable, sections, addDoc, getText, load, ensureIntelDoc, open: openDoc, step, section,
   get state() { return { id: P.id, i: P.i, playing: P.playing, n: P.items.length, line: P.items[P.i] ? P.items[P.i].t : '', title: P.doc ? P.doc.title : '' }; },
   play, pause, playSection: async (id, key) => { if (!await load(id)) return; const s = secs().map[key]; play(s ? s.i0 : 0); },
   get rate() { return pref().rate || 1; }, setRate: r => { pref().rate = r; pref().t = Date.now(); LW.save(); if (P.playing) play(); } };
