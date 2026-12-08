@@ -319,3 +319,19 @@ html.og .ddfab{display:block}
 .hmt .hname{text-transform:none;letter-spacing:0;white-space:normal;font-size:13px;line-height:1.25}
 @media(max-width:700px){.hmt .hn{min-width:118px;max-width:130px;padding:5px 6px}.hmt .hn small{display:none}.ogh-t h1{margin:2px 0 8px}}
 @media(max-width:700px){.reader #rdPct{display:none}.reader .rtop{gap:6px;padding:8px 10px}}
+
+/* ---------- top bar fit (v4.0.1) ---------- */
+.top .hbtn,.top .sidesw,.top .mod,.top .pill{flex:none;white-space:nowrap}
+.top .hbtn span,.top .hbtn b{white-space:nowrap}
+.top .rank{min-width:0;flex:0 1 auto}
+.top .rank .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hubchip{gap:8px}
+.hubchip b{margin-left:2px;letter-spacing:0;min-width:.7em;text-align:center}
+.sidesw{height:36px;gap:8px;padding:0 12px;white-space:nowrap}
+.sidesw b{white-space:nowrap;letter-spacing:.08em}
+.sidesw .u{order:1}.sidesw i{order:2;flex:none}.sidesw .o{order:3}
+/* only the active side is spelled out; the other is a dim tag */
+.sidesw:not(.og) .o,.sidesw.og .u{display:none}
+.sidesw.og i{order:1}.sidesw.og .o{order:2}
+@media(max-width:1500px){.top .rank .bar{display:none}}
+@media(max-width:1250px){.top #examChip{display:none}}

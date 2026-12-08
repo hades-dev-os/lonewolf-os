@@ -381,11 +381,11 @@ function planTomorrow() {
   el.querySelector('#ptX').onclick = () => el.remove(); el.querySelector('#ptOk').onclick = () => { el.remove(); sfx('granted'); LW.toast('Tomorrow is planned. Sleep well, Sir.'); refresh(); };
 }
 function briefing(force) {
-  const T = today(); if (!force && (local.get('lw-brief') === T || new Date().getHours() < 5)) return;
+  const T = today(); const hr = new Date().getHours(); if (!force && (local.get('lw-brief') === T || hr < 5 || hr >= 12)) return;
   local.set('lw-brief', T); const ts = tasksOn(T), hs = habitsFor(T, side() === 'og' ? 'og' : null).filter(h => sched(h, T)), b = cur(), rp = readPlan(b);
   const el = document.createElement('div'); el.className = 'ogbrief';
-  el.innerHTML = `<div class="obb"><canvas id="obWolf"></canvas><small>${DOWL[wd(T)].toUpperCase()} · ${nice(T).toUpperCase()} · MORNING BRIEFING</small><h2>Good morning, Sir.</h2>
-    <ul>${split()[wd(T)] ? `<li>💪 <b>${esc(split()[wd(T)])}</b></li>` : ''}${ts.slice(0, 6).map(t => `<li>${t.side === 'uni' ? '🟣' : '☣'} ${esc(t.title)}${t.time ? ' · ' + t.time : ''}</li>`).join('')}${ts.length > 6 ? `<li class="mut">+${ts.length - 6} more</li>` : ''}${rp ? `<li>📗 ${rp.per} pages of ${esc(clip(b.title, 30))}</li>` : ''}<li>✅ ${hs.length} habits to keep</li></ul>
+  el.innerHTML = `<div class="obb"><canvas id="obWolf"></canvas><small>${DOWL[wd(T)].toUpperCase()} · ${nice(T).toUpperCase()} · ${hr < 12 ? 'MORNING ' : ''}BRIEFING</small><h2>Good ${hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening'}, Sir.</h2>
+    <ul>${split()[wd(T)] ? `<li>💪 <b>${esc(split()[wd(T)])}</b></li>` : ''}${ts.slice(0, 6).map(t => `<li>${t.side === 'uni' ? '🟣' : '☣'} ${esc(t.title)}${t.time ? ' · ' + t.time : ''}</li>`).join('')}${ts.length > 6 ? `<li class="mut">+${ts.length - 6} more</li>` : ''}${rp ? `<li>📗 ${rp.per} pages of ${esc(clip(b.title, 30))}</li>` : ''}${hs.length ? `<li>✅ ${hs.length} habits to keep</li>` : ''}</ul>
     <button class="btn go" id="obGo" style="width:100%">Let's go</button></div>`;
   document.body.append(el); const cv = el.querySelector('#obWolf'); setTimeout(() => cv && binaryWolf(cv, { scale: 0.9, traces: 6 }), 30);
   el.querySelector('#obGo').onclick = () => { el.classList.add('out'); setTimeout(() => el.remove(), 400); sfx('granted'); };
