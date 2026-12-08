@@ -253,12 +253,13 @@ document.addEventListener('change', async e => {
   catch (er) { LW.toast('Couldn\'t open that PDF', true); }
 });
 
-// ---------- the reader ----------
+// ---------- the reader (v4: paper book: drag the page, real page stack, chapters, bookmarks, quotes) ----------
 const Reader = (() => {
   let R = null;
   const spread = () => innerWidth >= 900 && innerWidth > innerHeight * 1.15;
   const first = p => !spread() ? p : p <= 1 ? 1 : (p % 2 === 0 ? p : p - 1);   // spreads: [1], [2,3], [4,5]…
   const pagesAt = s => !spread() ? [s] : s === 1 ? [null, 1] : [s, s + 1 <= R.doc.numPages ? s + 1 : null];
+  const nextS = d => { const step = spread() ? (R.s === 1 && d > 0 ? 1 : 2) : 1; return d > 0 ? R.s + step : (spread() && R.s === 2 ? 1 : R.s - step); };
   async function draw(canvas, n) {
     const ctx = canvas.getContext('2d');
     if (!n) { canvas.width = 10; canvas.height = 10; ctx.clearRect(0, 0, 10, 10); canvas.dataset.blank = '1'; return; }
@@ -269,37 +270,51 @@ const Reader = (() => {
     canvas.width = vp.width; canvas.height = vp.height; canvas.style.width = vp.width / dpr + 'px'; canvas.style.height = vp.height / dpr + 'px';
     await p.render({ canvasContext: ctx, viewport: vp }).promise;
   }
+  function copy(src, dst) { dst.width = src.width; dst.height = src.height; dst.style.width = src.style.width; dst.style.height = src.style.height; if (src.dataset.blank) dst.dataset.blank = '1'; else delete dst.dataset.blank; if (src.width > 10) dst.getContext('2d').drawImage(src, 0, 0); else dst.getContext('2d').clearRect(0, 0, dst.width, dst.height); }
+  const clone = c => { const k = document.createElement('canvas'); copy(c, k); return k; };
+  // build the turning leaf: front = page lifting away, back = page landing; the page underneath is revealed
+  async function prepare(s, dir) {
+    s = Math.max(1, Math.min(R.doc.numPages, first(s)));
+    const pg = pagesAt(s), leaves = $$('.reader .leaf canvas'), old = leaves.map(clone);
+    const snap = leaves.map(c => c.dataset.blank ? '' : c.toDataURL('image/jpeg', .82));
+    const tmp = pg.map(() => document.createElement('canvas'));
+    for (let i = 0; i < pg.length; i++) { const host = leaves[i].parentElement, off = document.createElement('div'); off.style.cssText = `position:absolute;visibility:hidden;width:${host.clientWidth}px;height:${host.clientHeight}px`; off.append(tmp[i]); document.body.append(off); await draw(tmp[i], pg[i]); off.remove(); }
+    if (!R) return null;
+    const shots = tmp.map((c, i) => pg[i] ? c.toDataURL('image/jpeg', .85) : ''), two = leaves.length === 2;
+    const fl = $('.reader .flip'); fl.className = 'flip ' + (two ? (dir > 0 ? 'fwd' : 'back') : 'single ' + (dir > 0 ? 'fwd' : 'back')); fl.style.transform = ''; fl.style.transition = '';
+    const fr = fl.querySelector('.ff'), bk = fl.querySelector('.fb'), face = (el, url, src) => { el.innerHTML = (url ? `<img alt="" src="${url}" style="width:${src.style.width};height:${src.style.height}">` : '') + '<i class="shade"></i>'; };
+    if (two) { face(fr, dir > 0 ? snap[1] : snap[0], dir > 0 ? leaves[1] : leaves[0]); face(bk, dir > 0 ? shots[0] : shots[1], dir > 0 ? tmp[0] : tmp[1]); }
+    else if (dir > 0) { face(fr, snap[0], leaves[0]); face(bk, '', null); }
+    else { face(fr, shots[0], tmp[0]); face(bk, '', null); }   // single page going back: the previous page lands back on top
+    // what's underneath while the leaf moves
+    if (two) { const under = dir > 0 ? 1 : 0; copy(tmp[under], leaves[under]); }
+    else if (dir > 0) copy(tmp[0], leaves[0]);
+    fl.hidden = false;
+    return { s, tmp, two, fl, leaves, old, dir,
+      finish() { this.tmp.forEach((c, i) => copy(c, this.leaves[i])); this.fl.hidden = true; this.fl.className = 'flip'; this.fl.style.transform = ''; this.fl.style.transition = ''; },
+      cancel() { this.old.forEach((c, i) => copy(c, this.leaves[i])); this.fl.hidden = true; this.fl.className = 'flip'; this.fl.style.transform = ''; this.fl.style.transition = ''; } };
+  }
+  // angle for progress p (0 → 1) of a turn; the shade darkens mid-turn like real paper
+  function pose(T, p) {
+    p = Math.max(0, Math.min(1, p)); const a = T.dir > 0 ? -180 * p : 180 * p, single = !T.two;
+    const base = single ? (T.dir > 0 ? -180 * p : -180 * (1 - p)) : a;
+    T.fl.style.transform = `rotateY(${base}deg)`;
+    T.fl.querySelectorAll('.shade').forEach(s => { s.style.opacity = (Math.sin(p * Math.PI) * 0.55).toFixed(3); });
+  }
+  async function settle(T, done, ms = 360) {
+    const p = done ? 1 : 0; T.fl.style.transition = `transform ${ms}ms cubic-bezier(.3,.1,.2,1)`; pose(T, p);
+    await new Promise(r => setTimeout(r, ms + 20));
+    if (!R) return;
+    if (done) { T.finish(); R.s = T.s; sfx('flip'); after(); } else T.cancel();
+  }
   async function show(s, dir) {
     if (R.busy) return; R.busy = true;
     s = Math.max(1, Math.min(R.doc.numPages, first(s)));
-    const pg = pagesAt(s), leaves = $$('.reader .leaf canvas');
-    const snap = dir ? leaves.map(c => c.dataset.blank ? '' : c.toDataURL('image/jpeg', .8)) : null;
-    if (dir && !document.documentElement.classList.contains('rm')) {
-      // render new pages off-screen, then flip a leaf over
-      const tmp = pg.map(() => document.createElement('canvas'));
-      for (let i = 0; i < pg.length; i++) { tmp[i].style.cssText = ''; const host = leaves[i].parentElement; const off = document.createElement('div'); off.style.cssText = `position:absolute;visibility:hidden;width:${host.clientWidth}px;height:${host.clientHeight}px`; off.append(tmp[i]); document.body.append(off); await draw(tmp[i], pg[i]); off.remove(); }
-      const shots = tmp.map((c, i) => pg[i] ? c.toDataURL('image/jpeg', .85) : '');
-      const fl = $('.reader .flip'); const two = leaves.length === 2;
-      fl.className = 'flip ' + (two ? (dir > 0 ? 'fwd' : 'back') : 'single ' + (dir > 0 ? 'fwd' : 'back'));
-      const fr = fl.querySelector('.ff'), bk = fl.querySelector('.fb');
-      const face = (el, url, src) => { el.innerHTML = url ? `<img alt="" src="${url}" style="width:${src.style.width};height:${src.style.height}">` : ''; };
-      if (two) { face(fr, dir > 0 ? snap[1] : snap[0], dir > 0 ? leaves[1] : leaves[0]); face(bk, dir > 0 ? shots[0] : shots[1], dir > 0 ? tmp[0] : tmp[1]); }
-      else { face(fr, snap[0], leaves[0]); face(bk, '', null); }
-      // underneath: the page revealed by the turn
-      if (two) { const under = dir > 0 ? 1 : 0; leaves[under].getContext('2d').clearRect(0, 0, leaves[under].width, leaves[under].height); copy(tmp[under], leaves[under]); }
-      else copy(tmp[0], leaves[0]);
-      fl.hidden = false; void fl.offsetWidth; fl.classList.add('go'); sfx('flip');
-      await new Promise(r => setTimeout(r, 620));
-      if (!R) return;
-      tmp.forEach((c, i) => copy(c, leaves[i]));
-      fl.hidden = true; fl.classList.remove('go');
-    } else { for (let i = 0; i < pg.length; i++) { if (!R) return; await draw(leaves[i], pg[i]); } if (dir) sfx('flip'); }
-    if (!R) return;
-    R.s = s; R.busy = false;
-    const b = X().books[R.id]; b.page = s; b.t = Date.now(); LW.save(true);
-    hud(); armCredit();
+    if (dir && !document.documentElement.classList.contains('rm')) { const T = await prepare(s, dir); if (!T) return; pose(T, 0); void T.fl.offsetWidth; await settle(T, true, 560); }
+    else { const pg = pagesAt(s), leaves = $$('.reader .leaf canvas'); for (let i = 0; i < pg.length; i++) { if (!R) return; await draw(leaves[i], pg[i]); } R.s = s; if (dir) sfx('flip'); after(); }
+    if (R) R.busy = false;
   }
-  function copy(src, dst) { dst.width = src.width; dst.height = src.height; dst.style.width = src.style.width; dst.style.height = src.style.height; if (src.dataset.blank) dst.dataset.blank = '1'; else delete dst.dataset.blank; if (src.width > 10) dst.getContext('2d').drawImage(src, 0, 0); else dst.getContext('2d').clearRect(0, 0, dst.width, dst.height); }
+  function after() { const b = X().books[R.id]; b.page = R.s; b.t = Date.now(); LW.save(true); hud(); armCredit(); }
   function visiblePages() { return pagesAt(R.s).filter(Boolean); }
   function armCredit() {
     clearTimeout(R.ct);
@@ -307,18 +322,46 @@ const Reader = (() => {
       if (!R || document.hidden) return;
       const b = X().books[R.id]; let n = 0;
       visiblePages().forEach(p => { if (p === (b.furthest || 0) + 1) { b.furthest = p; n++; } });
-      if (n) { creditPages(R.id, n, true); R.gained += n; hud(); }
+      if (n) { creditPages(R.id, n, true); R.gained += n; hud(); LW.og && LW.og.evalAuto(day()); }
     }, 6000);
   }
+  const chapterAt = p => { let c = null; (R.toc || []).forEach(t => { if (t.page && t.page <= p && (!c || t.page >= c.page)) c = t; }); return c; };
+  function edges() {   // the paper stack: thicker on the left as you read
+    const b = X().books[R.id], tot = R.doc.numPages, done = Math.min(1, (R.s - 1) / Math.max(1, tot - 1)), L = Math.round(1 + done * 9), Rr = Math.round(1 + (1 - done) * 9), sh = (n, side) => Array.from({ length: n }, (_, i) => `${side * (i + 1) * 1.6}px 0 0 ${i % 2 ? '#d9cbad' : '#e8dcc2'}`).join(',');
+    const l = $('.reader .leaf.l'), r = $('.reader .leaf.r');
+    if (r) { l.style.setProperty('--stack', sh(L, -1)); r.style.setProperty('--stack', sh(Rr, 1)); } else l.style.setProperty('--stack', sh(Rr, 1));
+  }
   function hud() {
-    const b = X().books[R.id], vp = visiblePages(), pct = Math.round((b.furthest || 0) / R.doc.numPages * 100);
+    const b = X().books[R.id], vp = visiblePages(), pct = Math.round((b.furthest || 0) / R.doc.numPages * 100), ch = chapterAt(Math.max(...vp)), nxt = (R.toc || []).filter(t => t.page > Math.max(...vp)).sort((a, z) => a.page - z.page)[0];
     $('#rdPg').textContent = `${vp.join('–')} / ${R.doc.numPages}`;
     $('#rdPct').textContent = `${pct}% read${R.gained ? ` · +${R.gained} pages this sitting` : ''}`;
+    $('#rdCh').textContent = ch ? `${clip(ch.title, 40)}${nxt ? ` · ${nxt.page - Math.max(...vp)} pages to the next chapter` : ''}` : '';
     $('#rdSl').value = R.s;
     const ahead = Math.min(...vp) > (b.furthest || 0) + 1;
     $('#rdAhead').hidden = !ahead;
-    $('.reader .ribbon').hidden = !vp.includes(b.page) && !vp.includes(R.s);
+    const marks = b.marks || {}, on = vp.some(p => marks[p]);
+    $('.reader .ribbon').hidden = !on && !vp.includes(b.page) && !vp.includes(R.s);
+    $('#rdMark').classList.toggle('on', on); $('#rdMark').textContent = on ? '🔖 Marked' : '🔖 Mark';
+    edges(); poke();
   }
+  // immersive: bars fade after a few quiet seconds; tap the middle to bring them back
+  function poke() { if (!R) return; R.el.classList.remove('calm'); clearTimeout(R.calm); R.calm = setTimeout(() => { if (R && !R.el.querySelector('.rmenu:not([hidden])')) R.el.classList.add('calm'); }, 3500); }
+  async function loadToc() {
+    try { const ol = await R.doc.getOutline(); if (!ol) return; const out = [];
+      const walk = async (items, lvl) => { for (const it of items) { let page = null; try { let dest = it.dest; if (typeof dest === 'string') dest = await R.doc.getDestination(dest); if (dest && dest[0]) page = (await R.doc.getPageIndex(dest[0])) + 1; } catch (e) {} out.push({ title: it.title, page, lvl }); if (it.items && it.items.length && lvl < 2) await walk(it.items, lvl + 1); } };
+      await walk(ol, 0); if (R) { R.toc = out.filter(t => t.page); hud(); } } catch (e) {}
+  }
+  function menu(kind) {
+    const m = R.el.querySelector('.rmenu'), b = X().books[R.id];
+    if (!m.hidden && m.dataset.k === kind) { m.hidden = true; return; }
+    m.dataset.k = kind; m.hidden = false;
+    if (kind === 'toc') m.innerHTML = `<h4>CHAPTERS</h4>${(R.toc || []).map(t => `<button data-go="${t.page}" style="padding-left:${10 + t.lvl * 14}px" class="${chapterAt(R.s) === t ? 'on' : ''}"><span>${esc(t.title)}</span><small>${t.page}</small></button>`).join('') || '<p class="mut">This PDF has no chapter list inside it. Use bookmarks instead.</p>'}`;
+    if (kind === 'marks') m.innerHTML = `<h4>BOOKMARKS</h4>${Object.entries(b.marks || {}).sort((a, z) => +a[0] - +z[0]).map(([p, v]) => `<button data-go="${p}"><span>Page ${p}${v.note ? ' · ' + esc(clip(v.note, 40)) : ''}</span><small>${new Date(v.t).toLocaleDateString()}</small></button>`).join('') || '<p class="mut">No bookmarks yet. Tap 🔖 Mark on a page.</p>'}`;
+    if (kind === 'look') m.innerHTML = `<h4>PAPER</h4><div class="chips" id="rdTh" style="margin:0 0 10px">${['paper', 'sepia', 'night', 'ink'].map(t => `<button class="chip${R.el.classList.contains('t-' + t) ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div><label>Brightness<input type="range" id="rdBr" min="35" max="100" value="${local.get('lw-rd-br') || 100}"></label><label>Warmth<input type="range" id="rdWm" min="0" max="60" value="${local.get('lw-rd-wm') || 0}"></label><label class="row2"><input type="checkbox" id="rdSnd" ${local.get('lw-rd-snd') === '0' ? '' : 'checked'}> page-turn sound</label>`;
+    m.onclick = e => { const g = e.target.closest('[data-go]'); if (g) { m.hidden = true; show(+g.dataset.go, 0); return; } const t = e.target.closest('[data-th]'); if (t) { local.set('lw-rd-theme', t.dataset.th); R.el.className = R.el.className.replace(/\bt-\w+/, 't-' + t.dataset.th); m.querySelectorAll('[data-th]').forEach(c => c.classList.toggle('on', c === t)); } };
+    const br = m.querySelector('#rdBr'); if (br) { br.oninput = () => { local.set('lw-rd-br', br.value); light(); }; m.querySelector('#rdWm').oninput = e => { local.set('lw-rd-wm', e.target.value); light(); }; m.querySelector('#rdSnd').onchange = e => local.set('lw-rd-snd', e.target.checked ? '1' : '0'); }
+  }
+  function light() { if (!R) return; R.el.style.setProperty('--dim', String(1 - (+(local.get('lw-rd-br') || 100)) / 100)); R.el.style.setProperty('--warm', String((+(local.get('lw-rd-wm') || 0)) / 100)); }
   async function open(id) {
     const b = X().books[id]; if (!b) return;
     const buf = await BookDB.get('pdf', id); if (!buf) return LW.toast('PDF not on this device', true);
@@ -326,29 +369,43 @@ const Reader = (() => {
     const doc = await lib.getDocument({ data: buf.slice(0) }).promise;
     const theme = local.get('lw-rd-theme') || 'paper';
     const el = document.createElement('div'); el.className = 'reader t-' + theme;
-    el.innerHTML = `<div class="rtop"><button class="btn sm" id="rdX">✕ Close</button><b class="rtt">${esc(clip(b.title, 60))}</b><span id="rdPg" class="mut"></span><span id="rdPct" class="mut"></span><span class="sp"></span><div class="chips" id="rdTh" style="margin:0">${['paper', 'sepia', 'night'].map(t => `<button class="chip${t === theme ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div></div>
-      <div class="desk"><div class="bookv${spread() ? '' : ' single'}"><div class="leaf l"><canvas></canvas><i class="grain"></i></div>${spread() ? '<div class="leaf r"><canvas></canvas><i class="grain"></i><i class="ribbon"></i></div>' : ''}<div class="spine"></div><div class="flip" hidden><div class="ff"></div><div class="fb"></div></div><button class="tz tl" aria-label="Previous page"></button><button class="tz tr" aria-label="Next page"></button></div></div>
-      <div class="rbot"><button class="btn sm" id="rdP">◀</button><input type="range" id="rdSl" min="1" max="${doc.numPages}" value="1"><button class="btn sm" id="rdN">▶</button><button class="btn sm go" id="rdAhead" hidden title="Pages ahead of your progress don't earn XP">I've read up to here</button></div>`;
+    el.innerHTML = `<div class="rtop"><button class="btn sm" id="rdX">✕</button><b class="rtt">${esc(clip(b.title, 60))}</b><span id="rdPg" class="mut"></span><span id="rdPct" class="mut"></span><span class="sp"></span><button class="btn sm" data-rm="toc">☰ Chapters</button><button class="btn sm" data-rm="marks">🔖 List</button><button class="btn sm" id="rdMark">🔖 Mark</button><button class="btn sm" id="rdQuote">❝ Quote</button><button class="btn sm" data-rm="look">Aa</button></div>
+      <div class="rmenu" hidden></div>
+      <div class="desk"><div class="bookv${spread() ? '' : ' single'}"><div class="leaf l"><canvas></canvas><i class="grain"></i><i class="curve"></i></div>${spread() ? '<div class="leaf r"><canvas></canvas><i class="grain"></i><i class="curve"></i><i class="ribbon"></i></div>' : ''}<div class="spine"></div><div class="flip" hidden><div class="ff"></div><div class="fb"></div></div><button class="tz tl" aria-label="Previous page"></button><button class="tz tm" aria-label="Show controls"></button><button class="tz tr" aria-label="Next page"></button></div><i class="rdim"></i></div>
+      <div class="rbot"><button class="btn sm" id="rdP">◀</button><div class="rsl"><small id="rdCh"></small><input type="range" id="rdSl" min="1" max="${doc.numPages}" value="1"></div><button class="btn sm" id="rdN">▶</button><button class="btn sm go" id="rdAhead" hidden title="Pages ahead of your progress don't earn XP">I've read up to here</button></div>`;
     if (!spread()) el.querySelector('.leaf.l').insertAdjacentHTML('beforeend', '<i class="ribbon"></i>');
     document.body.append(el);
-    R = { id, doc, s: 1, busy: false, gained: 0, t0: Date.now(), act: Date.now(), el };
+    R = { id, doc, s: 1, busy: false, gained: 0, t0: Date.now(), act: Date.now(), el, toc: [] };
+    light();
+    try { R.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     el.querySelector('#rdX').onclick = close;
     el.querySelector('.tl').onclick = () => turn(-1);
     el.querySelector('.tr').onclick = () => turn(1);
+    el.querySelector('.tm').onclick = () => { el.classList.toggle('calm'); if (!el.classList.contains('calm')) poke(); };
     el.querySelector('#rdP').onclick = () => turn(-1);
     el.querySelector('#rdN').onclick = () => turn(1);
+    el.querySelector('#rdSl').oninput = e => { const p = +e.target.value, c = chapterAt(p); $('#rdCh').textContent = `Page ${p}${c ? ' · ' + clip(c.title, 40) : ''}`; };
     el.querySelector('#rdSl').onchange = e => show(+e.target.value, 0);
     el.querySelector('#rdAhead').onclick = () => { const b2 = X().books[R.id]; b2.furthest = Math.max(b2.furthest || 0, Math.max(...visiblePages())); b2.t = Date.now(); LW.save(); LW.toast('Progress moved here (no XP for skipped pages)'); hud(); };
-    el.querySelector('#rdTh').onclick = e => { const t = e.target.closest('[data-th]'); if (!t) return; local.set('lw-rd-theme', t.dataset.th); el.className = 'reader t-' + t.dataset.th; $$('#rdTh .chip').forEach(c => c.classList.toggle('on', c === t)); };
-    let sx = 0; el.querySelector('.desk').addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
-    el.querySelector('.desk').addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1); });
+    el.querySelector('#rdMark').onclick = () => { const b2 = X().books[R.id], p = Math.max(...visiblePages()), mk = (b2.marks ||= {}); if (visiblePages().some(x => mk[x])) visiblePages().forEach(x => delete mk[x]); else mk[p] = { t: Date.now() }; b2.t = Date.now(); LW.save(); sfx('tick'); hud(); };
+    el.querySelector('#rdQuote').onclick = () => LW.drop ? LW.drop.compose({ kind: 'quote' }) : null;
+    el.querySelectorAll('[data-rm]').forEach(x => x.onclick = () => menu(x.dataset.rm));
+    // drag the page with your finger (or mouse): it follows, then finishes or falls back
+    const desk = el.querySelector('.desk'); let D = null;
+    desk.addEventListener('pointerdown', e => { if (e.target.closest('.tm') || R.busy || e.button > 0) return; try { desk.setPointerCapture(e.pointerId); } catch (er) {} D = { x: e.clientX, y: e.clientY, t: performance.now(), T: null, dir: 0, w: el.querySelector('.bookv').clientWidth / (spread() ? 2 : 1) }; });
+    desk.addEventListener('pointermove', async e => { if (!D || !R) return; const dx = e.clientX - D.x;
+      if (!D.dir && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(e.clientY - D.y)) { const dir = dx < 0 ? 1 : -1, ns = nextS(dir); if (ns < 1 || ns > R.doc.numPages || R.busy) { D = null; return; } D.dir = dir; R.busy = true; const me = D, T = await prepare(ns, dir); me.T = T; if (!T) { if (R) R.busy = false; return; } if (D !== me) { T.cancel(); if (R) R.busy = false; return; } pose(T, 0); }
+      if (D && D.T) { pose(D.T, Math.abs(dx) / (D.w * 1.05)); D.last = dx; } }, { passive: true });
+    const up = async e => { if (!D) return; const d = D; D = null; if (!d.T) return; const dx = (e.clientX ?? d.x + (d.last || 0)) - d.x, v = Math.abs(dx) / (performance.now() - d.t), p = Math.abs(dx) / (d.w * 1.05); await settle(d.T, p > 0.33 || v > 0.6, 300); if (R) R.busy = false; poke(); };
+    desk.addEventListener('pointerup', up); desk.addEventListener('pointercancel', up); desk.addEventListener('lostpointercapture', up);
     R.tick = setInterval(() => { if (!R || document.hidden || Date.now() - R.act > 120e3) return; addMinutesRead(R.id, 10); }, 10000);
-    requestAnimationFrame(() => show(b.page || 1, 0));
+    el.addEventListener('pointermove', () => { if (R) { R.act = Date.now(); } }, { passive: true });
+    requestAnimationFrame(() => show(b.page || 1, 0)); loadToc();
+    LW.reader = { get state() { return R ? { id: R.id, title: X().books[R.id].title, page: R.s } : null; }, get busy() { return R ? R.busy : null; } };
   }
-  function turn(d) { if (!R) return; R.act = Date.now(); const step = spread() ? (R.s === 1 && d > 0 ? 1 : 2) : 1; const ns = d > 0 ? R.s + step : (spread() && R.s === 2 ? 1 : R.s - step); if (ns < 1 || ns > R.doc.numPages) return; show(ns, d); }
-  function close() { if (!R) return; clearTimeout(R.ct); clearInterval(R.tick); try { R.doc.destroy(); } catch (e) {} R.el.remove(); const g = R.gained; R = null; LW.save(); if (g) LW.toast(`READ +${g} XP · ${g} new pages`); if (O.onOp('library')) PAGES().library.r($('#opBody')); }
+  function turn(d) { if (!R || R.busy) return; R.act = Date.now(); const ns = nextS(d); if (ns < 1 || ns > R.doc.numPages) return; show(ns, d); }
+  function close() { if (!R) return; clearTimeout(R.ct); clearTimeout(R.calm); clearInterval(R.tick); try { R.wake && R.wake.release(); } catch (e) {} try { R.doc.destroy(); } catch (e) {} R.el.remove(); const g = R.gained; R = null; LW.reader = { state: null }; LW.save(); if (g) LW.toast(`READ +${g} XP · ${g} new pages`); if (O.onOp('library')) PAGES().library.r($('#opBody')); }
   addEventListener('keydown', e => { if (!R) return; R.act = Date.now(); if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); } if (e.key === 'Escape') close(); }, true);
-  addEventListener('pointermove', () => { if (R) R.act = Date.now(); }, { passive: true });
   addEventListener('resize', () => { if (R && !R.busy) { const el = R.el; const want = spread(); if (!!el.querySelector('.leaf.r') !== want) { const id = R.id; close(); open(id); } else show(R.s, 0); } });
   return { open, get on() { return !!R; } };
 })();
@@ -800,5 +857,5 @@ LW.on('ready', () => {
   if (BOOT_HASH === '#debrief') setTimeout(() => openOp('debrief'), 300);
   if (notifOn() && 'Notification' in window && Notification.permission === 'granted') registerSync(false);
 });
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open) openOp(e.data.open, e.data.open === 'wrapped' ? 'last' : undefined); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open && !/^(plan-tomorrow|brief|offgrid)$/.test(e.data.open)) openOp(e.data.open, e.data.open === 'wrapped' ? 'last' : undefined); });
 }

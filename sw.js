@@ -1,6 +1,6 @@
 // LONEWOLF OS service worker: makes the app work offline.
 // When you change ANY file, bump VERSION so devices download the new files.
-const VERSION = '3.5.1';
+const VERSION = '4.0.0';
 const CACHE = 'lonewolf-' + VERSION;
 
 // Files saved for offline use on install (includes the 17 MB PHP engine).
@@ -27,6 +27,9 @@ const CORE = [
   './code_glossary.js',
   './code.js',
   './ghost.js',
+  './offgrid.js',
+  './offgrid2.js',
+  './og.css',
   './libs/doc/mammoth.browser.min.js',
   './libs/doc/pdf.min.js',
   './libs/doc/pdf.worker.min.js',
@@ -45,7 +48,10 @@ const CORE = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',
-  './icons/favicon-32.png'
+  './icons/favicon-32.png',
+  './icons/badge-96.png',
+  './icons/push-morning.png',
+  './icons/push-evening.png'
 ];
 
 self.addEventListener('install', event => {
@@ -142,10 +148,26 @@ async function backgroundTick() {
 self.addEventListener('periodicsync', e => { if (e.tag === 'lw-tick') e.waitUntil(backgroundTick()); });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const hash = (e.notification.data && e.notification.data.hash) || '';
+  let hash = (e.notification.data && e.notification.data.hash) || '';
+  if (e.action === 'plan') hash = '#plan-tomorrow'; if (e.action === 'brief') hash = '#brief';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     const c = list[0];
     if (c) { c.postMessage({ open: hash.slice(1) }); return c.focus(); }
     return self.clients.openWindow('./' + hash);
   }));
+});
+
+// ===== OFF-GRID push: the 6 AM briefing and the 9 PM plan-tomorrow, sent by your Supabase function =====
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data ? e.data.json() : {}; } catch (err) { m = { title: 'LONEWOLF', body: e.data ? e.data.text() : '' }; }
+  const opts = {
+    body: m.body || '', tag: m.tag || 'lw-push', renotify: true,
+    icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+    image: m.image || undefined,
+    vibrate: [60, 40, 60, 40, 180],
+    actions: m.actions || [],
+    timestamp: Date.now(),
+    data: { hash: m.hash || '' }
+  };
+  e.waitUntil(self.registration.showNotification(m.title || 'LONEWOLF // OFF-GRID', opts));
 });
