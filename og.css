@@ -380,3 +380,6 @@ html.og .ddfab{display:block}
 .sptitle:focus{border-color:var(--go2)}
 .inp.masked{-webkit-text-security:disc;text-security:disc}
 input[data-pw]{-webkit-text-security:disc}
+/* v4.1.1: OFF-GRID hides UNI-only controls */
+html.og #modSel,html.og #examChip{display:none!important}
+.gyask .lkbox{text-align:center}

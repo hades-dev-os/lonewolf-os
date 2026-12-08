@@ -342,10 +342,10 @@ const Reader = (() => {
     const marks = b.marks || {}, on = vp.some(p => marks[p]);
     $('.reader .ribbon').hidden = !on && !vp.includes(b.page) && !vp.includes(R.s);
     $('#rdMark').classList.toggle('on', on); $('#rdMark').textContent = on ? '🔖 Marked' : '🔖 Mark';
-    edges(); poke();
+    edges();
   }
   // immersive: bars fade after a few quiet seconds; tap the middle to bring them back
-  function poke() { if (!R) return; R.el.classList.remove('calm'); clearTimeout(R.calm); R.calm = setTimeout(() => { if (R && !R.el.querySelector('.rmenu:not([hidden])')) R.el.classList.add('calm'); }, 3500); }
+  function poke() { if (!R) return; R.el.classList.remove('calm'); clearTimeout(R.calm); R.calm = setTimeout(() => { if (!R) return; if (R.el.querySelector('.rmenu:not([hidden]), .rtop:hover, .rbot:hover')) return poke(); R.el.classList.add('calm'); }, 3500); }
   async function loadToc() {
     try { const ol = await R.doc.getOutline(); if (!ol) return; const out = [];
       const walk = async (items, lvl) => { for (const it of items) { let page = null; try { let dest = it.dest; if (typeof dest === 'string') dest = await R.doc.getDestination(dest); if (dest && dest[0]) page = (await R.doc.getPageIndex(dest[0])) + 1; } catch (e) {} out.push({ title: it.title, page, lvl }); if (it.items && it.items.length && lvl < 2) await walk(it.items, lvl + 1); } };
@@ -357,9 +357,9 @@ const Reader = (() => {
     m.dataset.k = kind; m.hidden = false;
     if (kind === 'toc') m.innerHTML = `<h4>CHAPTERS</h4>${(R.toc || []).map(t => `<button data-go="${t.page}" style="padding-left:${10 + t.lvl * 14}px" class="${chapterAt(R.s) === t ? 'on' : ''}"><span>${esc(t.title)}</span><small>${t.page}</small></button>`).join('') || '<p class="mut">This PDF has no chapter list inside it. Use bookmarks instead.</p>'}`;
     if (kind === 'marks') m.innerHTML = `<h4>BOOKMARKS</h4>${Object.entries(b.marks || {}).sort((a, z) => +a[0] - +z[0]).map(([p, v]) => `<button data-go="${p}"><span>Page ${p}${v.note ? ' · ' + esc(clip(v.note, 40)) : ''}</span><small>${new Date(v.t).toLocaleDateString()}</small></button>`).join('') || '<p class="mut">No bookmarks yet. Tap 🔖 Mark on a page.</p>'}`;
-    if (kind === 'look') m.innerHTML = `<h4>PAPER</h4><div class="chips" id="rdTh" style="margin:0 0 10px">${['paper', 'sepia', 'night', 'ink'].map(t => `<button class="chip${R.el.classList.contains('t-' + t) ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div><label>Brightness<input type="range" id="rdBr" min="35" max="100" value="${local.get('lw-rd-br') || 100}"></label><label>Warmth<input type="range" id="rdWm" min="0" max="60" value="${local.get('lw-rd-wm') || 0}"></label><label class="row2"><input type="checkbox" id="rdSnd" ${local.get('lw-rd-snd') === '0' ? '' : 'checked'}> page-turn sound</label>`;
+    if (kind === 'look') m.innerHTML = `<h4>PAPER</h4><div class="chips" id="rdTh" style="margin:0 0 10px">${['paper', 'sepia', 'night', 'ink'].map(t => `<button class="chip${R.el.classList.contains('t-' + t) ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div><label>Brightness<input type="range" id="rdBr" min="35" max="100" value="${local.get('lw-rd-br') || 100}"></label><label>Warmth<input type="range" id="rdWm" min="0" max="60" value="${local.get('lw-rd-wm') || 0}"></label>`;
     m.onclick = e => { const g = e.target.closest('[data-go]'); if (g) { m.hidden = true; show(+g.dataset.go, 0); return; } const t = e.target.closest('[data-th]'); if (t) { local.set('lw-rd-theme', t.dataset.th); R.el.className = R.el.className.replace(/\bt-\w+/, 't-' + t.dataset.th); m.querySelectorAll('[data-th]').forEach(c => c.classList.toggle('on', c === t)); } };
-    const br = m.querySelector('#rdBr'); if (br) { br.oninput = () => { local.set('lw-rd-br', br.value); light(); }; m.querySelector('#rdWm').oninput = e => { local.set('lw-rd-wm', e.target.value); light(); }; m.querySelector('#rdSnd').onchange = e => local.set('lw-rd-snd', e.target.checked ? '1' : '0'); }
+    const br = m.querySelector('#rdBr'); if (br) { br.oninput = () => { local.set('lw-rd-br', br.value); light(); }; m.querySelector('#rdWm').oninput = e => { local.set('lw-rd-wm', e.target.value); light(); } }
   }
   function light() { if (!R) return; R.el.style.setProperty('--dim', String(1 - (+(local.get('lw-rd-br') || 100)) / 100)); R.el.style.setProperty('--warm', String((+(local.get('lw-rd-wm') || 0)) / 100)); }
   async function open(id) {
@@ -399,8 +399,8 @@ const Reader = (() => {
     const up = async e => { if (!D) return; const d = D; D = null; if (!d.T) return; const dx = (e.clientX ?? d.x + (d.last || 0)) - d.x, v = Math.abs(dx) / (performance.now() - d.t), p = Math.abs(dx) / (d.w * 1.05); await settle(d.T, p > 0.33 || v > 0.6, 300); if (R) R.busy = false; poke(); };
     desk.addEventListener('pointerup', up); desk.addEventListener('pointercancel', up); desk.addEventListener('lostpointercapture', up);
     R.tick = setInterval(() => { if (!R || document.hidden || Date.now() - R.act > 120e3) return; addMinutesRead(R.id, 10); }, 10000);
-    el.addEventListener('pointermove', () => { if (R) { R.act = Date.now(); } }, { passive: true });
-    requestAnimationFrame(() => show(b.page || 1, 0)); loadToc();
+    el.addEventListener('pointermove', e => { if (!R) return; R.act = Date.now(); if (e.pointerType === 'mouse' && !R.busy) { const now = performance.now(); if (now - (R.mv || 0) > 120) { R.mv = now; poke(); } } }, { passive: true });
+    requestAnimationFrame(() => show(b.page || 1, 0)); loadToc(); poke();
     LW.reader = { get state() { return R ? { id: R.id, title: X().books[R.id].title, page: R.s } : null; }, get busy() { return R ? R.busy : null; } };
   }
   function turn(d) { if (!R || R.busy) return; R.act = Date.now(); const ns = nextS(d); if (ns < 1 || ns > R.doc.numPages) return; show(ns, d); }

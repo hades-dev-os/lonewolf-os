@@ -110,7 +110,7 @@ const uiOn = g => (cfg().ui || {})[g] !== false;
 const groupOf = n => Object.keys(UIK).find(g => UIK[g].includes(n));
 window.SFX = {
   uiOn, groups: UIK,
-  play(name) { if (!enabled() || !S[name] || document.getElementById('ghost')) return; /* GHOST MODE is always silent */ const g = groupOf(name); if (g && !uiOn(g)) return; try { if (master) master.gain.value = volume(); S[name](); } catch (e) {} },
+  play(name) { if (!enabled() || !S[name] || document.getElementById('ghost') || document.querySelector('.reader')) return; /* GHOST MODE and the book reader are always silent */ const g = groupOf(name); if (g && !uiOn(g)) return; try { if (master) master.gain.value = volume(); S[name](); } catch (e) {} },
   get on() { return enabled(); },
   set(opts) { const c = Object.assign(cfg(), opts); try { localStorage.setItem('lw-sfx', JSON.stringify(c)); } catch (e) {} if (master) master.gain.value = volume(); },
   volume, unlocked: () => !!ctx && ctx.state === 'running', ac

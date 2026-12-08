@@ -38,7 +38,7 @@ function infect(s, mid) {
   })(t0);
 }
 function paintSwitch() {
-  let b = $('#sideBtn'); const tb = $('#hubBtn') || $('#lkBtn');
+  let b = $('#sideBtn'); const tb = $('#hubBtn') || $('#lkBtn') || $('#handBtn');
   if (!b && tb) { tb.insertAdjacentHTML('beforebegin', '<button class="sidesw" id="sideBtn" aria-label="Switch UNI / OFF-GRID"><b class="u">UNI</b><i></i><b class="o">OFF-GRID</b></button>'); b = $('#sideBtn'); b.onclick = () => setSide(side() === 'og' ? 'uni' : 'og', true); }
   if (b) b.classList.toggle('og', side() === 'og');
 }
@@ -54,7 +54,8 @@ function rail() {
   $$('.rail .ogt').forEach(b => b.classList.toggle('on', b.dataset.og === cur)); const bk = $('#opBack'); if (bk) bk.textContent = side() === 'og' ? (cur === 'oghome' ? '◂ UNI' : '◂ Base') : '◂ Network';
 }
 document.addEventListener('click', e => { const b = e.target.closest('.rail .ogt'); if (b) { O.open(b.dataset.og); sfx('click'); setTimeout(rail, 30); } });
-setInterval(() => { if (side() === 'og') rail(); }, 1500);
+setInterval(() => { if (!$('#sideBtn')) paintSwitch(); if (side() === 'og') rail(); }, 1500);
+LW.on('ready', () => { const h = $('#v-home'); if (h) new MutationObserver(() => { if (side() === 'og' && h.classList.contains('on')) O.open('oghome'); }).observe(h, { attributes: true, attributeFilter: ['class'] }); if (side() === 'og' && h && h.classList.contains('on')) O.open('oghome'); });
 LW.on('ready', () => { const ob = $('#opBody'); if (ob) new MutationObserver(() => { clearTimeout(rail._t); rail._t = setTimeout(rail, 20); }).observe(ob, { childList: true }); });
 
 // =====================================================================
@@ -237,13 +238,32 @@ function settle(id, d, before) {
   if (h.kind === 'auto' && !(L[id] && (L[id].m || L[id].x))) L[id] = { v: after ? 1 : 0, a: 1, t: Date.now() };
   LW.save(); refresh();
 }
+// gym ⇄ habits: one truth. Tick the gym habit → "how long?"; untick it → that day's sessions go.
+const isGymH = h => h && (h.src === 'gym' || (h.kind !== 'inverse' && h.tr === 'gym'));
+const gymHabit = () => habits().find(isGymH);
+function gymSync(id, d) {
+  const h = X().habits[id]; if (!isGymH(h)) return; const st = hState(Object.assign({ id }, h), d), sess = O.sessOn(d, s => s.tr === 'gym');
+  if (st.done && !sess.length) askGym(d);
+  else if (st.manual && !st.done && sess.length) { sess.forEach(s => O.delSession(s.id, true)); LW.toast('Gym session removed for ' + nice(d)); refresh(); }
+}
+function logGym(d, m) {
+  const sp = split()[wd(d)] || 'Training'; O.addSession('gym', m, Math.min(180, m), 'gym', { kind: sp }, `💪 ${sp} · ${m} min`, d);
+  const g = gymHabit(); if (g) { const L = (X().hlog[d] ||= {}), r = L[g.id]; if (r && r.m && r.v) L[g.id] = { v: 1, a: 1, t: Date.now() }; }   // let the session drive the tick
+  evalAuto(d); LW.save(); sfx('granted'); refresh(); if (O.onOp('body') || O.onOp('gymlab')) O.PAGES[O.CUR.id].r($('#opBody'));
+}
+function askGym(d) {
+  if ($('.gyask')) return; const sp = split()[wd(d)] || 'Training', m = document.createElement('div'); m.className = 'lkmodal gyask';
+  m.innerHTML = `<div class="lkbox" style="max-width:420px;width:100%"><small class="mut">${d === today() ? 'TODAY' : nice(d).toUpperCase()}</small><h3 style="margin:6px 0">💪 ${esc(sp)}</h3><p class="mut">Nice. How long was it?</p><div class="gymins">${[30, 45, 60, 75, 90].map(v => `<button class="btn go" data-gm="${v}">${v} min</button>`).join('')}</div><button class="btn sm" id="gmSkip" style="margin-top:12px">Skip · just keep the tick</button></div>`;
+  document.body.append(m); sfx('popup');
+  m.onclick = e => { const b = e.target.closest('[data-gm]'); if (b) { m.remove(); logGym(d, +b.dataset.gm); } else if (e.target.id === 'gmSkip' || e.target === m) m.remove(); };
+}
 function hTap(id, d) {   // cycle: automatic/empty → ✓ → ✗ → back to automatic
   const h = X().habits[id]; if (!h) return; const L = (X().hlog[d] ||= {}), r = L[id], before = hState(Object.assign({ id }, h), d).done;
   if (r && r.x) delete L[id];
   else if (!r || !r.m) L[id] = { v: before ? 0 : 1, m: 1, t: Date.now() };
   else if (r.v) L[id] = { v: 0, m: 1, t: Date.now() };
   else delete L[id];
-  settle(id, d, before);
+  settle(id, d, before); gymSync(id, d);
 }
 function hExcuse(id, d, why) { const h = X().habits[id]; if (!h) return; const L = (X().hlog[d] ||= {}), before = hState(Object.assign({ id }, h), d).done; if (why) L[id] = { x: why, t: Date.now() }; else delete L[id]; settle(id, d, before); }
 const PRESET = [
@@ -407,5 +427,5 @@ function seedWhenSynced(n = 0) { if (!(LW.sync && LW.sync.on())) return seedHabi
 LW.on('ready', () => { setTimeout(seedWhenSynced, 1500); rail(); rot(); evalAuto(today()); if (side() === 'og') { document.documentElement.classList.add('og'); setTimeout(() => { if (!location.hash) O.open('oghome'); }, 50); } hashAction(); setTimeout(() => briefing(false), 1500); });
 addEventListener('lw-synced', () => { evalAuto(today()); rot(); });
 setInterval(() => { evalAuto(today()); rot(); }, 60e3);
-LW.og = { side, setSide, tasksOn, isDone, habitsFor, hState, metric, integrity, split, planTomorrow, briefing, vac, readPlan, cur, addDays, nice, DOWL, wd, evalAuto, refresh, binaryWolf, addTask, quickAdd };
+LW.og = { logGym, askGym, gymHabit,  side, setSide, tasksOn, isDone, habitsFor, hState, metric, integrity, split, planTomorrow, briefing, vac, readPlan, cur, addDays, nice, DOWL, wd, evalAuto, refresh, binaryWolf, addTask, quickAdd };
 }
