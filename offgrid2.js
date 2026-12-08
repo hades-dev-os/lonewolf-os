@@ -58,13 +58,13 @@ function dropCard(id) {
   const d = X().drops[id]; if (!d) return; const w = when(d.t), c = d.ctx || {}, m = document.createElement('div'); m.className = 'lkmodal';
   m.innerHTML = `<div class="lkbox ddfull"><small class="ddk">${KINDS[d.k] || '◆'}</small><p class="ddtext">${esc(d.text).replace(/\n/g, '<br>')}</p>
     <div class="ddctx"><div>🕒 <b>${w.date}</b> at <b>${w.time}</b> · ${w.part}</div>${c.doing ? `<div>📍 You were <b>${esc(c.doing)}</b></div>` : ''}${c.after ? `<div>✓ Just after: ${esc(c.after)}</div>` : ''}${c.gym ? `<div>💪 It was ${esc(c.gym)} day</div>` : ''}<div>${c.side === 'uni' ? '🟣 in UNI mode' : '☣ in OFF-GRID mode'}</div></div>
-    <div class="row2">${c.book ? `<button class="btn go sm" id="ddBack">↪ Back to page ${c.book.page}</button>` : c.page ? `<button class="btn sm" id="ddBack">↪ Take me back</button>` : ''}<button class="btn sm" id="ddTask">→ Make it a task</button><button class="btn sm" id="ddCodex">→ Writing note</button><button class="btn sm" id="ddShop">→ Workshop idea</button></div>
+    <div class="row2">${c.book ? `<button class="btn go sm" id="ddBack">↪ Back to page ${c.book.page}</button>` : c.page ? `<button class="btn sm" id="ddBack">↪ Take me back</button>` : ''}<button class="btn sm" id="ddTask">→ Make it a task</button><button class="btn sm" id="ddCodex">→ Writing note</button><button class="btn sm" id="ddShop">→ Build idea</button></div>
     <div class="row2" style="margin-top:10px"><button class="btn" id="ddClose" style="flex:1">Close</button><button class="btn red sm" id="ddDel">Delete</button></div></div>`;
   document.body.append(m); const close = () => m.remove(); m.querySelector('#ddClose').onclick = close;
   const bk = m.querySelector('#ddBack'); if (bk) bk.onclick = async () => { close(); if (c.book) { const b = X().books[c.book.id]; if (b) { b.page = c.book.page; LW.save(); } const btn = document.createElement('button'); btn.dataset.bread = c.book.id; btn.hidden = true; document.body.append(btn); btn.click(); btn.remove(); } else if (c.page) O.open(c.page); };
   m.querySelector('#ddTask').onclick = () => { OG().addTask({ title: clip(d.text.replace(/\s+/g, ' '), 140), side: 'og', tr: 'life', due: '' }); close(); LW.toast('Added to your backlog'); };
   m.querySelector('#ddCodex').onclick = () => { X().codex[O.uid()] = { type: 'idea', name: clip(d.text.split('\n')[0], 50), body: d.text, book: N().cur, t: Date.now() }; LW.save(); close(); LW.toast('Added to your writing notes'); };
-  m.querySelector('#ddShop').onclick = () => { X().shop[O.uid()] = { name: clip(d.text.split('\n')[0], 60), stage: 'idea', notes: d.text, bom: [], pins: [], snips: [], log: [], t: Date.now() }; LW.save(); close(); LW.toast('New Workshop project (idea)'); };
+  m.querySelector('#ddShop').onclick = () => { X().shop[O.uid()] = { name: clip(d.text.split('\n')[0], 60), stage: 'idea', next: '', ms: [], days: {}, t: Date.now(), u: Date.now() }; LW.save(); close(); LW.toast('Added to Workshop · 💡 Ideas'); };
   m.querySelector('#ddDel').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure?'; return; } X().drops[id] = { del: 1, t: Date.now() }; LW.save(); close(); if (O.onOp('drop')) O.PAGES.drop.r($('#opBody')); };
 }
 LW.drop = { compose };
@@ -156,82 +156,80 @@ async function importNotes(f) {
 }
 
 // =====================================================================
-// WORKSHOP: builds · parts list · inventory · pin map · code · build log (+photos) · USB serial
+// WORKSHOP: keep track of builds. Stages as pages, next step, blocked, milestones, a build streak, a showcase wall.
+// (the code, pins and serial monitor live in your IDE)
 // =====================================================================
-const PSTAGE = ['idea', 'parts', 'prototype', 'working'];
-let SHOP = null;
-O.page('shop', 'Workshop', 'Microcontroller builds and code projects. Parts list, what you own, wiring, snippets, a build log with photos, and a USB serial monitor.', body => {
-  const ps = live('shop').filter(p => !p.archived).sort((a, b) => PSTAGE.indexOf(a.stage) - PSTAGE.indexOf(b.stage) || (b.t || 0) - (a.t || 0));
+const STG = [['idea', '💡', 'Ideas'], ['parts', '🔩', 'Getting parts'], ['prototype', '🧪', 'Prototype'], ['working', '✅', 'Working']];
+const MS = ['First power-on', 'Code uploaded', 'Sensors reading', 'Motors moving', 'Wireless works', 'Enclosure / body done', 'Full test passed'];
+let SHOP = null, ST = 'prototype';
+const builds = () => live('shop').filter(p => !p.archived);
+const ago = ts => { if (!ts) return 'never'; const d = Math.round((Date.now() - ts) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+function buildStreak() { const days = new Set(); builds().forEach(p => Object.keys(p.days || {}).forEach(d => days.add(d))); let n = 0, d = today(); if (!days.has(d)) d = OG().addDays(d, -1); while (days.has(d)) { n++; d = OG().addDays(d, -1); } return { n, today: days.has(today()) }; }
+function touch(p, why) { const d = today(), first = !(p.days || {})[d]; (p.days ||= {})[d] = 1; p.t = p.u = Date.now(); if (first) O.addT('life', 5, `🔧 Build day · ${clip(p.name, 24)}`); else LW.save(); }
+const stageOf = p => STG.find(s => s[0] === p.stage) ? p.stage : 'idea';
+O.page('shop', 'Workshop', 'Track your builds. The code and the wiring live in your IDE; this keeps the story of each build.', body => {
   if (SHOP && !X().shop[SHOP]) SHOP = null;
-  if (SHOP) return project(body, SHOP);
-  const inv = X().parts;
-  body.innerHTML = `<div class="opgrid"><div class="box"><h3>PROJECTS</h3>${ps.map(p => { const miss = (p.bom || []).filter(x => !x.have && !((inv[x.name.toLowerCase()] || {}).q >= (x.q || 1))).length; return `<button class="shopc" data-shop="${p.id}"><b>${esc(p.name)}</b><span class="stg s-${p.stage}">${p.stage}</span><small>${(p.bom || []).length} parts${miss ? ` · ${miss} missing` : ''} · ${(p.log || []).length} log entries${p.next ? ' · next: ' + esc(clip(p.next, 40)) : ''}</small></button>`; }).join('') || '<p class="mut">No builds yet.</p>'}
-      <div class="row2"><input class="inp" id="shN" placeholder="e.g. ESP32 smart feeder v2" style="margin:0"><button class="btn go" id="shAdd">＋</button></div></div>
-    <div class="box"><h3>PARTS I OWN</h3><div class="invl">${Object.entries(inv).filter(([, v]) => v && !v.del && v.q > 0).sort().map(([k, v]) => `<div class="inv"><span>${esc(v.name || k)}</span><b>× ${v.q}</b><button class="btn sm" data-inv="${esc(k)}" data-d="-1">−</button><button class="btn sm" data-inv="${esc(k)}" data-d="1">＋</button></div>`).join('') || '<p class="mut">Add what\'s in your drawer.</p>'}</div>
-      <div class="row2"><input class="inp" id="ivN" placeholder="Part, e.g. ESP32 DevKit" style="margin:0"><input class="inp" id="ivQ" type="number" value="1" min="1" style="width:70px;margin:0"><button class="btn" id="ivAdd">＋</button></div></div>
-    <div class="box"><h3>🔌 SERIAL MONITOR</h3><p class="mut">Plug your Arduino / ESP32 in by USB and read its output here (Chrome on a laptop).</p><button class="btn go" id="srOpen">Open serial monitor</button></div></div>`;
-  $('#shAdd').onclick = () => { const v = $('#shN').value.trim(); if (!v) return; const id = O.uid(); X().shop[id] = { name: v, stage: 'idea', bom: [], pins: [], snips: [], log: [], notes: '', t: Date.now() }; LW.save(); SHOP = id; O.PAGES.shop.r(body); };
-  $('#ivAdd').onclick = () => { const n = $('#ivN').value.trim(); if (!n) return; const k = n.toLowerCase(), cur = inv[k] || { name: n, q: 0 }; inv[k] = { name: n, q: (cur.q || 0) + (+$('#ivQ').value || 1), t: Date.now() }; LW.save(); O.PAGES.shop.r(body); };
-  $('#srOpen').onclick = serial;
+  if (SHOP) return buildPage(body, SHOP);
+  const all = builds(), bs = buildStreak(), tab = ST;
+  const cnt = k => all.filter(p => stageOf(p) === k).length;
+  body.innerHTML = `<div class="wshead"><div class="wsstreak${bs.today ? ' on' : ''}"><b>${bs.n}</b><small>day build streak${bs.today ? ' · today ✓' : ''}</small></div><div class="row2" style="flex:1;justify-content:flex-end"><input class="inp" id="shN" placeholder="New build, e.g. ESP32 smart feeder v2" style="margin:0;max-width:340px"><button class="btn go" id="shAdd">＋ Add to ${STG.find(s => s[0] === tab) ? STG.find(s => s[0] === tab)[2] : 'Ideas'}</button></div></div>
+    <div class="wstabs">${STG.map(([k, i, l]) => `<button class="wst${tab === k ? ' on' : ''}" data-wst="${k}">${i} ${l}<b>${cnt(k)}</b></button>`).join('')}<button class="wst${tab === 'show' ? ' on' : ''}" data-wst="show">🏆 Showcase<b>${cnt('working')}</b></button></div>
+    <div id="wsBody"></div>`;
+  const wb = $('#wsBody');
+  if (tab === 'show') {
+    const ws = all.filter(p => stageOf(p) === 'working').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    wb.innerHTML = `<div class="showwall">${ws.map(p => `<button class="showc" data-shop="${p.id}"><div class="showimg" data-cover="${p.cover || ''}"><canvas></canvas></div><b>${esc(p.name)}</b><small>✅ ${p.doneAt ? OG().nice(O.dkey(new Date(p.doneAt))) : ''} · ${(p.ms || []).length} milestones · ${Object.keys(p.days || {}).length} build days</small></button>`).join('') || '<p class="mut">Nothing here yet. When a build truly works, move it to ✅ Working and it lands on this wall.</p>'}</div>`;
+    wb.querySelectorAll('.showimg').forEach(async el => { const k = el.dataset.cover, b = k ? await IDB.get(k).catch(() => null) : null; if (b) { el.style.backgroundImage = `url(${URL.createObjectURL(b)})`; el.querySelector('canvas').remove(); } else OG().binaryWolf(el.querySelector('canvas'), { scale: 0.8, traces: 4, still: true }); });
+  } else {
+    const ps = all.filter(p => stageOf(p) === tab).sort((a, b) => (b.blocked ? 1 : 0) - (a.blocked ? 1 : 0) || (b.u || b.t || 0) - (a.u || a.t || 0));
+    wb.innerHTML = `<div class="wsgrid">${ps.map(p => `<button class="wsc${p.blocked ? ' blk' : ''}" data-shop="${p.id}"><b>${esc(p.name)}</b>${p.blocked ? `<span class="blkt">⛔ BLOCKED${p.why ? ' · ' + esc(clip(p.why, 40)) : ''}</span>` : ''}<p>${p.next ? '→ ' + esc(clip(p.next, 90)) : '<i>no next step yet</i>'}</p><small>${(p.ms || []).length} milestones · touched ${ago(p.u || p.t)}</small></button>`).join('') || `<p class="mut">${tab === 'idea' ? 'Dump build ideas here. Promote them when you start.' : 'Nothing in this stage.'}</p>`}</div>`;
+  }
+  $('#shAdd').onclick = () => { const v = $('#shN').value.trim(); if (!v) return $('#shN').focus(); const id = O.uid(); X().shop[id] = { name: v, stage: tab === 'show' ? 'idea' : tab, next: '', ms: [], days: {}, t: Date.now(), u: Date.now() }; LW.save(); sfx('tick'); SHOP = id; O.PAGES.shop.r(body); };
+  $('#shN').onkeydown = e => { if (e.key === 'Enter') $('#shAdd').click(); };
 });
 document.addEventListener('click', e => {
-  const s = e.target.closest('[data-shop]'); if (s) { SHOP = s.dataset.shop; O.PAGES.shop.r($('#opBody')); return; }
-  const i = e.target.closest('[data-inv]'); if (i) { const k = i.dataset.inv, v = X().parts[k]; if (!v) return; v.q = Math.max(0, (v.q || 0) + +i.dataset.d); v.t = Date.now(); LW.save(); O.PAGES.shop.r($('#opBody')); }
+  const t = e.target.closest('[data-wst]'); if (t) { ST = t.dataset.wst; O.PAGES.shop.r($('#opBody')); return; }
+  const s = e.target.closest('[data-shop]'); if (s) { SHOP = s.dataset.shop; O.PAGES.shop.r($('#opBody')); }
 });
-function project(body, id) {
-  const p = X().shop[id], inv = X().parts, have = x => x.have || ((inv[x.name.toLowerCase()] || {}).q >= (x.q || 1)), miss = (p.bom || []).filter(x => !have(x));
-  body.innerHTML = `<div class="row2"><button class="btn sm" id="pjBack">◂ All builds</button><input class="inp" id="pjN" value="${esc(p.name)}" style="margin:0;flex:1;font-size:18px"></div>
-  <div class="chips stgline">${PSTAGE.map(s => `<button class="chip${p.stage === s ? ' on' : ''}" data-pst="${s}">${s === 'working' ? '✅ working' : s}</button>`).join('')}</div>
-  <div class="opgrid">
-    <div class="box"><h3>NEXT STEP</h3><input class="inp" id="pjNext" value="${esc(p.next || '')}" placeholder="e.g. Solder the header pins"><textarea class="inp" id="pjNotes" rows="4" placeholder="Notes, goal, links…">${esc(p.notes || '')}</textarea></div>
-    <div class="box"><h3>PARTS LIST · ${miss.length ? `<span style="color:var(--red)">${miss.length} missing</span>` : '<span style="color:var(--go)">can build ✓</span>'}</h3>${(p.bom || []).map((x, i) => `<div class="bom${have(x) ? ' ok' : ''}"><button class="ogchk" data-bomhave="${i}">${have(x) ? '✓' : ''}</button><span>${esc(x.name)} × ${x.q || 1}</span>${x.cost ? `<small>Rs ${x.cost}</small>` : ''}<button class="btn sm" data-bomdel="${i}">✕</button></div>`).join('') || '<p class="mut">What does it need?</p>'}
-      <div class="row2"><input class="inp" id="bmN" placeholder="e.g. HC-SR04 sensor" style="margin:0"><input class="inp" id="bmQ" type="number" value="1" min="1" style="width:64px;margin:0"><input class="inp" id="bmC" type="number" placeholder="Rs" style="width:80px;margin:0"><button class="btn" id="bmAdd">＋</button></div>${miss.length ? `<p class="mut">Shopping list: ${miss.map(x => esc(x.name)).join(', ')}</p>` : ''}</div>
-    <div class="box"><h3>PIN MAP</h3><table class="pins"><tr><th>Pin</th><th>Goes to</th><th>Note</th><th></th></tr>${(p.pins || []).map((r, i) => `<tr><td>${esc(r.pin)}</td><td>${esc(r.to)}</td><td>${esc(r.note || '')}</td><td><button class="btn sm" data-pindel="${i}">✕</button></td></tr>`).join('')}</table>
-      <div class="row2"><input class="inp" id="pnP" placeholder="GPIO 5" style="margin:0"><input class="inp" id="pnT" placeholder="Trig (HC-SR04)" style="margin:0"><input class="inp" id="pnN" placeholder="note" style="margin:0"><button class="btn" id="pnAdd">＋</button></div></div>
-    <div class="box"><h3>CODE SNIPPETS</h3>${(p.snips || []).map((s, i) => `<details class="snip"><summary>${esc(s.name)}</summary><pre>${esc(s.code)}</pre><div class="row2"><button class="btn sm" data-snipcp="${i}">📋 Copy</button><button class="btn sm" data-snipdel="${i}">✕</button></div></details>`).join('') || '<p class="mut">Keep the sketch / script here.</p>'}
-      <input class="inp" id="snN" placeholder="Name, e.g. main.ino"><textarea class="inp code" id="snC" rows="5" placeholder="Paste code…"></textarea><button class="btn" id="snAdd">＋ Save snippet</button></div>
-    <div class="box" style="grid-column:1/-1"><h3>BUILD LOG</h3><div class="row2"><input class="inp" id="lgT" placeholder="What did you do / learn / break?" style="margin:0;flex:1"><label class="btn sm">📷<input type="file" id="lgP" accept="image/*" capture="environment" hidden></label><button class="btn go" id="lgAdd">Log it</button></div><small class="mut" id="lgPn"></small>
-      <div class="blog">${(p.log || []).slice().reverse().map(l => `<div class="ble"><small>${when(l.t).date} · ${when(l.t).time}</small><p>${esc(l.text)}</p>${l.photo ? `<img data-photo="${l.photo}" alt="build photo">` : ''}</div>`).join('') || '<p class="mut">Every session, one line. Future you will thank you.</p>'}</div></div>
-  </div><div class="row2"><button class="btn sm" id="pjArch">Archive project</button><button class="btn sm" id="pjSer">🔌 Serial monitor</button></div>`;
-  const save = () => { p.t = Date.now(); LW.save(); }, re = () => project(body, id);
-  $('#pjBack').onclick = () => { SHOP = null; O.PAGES.shop.r(body); };
-  $('#pjN').onchange = e => { p.name = e.target.value.trim() || p.name; save(); }; $('#pjNext').onchange = e => { p.next = e.target.value; save(); }; $('#pjNotes').onchange = e => { p.notes = e.target.value; save(); };
-  body.querySelector('.stgline').onclick = e => { const b = e.target.closest('[data-pst]'); if (!b) return; p.stage = b.dataset.pst; if (p.stage === 'working' && !p.doneAt) { p.doneAt = Date.now(); O.addT('life', 60, 'BUILD WORKING · ' + clip(p.name, 24)); sfx('rankup'); } save(); re(); };
-  $('#bmAdd').onclick = () => { const n = $('#bmN').value.trim(); if (!n) return; (p.bom ||= []).push({ name: n, q: +$('#bmQ').value || 1, cost: +$('#bmC').value || 0 }); save(); re(); };
-  $('#pnAdd').onclick = () => { const a = $('#pnP').value.trim(), b = $('#pnT').value.trim(); if (!a || !b) return; (p.pins ||= []).push({ pin: a, to: b, note: $('#pnN').value.trim() }); save(); re(); };
-  $('#snAdd').onclick = () => { const c = $('#snC').value; if (!c.trim()) return; (p.snips ||= []).push({ name: $('#snN').value.trim() || 'snippet', code: c }); save(); re(); };
-  let photo = null; $('#lgP').onchange = e => { photo = e.target.files[0] || null; $('#lgPn').textContent = photo ? '📷 ' + photo.name + ' (stays on this device)' : ''; };
-  $('#lgAdd').onclick = async () => { const t = $('#lgT').value.trim(); if (!t && !photo) return; let key = null; if (photo) { key = 'ph-' + O.uid(); await IDB.put(key, await shrink(photo)); } (p.log ||= []).push({ t: Date.now(), text: t, photo: key }); O.addT('life', 5, 'Build log'); save(); re(); };
-  body.onclick = async e => { const t = e.target;
-    const hv = t.closest('[data-bomhave]'); if (hv) { const x = p.bom[+hv.dataset.bomhave]; x.have = !x.have; save(); re(); }
-    const bd = t.closest('[data-bomdel]'); if (bd) { p.bom.splice(+bd.dataset.bomdel, 1); save(); re(); }
-    const pd = t.closest('[data-pindel]'); if (pd) { p.pins.splice(+pd.dataset.pindel, 1); save(); re(); }
-    const sc = t.closest('[data-snipcp]'); if (sc) navigator.clipboard.writeText(p.snips[+sc.dataset.snipcp].code).then(() => LW.toast('Copied'));
-    const sd = t.closest('[data-snipdel]'); if (sd) { p.snips.splice(+sd.dataset.snipdel, 1); save(); re(); } };
-  $('#pjArch').onclick = () => { p.archived = 1; save(); SHOP = null; O.PAGES.shop.r(body); };
-  $('#pjSer').onclick = () => serial(id);
-  body.querySelectorAll('[data-photo]').forEach(async img => { const b = await IDB.get(img.dataset.photo).catch(() => null); if (b) img.src = URL.createObjectURL(b); else img.replaceWith(Object.assign(document.createElement('small'), { className: 'mut', textContent: '📷 photo on another device' })); });
+function setStage(p, k) {
+  const was = stageOf(p); if (was === k) return;
+  if (k === 'working' && !p.doneAt) { p.doneAt = Date.now(); p.xpd = 1; O.addT('life', 60, '✅ BUILD WORKING · ' + clip(p.name, 24)); sfx('rankup'); }
+  else if (was === 'working' && k !== 'working' && p.doneAt) { O.addT('life', -60, 'Build back to ' + k); p.doneAt = 0; p.xpd = 0; }
+  p.stage = k; ST = k === 'working' ? 'show' : k; touch(p);
+}
+function buildPage(body, id) {
+  const p = X().shop[id], k = stageOf(p), i = STG.findIndex(s => s[0] === k), done = new Set((p.ms || []).map(m => m.label));
+  body.innerHTML = `<div class="row2"><button class="btn sm" id="bpBack">◂ ${STG[i][1]} ${STG[i][2]}</button><input class="inp" id="bpN" value="${esc(p.name)}" style="margin:0;flex:1;font-size:18px"></div>
+    <div class="stepper">${STG.map(([s, ic, l], j) => `<button class="stp${j < i ? ' past' : ''}${j === i ? ' now' : ''}" data-bst="${s}">${ic} ${l}</button>`).join('<i></i>')}</div>
+    <div class="opgrid">
+      <div class="box"><h3>NEXT STEP</h3><input class="inp" id="bpNext" value="${esc(p.next || '')}" placeholder="One thing, e.g. fix the steering servo jitter"><p class="mut">Shows on Base so you always know where to pick up.</p>
+        <label class="row2 blkrow"><input type="checkbox" id="bpBlk" ${p.blocked ? 'checked' : ''}> ⛔ Blocked</label><input class="inp" id="bpWhy" value="${esc(p.why || '')}" placeholder="Why? e.g. waiting for the motor driver" ${p.blocked ? '' : 'hidden'}>
+        <button class="btn go" id="bpDay" style="width:100%;margin-top:10px">${(p.days || {})[today()] ? '✓ Worked on it today' : '🔧 I worked on it today'}</button></div>
+      <div class="box"><h3>MILESTONES · ${(p.ms || []).length}</h3><div class="mschips">${[...new Set([...MS, ...(p.ms || []).map(m => m.label)])].map(l => `<button class="chip${done.has(l) ? ' on' : ''}" data-ms="${esc(l)}">${done.has(l) ? '✓ ' : ''}${esc(l)}</button>`).join('')}</div>
+        <div class="row2"><input class="inp" id="msN" placeholder="Your own milestone…" style="margin:0;flex:1"><button class="btn" id="msAdd">＋</button></div>
+        <div class="mstl">${(p.ms || []).slice().sort((a, b) => a.t - b.t).map(m => `<div><i></i><b>${esc(m.label)}</b><small>${when(m.t).date}</small></div>`).join('')}</div></div>
+      <div class="box"><h3>COVER PHOTO</h3><p class="mut">Optional. For the Showcase wall (stays on this device).</p><div class="showimg sm" id="bpImg"></div><label class="btn sm">📷 ${p.cover ? 'Change' : 'Add'} photo<input type="file" id="bpPh" accept="image/*" hidden></label></div>
+    </div><div class="row2"><button class="btn sm" id="bpArch">Archive</button><button class="btn sm red" id="bpDel">Delete build</button></div>`;
+  const save = () => { p.t = p.u = Date.now(); LW.save(); }, re = () => buildPage(body, id);
+  $('#bpBack').onclick = () => { SHOP = null; ST = k === 'working' ? ST : k; O.PAGES.shop.r(body); };
+  $('#bpN').onchange = e => { p.name = e.target.value.trim() || p.name; save(); };
+  $('#bpNext').onchange = e => { p.next = e.target.value.trim(); touch(p); };
+  $('#bpBlk').onchange = e => { p.blocked = e.target.checked ? 1 : 0; if (!p.blocked) p.why = ''; save(); re(); };
+  $('#bpWhy').onchange = e => { p.why = e.target.value.trim(); save(); };
+  $('#bpDay').onclick = () => { touch(p); sfx('granted'); re(); };
+  body.querySelector('.stepper').onclick = e => { const b = e.target.closest('[data-bst]'); if (!b || b.dataset.bst === k) return;
+    if (b.dataset.bst === 'working' && b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = '✅ Really working? Tap again'; return; }
+    setStage(p, b.dataset.bst); re(); };
+  body.querySelector('.mschips').onclick = e => { const b = e.target.closest('[data-ms]'); if (!b) return; const l = b.dataset.ms, ms = (p.ms ||= []), j = ms.findIndex(m => m.label === l);
+    if (j >= 0) ms.splice(j, 1); else { ms.push({ label: l, t: Date.now() }); sfx('granted'); } touch(p); re(); };
+  $('#msAdd').onclick = () => { const v = $('#msN').value.trim(); if (!v) return; (p.ms ||= []).push({ label: v, t: Date.now() }); touch(p); sfx('granted'); re(); };
+  $('#bpPh').onchange = async e => { const f = e.target.files[0]; if (!f) return; const key = 'cv-' + O.uid(); await IDB.put(key, await shrink(f)); if (p.cover) IDB.del(p.cover).catch(() => {}); p.cover = key; save(); re(); };
+  (async () => { const el = $('#bpImg'), b = p.cover ? await IDB.get(p.cover).catch(() => null) : null; if (b) el.style.backgroundImage = `url(${URL.createObjectURL(b)})`; else el.innerHTML = '<span class="mut">no photo</span>'; })();
+  $('#bpArch').onclick = () => { p.archived = 1; save(); SHOP = null; O.PAGES.shop.r(body); };
+  $('#bpDel').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure? Tap again'; return; } if (p.doneAt && p.xpd !== 0) O.addT('life', -60, 'Build deleted'); X().shop[id] = { del: 1, t: Date.now() }; LW.save(); SHOP = null; O.PAGES.shop.r(body); };
 }
 async function shrink(file) { try { const bmp = await createImageBitmap(file), sc = Math.min(1, 1400 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = bmp.width * sc; c.height = bmp.height * sc; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82)); } catch (e) { return file; } }
-// Web Serial monitor
-function serial(projId) {
-  if (!('serial' in navigator)) return LW.toast('USB serial needs Chrome or Edge on a laptop/desktop', true);
-  const el = document.createElement('div'); el.className = 'serial'; let port = null, reader = null, buf = '', lines = [];
-  el.innerHTML = `<div class="srh"><b>🔌 SERIAL</b><select class="sel" id="srB">${[9600, 19200, 38400, 57600, 115200, 230400].map(b => `<option${b === 115200 ? ' selected' : ''}>${b}</option>`).join('')}</select><button class="btn go sm" id="srC">Connect</button><label class="row2"><input type="checkbox" id="srTs" checked> time</label><span class="sp"></span><button class="btn sm" id="srClr">Clear</button>${projId ? '<button class="btn sm" id="srLog">→ build log</button>' : ''}<button class="btn sm" id="srX">✕</button></div><pre id="srOut"></pre><div class="row2"><input class="inp" id="srIn" placeholder="Send a line…" style="margin:0;flex:1"><button class="btn" id="srSend">Send</button></div>`;
-  document.body.append(el); const out = el.querySelector('#srOut');
-  const add = t => { const s = (el.querySelector('#srTs').checked ? new Date().toLocaleTimeString() + '  ' : '') + t; lines.push(s); if (lines.length > 2000) lines.shift(); out.textContent = lines.join('\n'); out.scrollTop = out.scrollHeight; };
-  el.querySelector('#srC').onclick = async () => {
-    if (port) { try { await reader.cancel(); } catch (e) {} try { await port.close(); } catch (e) {} port = null; el.querySelector('#srC').textContent = 'Connect'; add('— disconnected —'); return; }
-    try { port = await navigator.serial.requestPort(); await port.open({ baudRate: +el.querySelector('#srB').value }); el.querySelector('#srC').textContent = 'Disconnect'; add('— connected —');
-      const dec = new TextDecoderStream(); port.readable.pipeTo(dec.writable).catch(() => {}); reader = dec.readable.getReader();
-      while (port) { const { value, done } = await reader.read(); if (done) break; buf += value; const parts = buf.split(/\r?\n/); buf = parts.pop(); parts.forEach(add); } }
-    catch (e) { add('⚠ ' + (e.message || e)); port = null; el.querySelector('#srC').textContent = 'Connect'; }
-  };
-  el.querySelector('#srSend').onclick = async () => { const v = el.querySelector('#srIn').value; if (!port || !port.writable) return; const w = port.writable.getWriter(); await w.write(new TextEncoder().encode(v + '\n')); w.releaseLock(); add('> ' + v); el.querySelector('#srIn').value = ''; };
-  el.querySelector('#srClr').onclick = () => { lines = []; out.textContent = ''; };
-  const lg = el.querySelector('#srLog'); if (lg) lg.onclick = () => { const p = X().shop[projId]; (p.log ||= []).push({ t: Date.now(), text: 'Serial output:\n' + lines.slice(-40).join('\n') }); p.t = Date.now(); LW.save(); LW.toast('Last 40 lines saved to the build log'); };
-  el.querySelector('#srX').onclick = async () => { if (port) { try { await reader.cancel(); await port.close(); } catch (e) {} } el.remove(); if (O.onOp('shop')) O.PAGES.shop.r($('#opBody')); };
-}
+LW.shop = { streak: buildStreak, builds };
 
 // =====================================================================
 // GYM: one tap a day. Today's split → "done, 60 min". Weight and PRs are optional.
@@ -266,8 +264,8 @@ O.page('gymlab', 'Gym', 'One tap a day: today\'s split, then how long. Weight an
 // =====================================================================
 O.page('ogwrap', 'Week wrapped · OFF-GRID', 'Your last 7 days off the grid.', body => {
   const ds = O.daysBack(7), m = k => ds.reduce((a, d) => a + OG().metric(k, d), 0), gym = ds.filter(d => OG().metric('gym', d) > 0).length;
-  const tasksDone = ds.reduce((a, d) => a + OG().tasksOn(d, 'og').filter(t => OG().isDone(t, d)).length, 0), logs = live('shop').reduce((a, p) => a + (p.log || []).filter(l => O.dkey(new Date(l.t)) >= ds[0]).length, 0), drops = live('drops').filter(d => O.dkey(new Date(d.t)) >= ds[0]).length;
-  body.innerHTML = `<div class="ogwrap"><canvas id="wrWolf"></canvas><h2>THIS WEEK, OFF THE GRID</h2><div class="wrgrid">${[['💪', gym, 'gym sessions'], ['📗', m('read'), 'pages read'], ['✍', m('write').toLocaleString(), 'words written'], ['🔧', logs, 'build steps'], ['✓', tasksDone, 'tasks done'], ['◆', drops, 'dead drops'], ['☣', OG().integrity() + '%', 'integrity']].map(([i, v, l]) => `<div><i>${i}</i><b>${v}</b><small>${l}</small></div>`).join('')}</div></div>`;
+  const tasksDone = ds.reduce((a, d) => a + OG().tasksOn(d, 'og').filter(t => OG().isDone(t, d)).length, 0), logs = live('shop').reduce((a, p) => a + Object.keys(p.days || {}).filter(d => d >= ds[0]).length, 0), drops = live('drops').filter(d => O.dkey(new Date(d.t)) >= ds[0]).length;
+  body.innerHTML = `<div class="ogwrap"><canvas id="wrWolf"></canvas><h2>THIS WEEK, OFF THE GRID</h2><div class="wrgrid">${[['💪', gym, 'gym sessions'], ['📗', m('read'), 'pages read'], ['✍', m('write').toLocaleString(), 'words written'], ['🔧', logs, 'build days'], ['✓', tasksDone, 'tasks done'], ['◆', drops, 'dead drops'], ['☣', OG().integrity() + '%', 'integrity']].map(([i, v, l]) => `<div><i>${i}</i><b>${v}</b><small>${l}</small></div>`).join('')}</div></div>`;
   setTimeout(() => { const c = $('#wrWolf'); if (c) OG().binaryWolf(c, { scale: 0.9, traces: 8 }); }, 30);
 });
 
@@ -443,5 +441,5 @@ O.page('ognotify', 'Notifications', 'A 6 AM briefing of your day and a 9 PM "pla
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const o = e.data && e.data.open; if (o === 'plan-tomorrow') OG().planTomorrow(); else if (o === 'brief') OG().briefing(true); else if (o === 'offgrid') OG().setSide('og', true); });
 
 LW.on('ready', fab);
-LW.ogx = { excel, sprint, compose, serial, FN_CODE, cronSQL, zip };
+LW.ogx = { excel, sprint, compose, FN_CODE, cronSQL, zip };
 }
