@@ -497,7 +497,7 @@ html.rm .hwolf.zap *,html.rm .glitch.zap::before,html.rm .glitch.zap::after,html
             <h2>Gemini (optional, free tier)</h2>
             <p class="hint2">A key from Google AI Studio unlocks the "Gemini in-app" option inside Ask AI while online. Paste it once: it syncs privately to your other devices. On the free tier Google may use what you send to improve its models.</p>
             <div class="grid2">
-              <label>API key<input class="inp" type="password" id="rgKey" autocomplete="off" placeholder="AIza…"></label>
+              <label>API key<input class="inp masked" type="text" id="rgKey" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="AIza…"></label>
               <label>Model<input class="inp" id="rgModel" placeholder="gemini-3.8-flash"></label>
             </div>
             <div class="row"><button class="btn" id="rgSave">Save key</button><button class="btn" id="rgTest">Test</button><span class="hint2" id="rgMsg"></span></div>
@@ -523,8 +523,8 @@ html.rm .hwolf.zap *,html.rm .glitch.zap::before,html.rm .glitch.zap::after,html
             <div class="grid2">
               <label>Project URL<input class="inp" id="sUrl" placeholder="https://xxxx.supabase.co"></label>
               <label>Anon public key<input class="inp" id="sKey" placeholder="eyJ…" autocomplete="off"></label>
-              <label>Email<input class="inp" type="email" id="sEmail" autocomplete="username"></label>
-              <label>Password<input class="inp" type="password" id="sPass" autocomplete="current-password"></label>
+              <label>Email<input class="inp" type="text" inputmode="email" id="sEmail" autocomplete="off" data-lpignore="true" spellcheck="false"></label>
+              <label>Password<input class="inp masked" type="text" id="sPass" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false"></label>
             </div>
             <div class="row"><button class="btn" id="sSignUp">Create account</button><button class="btn go" id="sSignIn">Sign in</button><button class="btn" id="sNow">Sync now</button><button class="btn" id="sOut">Sign out</button></div>
             <div class="row"><button class="btn go" id="sLink">Link a device</button><span class="hint2">Makes a link for your phone or tablet. Open it there, type the password once.</span></div>

@@ -169,7 +169,7 @@ function rigPanel() {
       ${m.name ? `<p><b>${esc(m.name)}</b> <small class="hint2">${(m.size / 1048576).toFixed(1)} MB</small></p>
       <div class="row2"><label class="hint2">Start at <input class="inp" id="anS" type="number" min="0" step="1" value="${+m.start || 0}" style="width:80px;display:inline-block;margin:0"> s</label><button class="btn sm" id="anPv">▶ Preview</button><button class="btn sm" id="anSt">■</button></div>
       <label class="hint2" style="display:block;margin-top:8px">Volume <input type="range" min="10" max="100" id="anV" value="${Math.round((m.vol ?? 0.8) * 100)}" style="width:100%"></label>
-      <label class="hint2" style="display:block">Jarvis speaks after <b id="anDv">${+m.delay || 12}</b> s <input type="range" min="0" max="40" id="anD" value="${+m.delay || 12}" style="width:100%"></label>
+      <label class="hint2" style="display:block">Cerberus speaks after <b id="anDv">${+m.delay || 12}</b> s <input type="range" min="0" max="40" id="anD" value="${+m.delay || 12}" style="width:100%"></label>
       <div class="row2"><label class="btn sm">Replace<input type="file" accept="audio/*" id="anF" hidden></label><button class="btn sm red" id="anX">Remove</button></div>`
       : `<label class="btn go" style="width:100%">🎵 Pick audio file<input type="file" accept="audio/*" id="anF" hidden></label><p class="hint2" style="margin-top:8px">MP3 / M4A / WAV. Do this once on each device you clap on.</p>`}</div>
   </div>`;

@@ -1,4 +1,4 @@
-// LONEWOLF OS · OFF-GRID tools (v4.0): Dead drop · Novel · Workshop · Body · Week wrapped · Excel export · Write sprint · Notifications
+// LONEWOLF OS · OFF-GRID tools (v4.1): Dead drop · Write · Workshop · Body · Week wrapped · Excel export · Write sprint · Notifications
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const O = LW.ops, X = () => O.X(), esc = s => LW.esc(s), sfx = n => O.sfx(n), OG = () => LW.og;
@@ -58,96 +58,99 @@ function dropCard(id) {
   const d = X().drops[id]; if (!d) return; const w = when(d.t), c = d.ctx || {}, m = document.createElement('div'); m.className = 'lkmodal';
   m.innerHTML = `<div class="lkbox ddfull"><small class="ddk">${KINDS[d.k] || '◆'}</small><p class="ddtext">${esc(d.text).replace(/\n/g, '<br>')}</p>
     <div class="ddctx"><div>🕒 <b>${w.date}</b> at <b>${w.time}</b> · ${w.part}</div>${c.doing ? `<div>📍 You were <b>${esc(c.doing)}</b></div>` : ''}${c.after ? `<div>✓ Just after: ${esc(c.after)}</div>` : ''}${c.gym ? `<div>💪 It was ${esc(c.gym)} day</div>` : ''}<div>${c.side === 'uni' ? '🟣 in UNI mode' : '☣ in OFF-GRID mode'}</div></div>
-    <div class="row2">${c.book ? `<button class="btn go sm" id="ddBack">↪ Back to page ${c.book.page}</button>` : c.page ? `<button class="btn sm" id="ddBack">↪ Take me back</button>` : ''}<button class="btn sm" id="ddTask">→ Make it a task</button><button class="btn sm" id="ddCodex">→ Novel codex</button><button class="btn sm" id="ddShop">→ Workshop idea</button></div>
+    <div class="row2">${c.book ? `<button class="btn go sm" id="ddBack">↪ Back to page ${c.book.page}</button>` : c.page ? `<button class="btn sm" id="ddBack">↪ Take me back</button>` : ''}<button class="btn sm" id="ddTask">→ Make it a task</button><button class="btn sm" id="ddCodex">→ Writing note</button><button class="btn sm" id="ddShop">→ Workshop idea</button></div>
     <div class="row2" style="margin-top:10px"><button class="btn" id="ddClose" style="flex:1">Close</button><button class="btn red sm" id="ddDel">Delete</button></div></div>`;
   document.body.append(m); const close = () => m.remove(); m.querySelector('#ddClose').onclick = close;
   const bk = m.querySelector('#ddBack'); if (bk) bk.onclick = async () => { close(); if (c.book) { const b = X().books[c.book.id]; if (b) { b.page = c.book.page; LW.save(); } const btn = document.createElement('button'); btn.dataset.bread = c.book.id; btn.hidden = true; document.body.append(btn); btn.click(); btn.remove(); } else if (c.page) O.open(c.page); };
   m.querySelector('#ddTask').onclick = () => { OG().addTask({ title: clip(d.text.replace(/\s+/g, ' '), 140), side: 'og', tr: 'life', due: '' }); close(); LW.toast('Added to your backlog'); };
-  m.querySelector('#ddCodex').onclick = () => { X().codex[O.uid()] = { type: 'note', name: clip(d.text.split('\n')[0], 50), body: d.text, t: Date.now() }; LW.save(); close(); LW.toast('Added to the codex'); };
+  m.querySelector('#ddCodex').onclick = () => { X().codex[O.uid()] = { type: 'idea', name: clip(d.text.split('\n')[0], 50), body: d.text, book: N().cur, t: Date.now() }; LW.save(); close(); LW.toast('Added to your writing notes'); };
   m.querySelector('#ddShop').onclick = () => { X().shop[O.uid()] = { name: clip(d.text.split('\n')[0], 60), stage: 'idea', notes: d.text, bom: [], pins: [], snips: [], log: [], t: Date.now() }; LW.save(); close(); LW.toast('New Workshop project (idea)'); };
   m.querySelector('#ddDel').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure?'; return; } X().drops[id] = { del: 1, t: Date.now() }; LW.save(); close(); if (O.onOp('drop')) O.PAGES.drop.r($('#opBody')); };
 }
 LW.drop = { compose };
 
 // =====================================================================
-// THE NOVEL: chapters · codex (story bible) · where I left off · write sprint
+// WRITE: a place to pour your brain out. Drafts → copy → paste into your Word manuscript.
 // =====================================================================
-const N = () => (X().novel ||= { title: '', target: 90000, left: '', t: 0 });
-const STAGES = ['idea', 'draft', 'edit', 'done'], CT = { character: '👤 Character', place: '🏛 Place', item: '🗝 Item', lore: '📜 Lore', rule: '⚖ Rule', scene: '🎬 Scene', note: '◆ Note' };
-let NT = 'chap', NQ = '';
-O.page('novel', 'The novel', 'Your dark romance: chapters, the story bible (codex), where you left off, and write sprints.', body => {
-  const n = N(), ch = live('chaps').sort((a, b) => (a.ord ?? a.t) - (b.ord ?? b.t)), total = ch.reduce((a, c) => a + (+c.words || 0), 0), cx = live('codex').filter(c => !NQ || (c.name + ' ' + c.body).toLowerCase().includes(NQ)).sort((a, b) => (a.type || '').localeCompare(b.type || '') || a.name.localeCompare(b.name));
-  body.innerHTML = `<div class="novhead"><input class="inp novtitle" id="nvT" value="${esc(n.title)}" placeholder="UNTITLED · tap to name it someday" maxlength="80"><div class="wbar"><b>${total.toLocaleString()}</b><small>/ ${(+n.target || 90000).toLocaleString()} words</small><i style="--p:${Math.min(100, total / (+n.target || 90000) * 100)}%"></i></div></div>
-    <div class="box leftoff"><h3>WHERE I LEFT OFF</h3><textarea class="inp" id="nvL" rows="2" placeholder="Last scene, what happens next, the line you were chasing…">${esc(n.left || '')}</textarea><div class="row2"><small class="mut">${n.leftT ? 'saved ' + when(n.leftT).date + ' ' + when(n.leftT).time : ''}</small><span class="sp"></span><button class="btn sm go" id="nvSprint">✍ Write sprint</button></div></div>
-    <div class="chips">${[['chap', `📑 Chapters · ${ch.length}`], ['codex', `📚 Codex · ${live('codex').length}`]].map(([k, l]) => `<button class="chip${NT === k ? ' on' : ''}" data-nt="${k}">${l}</button>`).join('')}</div><div id="nvBody"></div>`;
+const N = () => { const n = (X().novel ||= { t: 0 }); if (!n.books) { const id = 'b1'; n.books = { [id]: { title: n.title || '', t: Date.now() } }; n.cur = id; } if (!n.books[n.cur]) n.cur = Object.keys(n.books)[0]; return n; };
+const BK = () => N().cur;
+const NT_TYPES = { character: '👤 Character', place: '🏛 Place', idea: '💡 Idea', research: '🔎 Research', scene: '🎬 Scene', note: '◆ Note' };
+const drafts = () => live('chaps').filter(c => (c.book || 'b1') === BK()).sort((a, b) => (b.u || b.t) - (a.u || a.t));
+const notes = () => live('codex').filter(c => (c.book || 'b1') === BK());
+let NT = 'drafts', NQ = '';
+O.page('novel', 'Write', 'Pour your brain out here: drafts, scenes, dialogue, notes. When a draft is ready, copy it into your Word document and keep going there.', body => {
+  const n = N(), b = n.books[BK()], ds = drafts(), ns = notes().filter(c => !NQ || (c.name + ' ' + c.body).toLowerCase().includes(NQ)).sort((a, z) => a.name.localeCompare(z.name)), ids = Object.keys(n.books).filter(k => !n.books[k].del);
+  body.innerHTML = `<div class="novhead"><input class="inp novtitle" id="nvT" value="${esc(b.title || '')}" placeholder="UNTITLED · tap to name it" maxlength="80"><div class="row2">${ids.length > 1 ? `<select class="sel" id="nvB">${ids.map(k => `<option value="${k}"${k === BK() ? ' selected' : ''}>${esc(n.books[k].title || 'UNTITLED')}</option>`).join('')}</select>` : ''}<button class="btn sm" id="nvNew">＋ New book</button><button class="btn sm red" id="nvClr">Clear this book</button></div></div>
+    <div class="box leftoff"><h3>WHERE I LEFT OFF</h3><textarea class="inp" id="nvL" rows="2" placeholder="Last scene, what happens next, the line you were chasing…">${esc(b.left || '')}</textarea>${b.leftT ? `<small class="mut">saved ${when(b.leftT).date} ${when(b.leftT).time}</small>` : ''}</div>
+    <div class="row2 wrtabs"><div class="chips" style="margin:0">${[['drafts', `✍ Drafts · ${ds.length}`], ['notes', `📝 Notes · ${notes().length}`]].map(([k, l]) => `<button class="chip${NT === k ? ' on' : ''}" data-nt="${k}">${l}</button>`).join('')}</div><span class="sp"></span>${NT === 'drafts' ? '<button class="btn go" id="dfNew">＋ New draft</button>' : '<button class="btn go" id="cxNew">＋ Note</button>'}</div><div id="nvBody"></div>`;
   const nb = $('#nvBody');
-  if (NT === 'chap') {
-    nb.innerHTML = `<div class="chboard">${STAGES.map(s => `<div class="chcol"><h4>${s.toUpperCase()} · ${ch.filter(c => (c.stage || 'idea') === s).length}</h4>${ch.filter(c => (c.stage || 'idea') === s).map(c => `<button class="chcard" data-ch="${c.id}"><b>${esc(c.name)}</b><small>${(+c.words || 0).toLocaleString()} words${c.pov ? ' · POV ' + esc(c.pov) : ''}</small>${c.sum ? `<p>${esc(clip(c.sum, 110))}</p>` : ''}</button>`).join('')}</div>`).join('')}</div>
-      <div class="row2"><input class="inp" id="chN" placeholder="New chapter, e.g. Chapter 7: The Ashes" maxlength="80" style="margin:0"><button class="btn go" id="chAdd">＋</button></div>`;
-    $('#chAdd').onclick = () => { const v = $('#chN').value.trim(); if (!v) return; X().chaps[O.uid()] = { name: v, stage: 'idea', words: 0, ord: Date.now(), t: Date.now() }; LW.save(); O.PAGES.novel.r(body); };
+  if (NT === 'drafts') {
+    nb.innerHTML = `<div class="dfgrid">${ds.map(d => { const w = words(d.text || d.sum || ''); return `<button class="dfcard${d.moved ? ' moved' : ''}" data-df="${d.id}"><b>${esc(d.name || 'Untitled draft')}</b><small>${w.toLocaleString()} words · ${when(d.u || d.t).date}${d.moved ? ' · ✓ in Word' : ''}</small><p>${esc(clip((d.text || d.sum || '').replace(/\s+/g, ' '), 160)) || '<i>empty</i>'}</p></button>`; }).join('') || '<p class="mut">No drafts yet. Tap <b>＋ New draft</b> and just write. Copy it into Word when it\'s ready.</p>'}</div>`;
   } else {
-    nb.innerHTML = `<div class="row2"><input class="inp" id="cxQ" type="search" placeholder="Search characters, places, rules…" value="${esc(NQ)}" style="margin:0;flex:1"><label class="btn sm">📄 Import story bible (.docx / .md)<input type="file" id="cxImp" accept=".docx,.md,.txt" hidden></label><button class="btn sm go" id="cxNew">＋ Entry</button></div>
-      <div class="cxgrid">${cx.map(c => `<button class="cxcard t-${c.type}" data-cxe="${c.id}"><small>${CT[c.type] || '◆'}</small><b>${esc(c.name)}</b><p>${esc(clip(c.body || '', 140))}</p></button>`).join('') || '<p class="mut">Empty codex. Import your story bible: every heading becomes an entry (characters, places, rules…).</p>'}</div>`;
+    nb.innerHTML = `<div class="row2"><input class="inp" id="cxQ" type="search" placeholder="Search notes…" value="${esc(NQ)}" style="margin:0;flex:1"><label class="btn sm">📄 Import from a document<input type="file" id="cxImp" accept=".docx,.md,.txt" hidden></label></div>
+      <div class="cxgrid">${ns.map(c => `<button class="cxcard t-${c.type}" data-cxe="${c.id}"><small>${NT_TYPES[c.type] || '◆ Note'}</small><b>${esc(c.name)}</b><p>${esc(clip(c.body || '', 140))}</p></button>`).join('') || '<p class="mut">Characters, places, ideas, research: anything you want to look up while writing. You can also import a .docx: every heading becomes a note.</p>'}</div>`;
     const q = $('#cxQ'); q.oninput = () => { NQ = q.value.trim().toLowerCase(); clearTimeout(q._t); q._t = setTimeout(() => { O.PAGES.novel.r(body); const z = $('#cxQ'); z.focus(); z.setSelectionRange(z.value.length, z.value.length); }, 250); };
-    $('#cxNew').onclick = () => codexEdit(null);
-    $('#cxImp').onchange = e => e.target.files[0] && importBible(e.target.files[0]);
+    $('#cxImp').onchange = e => e.target.files[0] && importNotes(e.target.files[0]);
   }
-  $('#nvT').onchange = e => { n.title = e.target.value.trim(); n.t = Date.now(); LW.save(); };
-  $('#nvL').onchange = e => { n.left = e.target.value; n.leftT = Date.now(); n.t = Date.now(); LW.save(); };
-  $('#nvSprint').onclick = () => sprint();
+  const nn = $('#cxNew'); if (nn) nn.onclick = () => noteEdit(null);
+  const dn = $('#dfNew'); if (dn) dn.onclick = () => editor(null);
+  $('#nvT').onchange = e => { b.title = e.target.value.trim(); b.t = n.t = Date.now(); LW.save(); };
+  $('#nvL').onchange = e => { b.left = e.target.value; b.leftT = b.t = n.t = Date.now(); LW.save(); };
+  const sb = $('#nvB'); if (sb) sb.onchange = () => { n.cur = sb.value; n.t = Date.now(); LW.save(); O.PAGES.novel.r(body); };
+  $('#nvNew').onclick = () => { const id = 'b' + O.uid(); n.books[id] = { title: '', t: Date.now() }; n.cur = id; n.t = Date.now(); LW.save(); O.PAGES.novel.r(body); setTimeout(() => $('#nvT').focus(), 50); };
+  $('#nvClr').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = `Delete ${ds.length} drafts + ${notes().length} notes?`; return; }
+    const t = Date.now(); ds.forEach(d => { X().chaps[d.id] = { del: 1, t }; }); notes().forEach(c => { X().codex[c.id] = { del: 1, t }; }); b.left = ''; b.title = ''; b.t = n.t = t; LW.save(); LW.toast('Cleared'); O.PAGES.novel.r(body); };
 });
-document.addEventListener('click', e => { const t = e.target.closest('[data-nt]'); if (t) { NT = t.dataset.nt; O.PAGES.novel.r($('#opBody')); return; } const c = e.target.closest('[data-ch]'); if (c) chapEdit(c.dataset.ch); const x = e.target.closest('[data-cxe]'); if (x) codexEdit(x.dataset.cxe); });
-function chapEdit(id) {
-  const c = X().chaps[id], m = document.createElement('div'); m.className = 'lkmodal';
-  m.innerHTML = `<div class="lkbox" style="max-width:520px;width:100%;text-align:left"><h3>CHAPTER</h3><input class="inp" id="ceN" value="${esc(c.name)}"><div class="chips" id="ceS">${STAGES.map(s => `<button class="chip${(c.stage || 'idea') === s ? ' on' : ''}" data-s="${s}">${s}</button>`).join('')}</div><div class="row2"><label class="mut">Words <input class="inp" id="ceW" type="number" value="${+c.words || 0}" style="width:110px;display:inline-block;margin:0"></label><input class="inp" id="ceP" placeholder="POV (optional)" value="${esc(c.pov || '')}" style="margin:0"></div><textarea class="inp" id="ceSum" rows="4" placeholder="What happens (beats)…">${esc(c.sum || '')}</textarea>
-    <div class="row2"><button class="btn sm" data-mv="-1">↑</button><button class="btn sm" data-mv="1">↓</button><span class="sp"></span><button class="btn red sm" id="ceDel">Delete</button><button class="btn go" id="ceOk">Save</button></div></div>`;
-  document.body.append(m); m.querySelector('#ceS').onclick = e => { const b = e.target.closest('[data-s]'); if (b) m.querySelectorAll('#ceS .chip').forEach(x => x.classList.toggle('on', x === b)); };
-  const save = () => { const prevW = +c.words || 0, nw = Math.max(0, +m.querySelector('#ceW').value || 0); Object.assign(c, { name: m.querySelector('#ceN').value.trim() || c.name, stage: m.querySelector('#ceS .on').dataset.s, words: nw, pov: m.querySelector('#ceP').value.trim(), sum: m.querySelector('#ceSum').value, t: Date.now() }); if (nw > prevW) O.addSession('write', Math.round((nw - prevW) / 20), Math.min(150, Math.round((nw - prevW) / 25)), 'novel', { words: nw - prevW, note: clip(c.name, 30) }, `+${nw - prevW} words · ${clip(c.name, 24)}`); LW.save(); };
-  m.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const list = live('chaps').sort((a, z) => (a.ord ?? a.t) - (z.ord ?? z.t)), i = list.findIndex(x => x.id === id), j = i + +b.dataset.mv; if (j < 0 || j >= list.length) return; const a = X().chaps[list[i].id], z = X().chaps[list[j].id], t = a.ord ?? a.t; a.ord = z.ord ?? z.t; z.ord = t; a.t = z.t = Date.now(); LW.save(); });
-  m.querySelector('#ceOk').onclick = () => { save(); m.remove(); O.PAGES.novel.r($('#opBody')); };
-  m.querySelector('#ceDel').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure?'; return; } X().chaps[id] = { del: 1, t: Date.now() }; LW.save(); m.remove(); O.PAGES.novel.r($('#opBody')); };
-  m.onclick = e => { if (e.target === m) m.remove(); };
+document.addEventListener('click', e => { const t = e.target.closest('[data-nt]'); if (t) { NT = t.dataset.nt; O.PAGES.novel.r($('#opBody')); return; } const d = e.target.closest('[data-df]'); if (d) { editor(d.dataset.df); return; } const x = e.target.closest('[data-cxe]'); if (x) noteEdit(x.dataset.cxe); });
+// the draft editor: full screen, autosaves, counts your words, optional timer
+function editor(id, timer) {
+  if ($('.sprint')) return;
+  if (!id) { id = O.uid(); X().chaps[id] = { name: '', text: '', book: BK(), u: Date.now(), t: Date.now() }; LW.save(); }
+  const d = X().chaps[id], base = words(d.text || d.sum || ''), t0 = Date.now(); let end = 0, tk = 0, saveT = 0;
+  const el = document.createElement('div'); el.className = 'sprint';
+  el.innerHTML = `<div class="sph"><button class="btn sm" id="spX">◂ Done</button><input class="inp sptitle" id="spN" value="${esc(d.name || '')}" placeholder="Draft title (e.g. Ch 7 · the fire scene)"><span id="spW">${base.toLocaleString()} words</span><span id="spTime"></span>
+      <div class="chips" id="spM" style="margin:0">${[15, 25, 45].map(v => `<button class="chip" data-m="${v}">⏱ ${v}</button>`).join('')}</div>
+      <button class="btn sm go" id="spCopy">📋 Copy for Word</button><button class="btn sm" id="spMv">${d.moved ? '✓ In Word' : 'Mark as in Word'}</button><button class="btn sm red" id="spDel">Delete</button></div>
+    ${(N().books[BK()] || {}).left ? `<div class="spleft">↪ ${esc(clip(N().books[BK()].left, 160))}</div>` : ''}<textarea id="spPad" placeholder="Write. Don't edit, don't stop. It saves itself and syncs.">${esc(d.text || d.sum || '')}</textarea>`;
+  document.body.append(el); window.__sprint = 1; const P = el.querySelector('#spPad'); setTimeout(() => P.focus(), 60);
+  const save = () => { d.text = P.value; d.name = el.querySelector('#spN').value.trim(); d.u = d.t = Date.now(); delete d.sum; LW.save(); };
+  const paint = () => { el.querySelector('#spW').textContent = `${words(P.value).toLocaleString()} words${words(P.value) > base ? ` · +${words(P.value) - base}` : ''}`; if (end) { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); el.querySelector('#spTime').textContent = `${String(s / 60 | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (!s) { clearInterval(tk); end = 0; sfx('breach'); el.querySelector('#spTime').textContent = "⏱ time's up"; } } };
+  P.oninput = () => { paint(); clearTimeout(saveT); saveT = setTimeout(save, 800); };
+  el.querySelector('#spN').onchange = save;
+  const start = m => { end = Date.now() + m * 60e3; clearInterval(tk); tk = setInterval(paint, 500); paint(); sfx('uplink'); P.focus(); };
+  el.querySelector('#spM').onclick = e => { const b = e.target.closest('[data-m]'); if (b) start(+b.dataset.m); };
+  if (timer) start(timer);
+  el.querySelector('#spCopy').onclick = () => navigator.clipboard.writeText(P.value).then(() => LW.toast('Copied. Paste it into your Word document'));
+  el.querySelector('#spMv').onclick = e => { d.moved = d.moved ? 0 : Date.now(); save(); e.target.textContent = d.moved ? '✓ In Word' : 'Mark as in Word'; };
+  el.querySelector('#spDel').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure?'; return; } clearInterval(tk); clearTimeout(saveT); X().chaps[id] = { del: 1, t: Date.now() }; LW.save(); el.remove(); window.__sprint = 0; if (O.onOp('novel')) O.PAGES.novel.r($('#opBody')); };
+  el.querySelector('#spX').onclick = () => { clearInterval(tk); clearTimeout(saveT); save(); const w = words(P.value) - base, m = Math.max(1, Math.round((Date.now() - t0) / 60e3)); window.__sprint = 0;
+    if (!P.value.trim() && !d.name) { X().chaps[id] = { del: 1, t: Date.now() }; LW.save(); }
+    else if (w > 0) { O.addSession('write', m, Math.min(150, Math.round(w / 25)), 'sprint', { words: w }, `✍ +${w} words`); LW.og.evalAuto(today()); }
+    el.remove(); if (O.onOp('novel')) O.PAGES.novel.r($('#opBody')); OG().refresh(); };
 }
-function codexEdit(id) {
+// home "Write sprint": continue your latest draft with a 25-minute timer
+function sprint() { const d = drafts().find(x => !x.moved); editor(d ? d.id : null, 25); }
+function noteEdit(id) {
   const c = id ? X().codex[id] : { type: 'character', name: '', body: '' }, m = document.createElement('div'); m.className = 'lkmodal';
-  m.innerHTML = `<div class="lkbox" style="max-width:620px;width:100%;text-align:left"><h3>CODEX</h3><div class="row2"><select class="sel" id="ceT">${Object.entries(CT).map(([k, l]) => `<option value="${k}"${c.type === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input class="inp" id="ceN" value="${esc(c.name)}" placeholder="Name" style="margin:0;flex:1"></div><textarea class="inp" id="ceB" rows="12" placeholder="Appearance, wants, wounds, voice, secrets, links to others…">${esc(c.body || '')}</textarea>
+  m.innerHTML = `<div class="lkbox" style="max-width:620px;width:100%;text-align:left"><h3>NOTE</h3><div class="row2"><select class="sel" id="ceT">${Object.entries(NT_TYPES).map(([k, l]) => `<option value="${k}"${c.type === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input class="inp" id="ceN" value="${esc(c.name)}" placeholder="Name" style="margin:0;flex:1"></div><textarea class="inp" id="ceB" rows="12" placeholder="Anything you want to remember while writing…">${esc(c.body || '')}</textarea>
     <div class="row2">${id ? '<button class="btn red sm" id="ceDel">Delete</button>' : ''}<span class="sp"></span><button class="btn" id="ceNo">Cancel</button><button class="btn go" id="ceOk">Save</button></div></div>`;
   document.body.append(m); m.querySelector('#ceNo').onclick = () => m.remove();
-  m.querySelector('#ceOk').onclick = () => { const v = { type: m.querySelector('#ceT').value, name: m.querySelector('#ceN').value.trim() || 'Untitled', body: m.querySelector('#ceB').value, t: Date.now() }; X().codex[id || O.uid()] = v; LW.save(); m.remove(); O.PAGES.novel.r($('#opBody')); };
+  m.querySelector('#ceOk').onclick = () => { X().codex[id || O.uid()] = { type: m.querySelector('#ceT').value, name: m.querySelector('#ceN').value.trim() || 'Untitled', body: m.querySelector('#ceB').value, book: c.book || BK(), t: Date.now() }; LW.save(); m.remove(); O.PAGES.novel.r($('#opBody')); };
   const d = m.querySelector('#ceDel'); if (d) d.onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure?'; return; } X().codex[id] = { del: 1, t: Date.now() }; LW.save(); m.remove(); O.PAGES.novel.r($('#opBody')); };
 }
-// story bible import: every heading = one entry; the section it sits in guesses the type
-async function importBible(f) {
+// import notes from a document: every heading becomes a note
+async function importNotes(f) {
   try {
     const ext = f.name.split('.').pop().toLowerCase(), p = ext === 'docx' ? await LW.radio.parseDocx(await f.arrayBuffer(), f.name) : LW.radio.parseMd(await f.text(), f.name);
-    const guess = s => /charact|cast|people|who/i.test(s) ? 'character' : /place|location|setting|world|city|house/i.test(s) ? 'place' : /rule|magic|law|system/i.test(s) ? 'rule' : /item|object|artifact|weapon/i.test(s) ? 'item' : /scene|plot|outline|chapter/i.test(s) ? 'scene' : /lore|history|myth|backstory/i.test(s) ? 'lore' : null;
-    let sect = 'note', curE = null, n = 0; const out = [];
+    const guess = s => /charact|cast|people|who/i.test(s) ? 'character' : /place|location|setting|world|city|house/i.test(s) ? 'place' : /research|fact|source/i.test(s) ? 'research' : /scene|plot|outline|chapter/i.test(s) ? 'scene' : /idea/i.test(s) ? 'idea' : null;
+    let sect = 'note', cur = null, n = 0; const out = [];
     p.blocks.forEach(b => { if (b.k === 'cover' || b.k === 'toc') return;
-      if (/^h[123]$/.test(b.k)) { const g = guess(b.t); const isSection = b.k === 'h1' && g; if (isSection) { sect = g; curE = null; return; } curE = { type: g || sect, name: clip(b.t.replace(/^[\d.\s|:-]+/, ''), 80), body: '' }; out.push(curE); return; }
-      if (!curE) { curE = { type: sect, name: clip(f.name.replace(/\.[^.]+$/, ''), 60), body: '' }; out.push(curE); }
-      curE.body += (curE.body ? '\n' : '') + (b.k === 'li' ? '• ' : '') + b.t; });
-    out.filter(e => e.body.trim() || e.name).forEach(e => { X().codex[O.uid()] = Object.assign(e, { t: Date.now() }); n++; });
-    LW.save(); sfx('deploy'); LW.toast(`📚 ${n} codex entries imported`); O.PAGES.novel.r($('#opBody'));
+      if (/^h[123]$/.test(b.k)) { const g = guess(b.t); if (b.k === 'h1' && g) { sect = g; cur = null; return; } cur = { type: g || sect, name: clip(b.t.replace(/^[\d.\s|:-]+/, ''), 80), body: '' }; out.push(cur); return; }
+      if (!cur) { cur = { type: sect, name: clip(f.name.replace(/\.[^.]+$/, ''), 60), body: '' }; out.push(cur); }
+      cur.body += (cur.body ? '\n' : '') + (b.k === 'li' ? '• ' : '') + b.t; });
+    out.forEach(e => { X().codex[O.uid()] = Object.assign(e, { book: BK(), t: Date.now() }); n++; });
+    LW.save(); sfx('deploy'); LW.toast(`📝 ${n} notes imported`); O.PAGES.novel.r($('#opBody'));
   } catch (e) { LW.toast('Could not read that file: ' + (e.message || e), true); }
-}
-// write sprint: a timed pad that counts your words and logs them to WRITE
-function sprint() {
-  if ($('.sprint')) return; const n = N(), pad = local.get('lw-sprint-pad') || '';
-  const el = document.createElement('div'); el.className = 'sprint';
-  el.innerHTML = `<div class="sph"><b>✍ WRITE SPRINT</b><div class="chips" id="spM" style="margin:0">${[15, 25, 45].map(v => `<button class="chip${v === 25 ? ' on' : ''}" data-m="${v}">${v} min</button>`).join('')}</div><span class="sp"></span><span id="spTime">25:00</span><span id="spW">0 words</span><button class="btn sm go" id="spGo">Start</button><button class="btn sm" id="spX">End</button></div>
-    ${n.left ? `<div class="spleft">↪ ${esc(clip(n.left, 160))}</div>` : ''}<textarea id="spPad" placeholder="Write. Don't edit, don't stop. Everything stays on this device; copy it into your manuscript after.">${esc(pad)}</textarea>`;
-  document.body.append(el); window.__sprint = 1; const P = el.querySelector('#spPad'), base = words(pad); let mins = 25, end = 0, tk = 0;
-  const paint = () => { const w = words(P.value) - base; el.querySelector('#spW').textContent = `${Math.max(0, w)} words`; if (end) { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); el.querySelector('#spTime').textContent = `${String(s / 60 | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (!s) finish(); } };
-  P.oninput = () => { local.set('lw-sprint-pad', P.value); paint(); };
-  el.querySelector('#spM').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || end) return; mins = +b.dataset.m; el.querySelectorAll('#spM .chip').forEach(c => c.classList.toggle('on', c === b)); el.querySelector('#spTime').textContent = `${mins}:00`; };
-  el.querySelector('#spGo').onclick = () => { if (end) return; end = Date.now() + mins * 60e3; tk = setInterval(paint, 500); el.querySelector('#spGo').hidden = true; P.focus(); sfx('uplink'); };
-  const finish = () => { clearInterval(tk); const w = Math.max(0, words(P.value) - base), m = end ? Math.round((Date.now() - (end - mins * 60e3)) / 60e3) : 0; window.__sprint = 0;
-    if (w > 0) { O.addSession('write', Math.max(1, m), Math.min(150, Math.round(w / 25)), 'sprint', { words: w }, `✍ Sprint · ${w} words`); LW.og.evalAuto(today()); sfx('breach'); }
-    el.innerHTML = `<div class="spdone"><h2>${w} words</h2><p class="mut">${m} min · logged to WRITE${w >= 200 ? ' · the writing habit ticked itself' : ''}</p><textarea id="spLeft" class="inp" rows="2" placeholder="Where did you leave off?">${esc(n.left || '')}</textarea><div class="row2"><button class="btn" id="spCopy">📋 Copy the text</button><button class="btn sm red" id="spClear">Clear pad</button><button class="btn go" id="spOk" style="flex:1">Done</button></div></div>`;
-    el.querySelector('#spCopy').onclick = () => navigator.clipboard.writeText(local.get('lw-sprint-pad') || '').then(() => LW.toast('Copied'));
-    el.querySelector('#spClear').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure?'; return; } local.set('lw-sprint-pad', ''); e.target.textContent = 'Cleared'; };
-    el.querySelector('#spOk').onclick = () => { const l = el.querySelector('#spLeft').value; if (l !== (n.left || '')) { n.left = l; n.leftT = Date.now(); n.t = Date.now(); LW.save(); } el.remove(); OG().refresh(); }; };
-  el.querySelector('#spX').onclick = () => { if (!end && words(P.value) - base <= 0) { el.remove(); window.__sprint = 0; return; } finish(); };
 }
 
 // =====================================================================
@@ -229,25 +232,32 @@ function serial(projId) {
 }
 
 // =====================================================================
-// BODY: weight trend · strength (estimated 1RM per lift) · this week's split
+// GYM: one tap a day. Today's split → "done, 60 min". Weight and PRs are optional.
 // =====================================================================
-function spark(pts, w = 560, h = 160, col = 'var(--go)') {
-  if (pts.length < 2) return '<p class="mut">Log at least two entries to see the line.</p>';
+function spark(pts, w = 560, h = 140, col = 'var(--go)') {
+  if (pts.length < 2) return '';
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys) * 0.98, y1 = Math.max(...ys) * 1.02, X_ = x => 30 + (x - x0) / Math.max(1, x1 - x0) * (w - 40), Y_ = y => h - 22 - (y - y0) / Math.max(0.01, y1 - y0) * (h - 34);
   return `<svg viewBox="0 0 ${w} ${h}" class="spk"><polyline fill="none" stroke="${col}" stroke-width="2" points="${pts.map(p => X_(p[0]) + ',' + Y_(p[1])).join(' ')}"/>${pts.map(p => `<circle cx="${X_(p[0])}" cy="${Y_(p[1])}" r="3" fill="${col}"/>`).join('')}<text x="4" y="14">${y1.toFixed(1)}</text><text x="4" y="${h - 24}">${y0.toFixed(1)}</text></svg>`;
 }
-let LIFT = null;
-O.page('body', 'Body', 'Weight trend, strength over time and this week\'s split. Sets are logged in Gym Lab.', body => {
-  const ws = live('weights').sort((a, b) => a.d < b.d ? -1 : 1), prs = live('prs'), lifts = [...new Set(prs.map(p => p.lift))];
-  if (!LIFT || !lifts.includes(LIFT)) LIFT = lifts[0] || null;
-  const e1 = p => +p.w * (1 + (+p.reps || 1) / 30), lp = prs.filter(p => p.lift === LIFT).sort((a, b) => a.d < b.d ? -1 : 1), best = {}; lp.forEach(p => { best[p.d] = Math.max(best[p.d] || 0, e1(p)); });
-  const sp = OG().split(), T = today(), mon = OG().addDays(T, -((OG().wd(T) + 6) % 7));
-  body.innerHTML = `<div class="opgrid"><div class="box"><h3>THIS WEEK</h3>${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = OG().addDays(mon, i), did = OG().metric('gym', d) > 0; return `<div class="wkd${d === T ? ' now' : ''}${did ? ' did' : ''}"><b>${OG().DOWL[OG().wd(d)].slice(0, 3)}</b><span>${esc(sp[OG().wd(d)] || 'Rest Day')}</span><i>${did ? '✓' : d < T && !/rest/i.test(sp[OG().wd(d)] || 'rest') ? '✗' : ''}</i></div>`; }).join('')}<button class="btn sm" data-ogo="gymlab" style="margin-top:8px">🏋 Log a set in Gym Lab</button></div>
-    <div class="box"><h3>WEIGHT</h3>${spark(ws.map(w => [new Date(w.d).getTime(), +w.kg]))}<div class="row2"><input class="inp" id="wtK" type="number" step="0.1" placeholder="kg today" style="margin:0;max-width:140px"><button class="btn go" id="wtAdd">Log</button>${ws.length ? `<small class="mut">last: ${ws[ws.length - 1].kg} kg · ${OG().nice(ws[ws.length - 1].d)}</small>` : ''}</div></div>
-    <div class="box" style="grid-column:1/-1"><h3>STRENGTH · estimated 1-rep max</h3>${lifts.length ? `<div class="chips">${lifts.map(l => `<button class="chip${l === LIFT ? ' on' : ''}" data-lift="${esc(l)}">${esc(l)}</button>`).join('')}</div>${spark(Object.entries(best).map(([d, v]) => [new Date(d).getTime(), v]), 900, 200, '#e8ff2a')}<p class="mut">Best set: ${lp.length ? (() => { const b = lp.reduce((a, p) => e1(p) > e1(a) ? p : a); return `${b.w} kg × ${b.reps} (≈ ${Math.round(e1(b))} kg 1RM) on ${OG().nice(b.d)}`; })() : '—'}</p>` : '<p class="mut">No sets logged yet. Gym Lab → log a set; the line appears here.</p>'}</div></div>`;
-  $('#wtAdd').onclick = () => { const v = +$('#wtK').value; if (!(v > 20 && v < 400)) return LW.toast('Type your weight in kg', true); const ex = live('weights').find(w => w.d === T); X().weights[ex ? ex.id : O.uid()] = { d: T, kg: v, t: Date.now() }; LW.save(); sfx('tick'); O.PAGES.body.r(body); };
-});
-document.addEventListener('click', e => { const l = e.target.closest('[data-lift]'); if (l) { LIFT = l.dataset.lift; O.PAGES.body.r($('#opBody')); } });
+const e1 = p => Math.round(+p.w * (1 + (+p.reps || 1) / 30));
+function gymPage(body) {
+  const T = today(), sp = OG().split(), s = sp[OG().wd(T)] || 'Rest Day', rest = /rest/i.test(s), mine = O.sessOn(T, x => x.tr === 'gym'), mins = mine.reduce((a, x) => a + (x.m || 0), 0);
+  const gh = OG().habitsFor(T).find(h => h.src === 'gym'), since = (gh && gh.from) || T, mon = OG().addDays(T, -((OG().wd(T) + 6) % 7)), ws = live('weights').sort((a, b) => a.d < b.d ? -1 : 1), prs = live('prs'), best = {};
+  prs.forEach(p => { if (!best[p.lift] || e1(p) > e1(best[p.lift])) best[p.lift] = p; });
+  body.innerHTML = `<div class="gymtoday box"><small>TODAY · ${OG().DOWL[OG().wd(T)].toUpperCase()}</small><h2>💪 ${esc(s)}</h2>
+      ${rest ? '<p class="mut">Rest day. Recover, eat, sleep. It doesn\'t count against you.</p>' : mins ? `<p class="gydone">✓ Trained · ${mins} min</p><button class="btn sm" id="gyUndo">Undo</button>` : `<p class="mut">Done? Tap how long it took. That's all.</p><div class="gymins">${[30, 45, 60, 75, 90].map(m => `<button class="btn go" data-gym="${m}">${m} min</button>`).join('')}</div>`}</div>
+    <div class="box"><h3>THIS WEEK</h3><div class="gyweek">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = OG().addDays(mon, i), sd = sp[OG().wd(d)] || 'Rest Day', r = /rest/i.test(sd), did = OG().metric('gym', d) > 0; return `<div class="gyd${d === T ? ' now' : ''}${did ? ' did' : r ? ' rest' : d < T && d >= since ? ' miss' : ''}"><b>${OG().DOWL[OG().wd(d)].slice(0, 3)}</b><i>${did ? '✓' : r ? '–' : d < T && d >= since ? '✗' : '·'}</i><small>${esc(sd.replace(/\s*\+\s*/g, ' · '))}</small></div>`; }).join('')}</div><button class="btn sm" data-ogo="oghabits">✎ Change the weekly split</button></div>
+    <div class="opgrid"><details class="box gyopt"><summary>⚖ Weight (optional)${ws.length ? ` · ${ws[ws.length - 1].kg} kg` : ''}</summary>${spark(ws.map(w => [new Date(w.d).getTime(), +w.kg]))}<div class="row2"><input class="inp" id="wtK" type="number" step="0.1" placeholder="kg" style="margin:0;max-width:120px"><button class="btn" id="wtAdd">Log</button></div></details>
+    <details class="box gyopt"><summary>🏆 New PR? (optional)${Object.keys(best).length ? ` · ${Object.keys(best).length} lifts` : ''}</summary><div class="row2"><input class="inp" id="prL" list="prLs" placeholder="Lift, e.g. Bench press" style="margin:0;flex:1"><datalist id="prLs">${[...new Set(['Bench press', 'Squat', 'Deadlift', 'Overhead press', 'Barbell row', ...Object.keys(best)])].map(l => `<option value="${esc(l)}">`).join('')}</datalist><input class="inp" id="prW" type="number" placeholder="kg" style="margin:0;width:80px"><input class="inp" id="prR" type="number" placeholder="reps" style="margin:0;width:80px"><button class="btn" id="prGo">Save</button></div>
+      ${Object.values(best).sort((a, b) => a.lift.localeCompare(b.lift)).map(p => `<div class="prrow"><span>${esc(p.lift)}</span><b>${p.w} kg × ${p.reps}</b><small>≈ ${e1(p)} kg 1RM · ${OG().nice(p.d)}</small></div>`).join('')}</details></div>`;
+  body.querySelectorAll('[data-gym]').forEach(b => b.onclick = () => { const m = +b.dataset.gym; O.addSession('gym', m, Math.min(180, m), 'gym', { kind: s }, `💪 ${s} · ${m} min`); sfx('granted'); OG().evalAuto(T); gymPage(body); });
+  const u = $('#gyUndo'); if (u) u.onclick = () => { mine.forEach(x => O.delSession(x.id)); OG().evalAuto(T); gymPage(body); };
+  $('#wtAdd').onclick = () => { const v = +$('#wtK').value; if (!(v > 20 && v < 400)) return LW.toast('Type your weight in kg', true); const ex = ws.find(w => w.d === T); X().weights[ex ? ex.id : O.uid()] = { d: T, kg: v, t: Date.now() }; LW.save(); sfx('tick'); gymPage(body); };
+  $('#prGo').onclick = () => { const lift = $('#prL').value.trim(), w = +$('#prW').value, r = Math.round(+$('#prR').value); if (!lift || !(w > 0) || !(r > 0) || r > 30) return LW.toast('Lift, kg and reps (1–30)', true);
+    const prev = best[lift] ? e1(best[lift]) : 0, v = e1({ w, reps: r }), xp = v > prev ? 20 : 0; X().prs[O.uid()] = { lift, w, reps: r, d: T, xp, t: Date.now() }; if (xp) { O.addT('gym', 20, `NEW PR · ${lift} ≈ ${v} kg`); sfx('rankup'); } else { LW.save(); LW.toast('Saved'); } gymPage(body); };
+}
+O.page('body', 'Gym', 'One tap a day: today\'s split, then how long. Weight and PRs are optional.', gymPage);
+O.page('gymlab', 'Gym', 'One tap a day: today\'s split, then how long. Weight and PRs are optional.', gymPage);
 
 // =====================================================================
 // OFF-GRID WEEK WRAPPED

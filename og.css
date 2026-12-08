@@ -335,3 +335,48 @@ html.og .ddfab{display:block}
 .sidesw.og i{order:1}.sidesw.og .o{order:2}
 @media(max-width:1500px){.top .rank .bar{display:none}}
 @media(max-width:1250px){.top #examChip{display:none}}
+
+/* ---------- v4.1: gym line in plans ---------- */
+.gymline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gymline span{flex:1}
+.gyok{color:var(--go);font:600 12px 'JetBrains Mono',monospace}
+.hmt .hname .hed{font-style:normal;color:var(--mute);font-size:11px}
+.hmt .hname:hover .hed{color:var(--go)}
+
+/* ---------- v4.1: simple gym ---------- */
+.gymtoday{text-align:center;padding:22px 16px;margin-bottom:14px;border-color:#6a3410;background:linear-gradient(180deg,rgba(255,122,46,.08),transparent 70%),var(--p1)}
+.gymtoday small{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.16em;color:var(--dim)}
+.gymtoday h2{font:400 clamp(20px,4vw,32px) Michroma,sans-serif;margin:10px 0 12px;color:#fff}
+.gymins{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.gymins .btn{min-width:84px;min-height:46px}
+.gydone{font:700 20px 'JetBrains Mono',monospace;color:var(--go);margin:6px 0 10px}
+.gyweek{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:10px}
+.gyd{border:1px solid var(--line);border-radius:3px;padding:8px 4px;text-align:center;display:flex;flex-direction:column;gap:3px;min-width:0}
+.gyd b{font:600 11px 'JetBrains Mono',monospace;color:var(--mute)}
+.gyd i{font-style:normal;font-weight:800;font-size:16px;color:var(--mute)}
+.gyd small{font-size:10px;color:var(--dim);line-height:1.25;overflow-wrap:anywhere}
+.gyd.now{border-color:var(--go)}
+.gyd.did{background:rgba(57,255,20,.1)}.gyd.did i{color:var(--go)}
+.gyd.miss i{color:var(--red)}
+.gyd.rest{opacity:.6}
+@media(max-width:600px){.gyd small{display:none}}
+.gyopt summary{cursor:pointer;font:600 12px 'JetBrains Mono',monospace;letter-spacing:.1em;color:var(--go)}
+.gyopt[open] summary{margin-bottom:10px}
+.prrow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:7px 0;border-top:1px solid var(--line);margin-top:6px}
+.prrow b{font:600 13px 'JetBrains Mono',monospace;color:#ff9a5c}
+.prrow small{grid-column:1/-1;color:var(--mute);font-size:11px}
+
+/* ---------- v4.1: write = drafts ---------- */
+.novhead .row2{flex-wrap:wrap}
+.wrtabs{margin:12px 0}
+.dfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.dfcard{text-align:left;background:#040804;border:1px solid var(--line);border-left:3px solid #c77dff;border-radius:3px;padding:12px;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;gap:5px}
+.dfcard b{font-weight:600}
+.dfcard small{color:var(--mute);font:11px 'JetBrains Mono',monospace}
+.dfcard p{margin:0;font-size:13px;color:var(--dim)}
+.dfcard.moved{opacity:.55;border-left-color:var(--go)}
+.dfcard:hover{border-color:var(--go2)}
+.sptitle{flex:1;min-width:180px;margin:0;background:transparent;border-color:transparent;font-size:16px;color:#fff}
+.sptitle:focus{border-color:var(--go2)}
+.inp.masked{-webkit-text-security:disc;text-security:disc}
+input[data-pw]{-webkit-text-security:disc}
