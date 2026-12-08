@@ -67,7 +67,7 @@ function dropCard(id) {
   m.querySelector('#ddShop').onclick = () => { X().shop[O.uid()] = { name: clip(d.text.split('\n')[0], 60), stage: 'idea', next: '', ms: [], days: {}, t: Date.now(), u: Date.now() }; LW.save(); close(); LW.toast('Added to Workshop · 💡 Ideas'); };
   m.querySelector('#ddDel').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure?'; return; } X().drops[id] = { del: 1, t: Date.now() }; LW.save(); close(); if (O.onOp('drop')) O.PAGES.drop.r($('#opBody')); };
 }
-LW.drop = { compose };
+LW.drop = { compose, card: dropCard };
 
 // =====================================================================
 // WRITE: a place to pour your brain out. Drafts → copy → paste into your Word manuscript.
@@ -229,7 +229,7 @@ function buildPage(body, id) {
   $('#bpDel').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure? Tap again'; return; } if (p.doneAt && p.xpd !== 0) O.addT('life', -60, 'Build deleted'); X().shop[id] = { del: 1, t: Date.now() }; LW.save(); SHOP = null; O.PAGES.shop.r(body); };
 }
 async function shrink(file) { try { const bmp = await createImageBitmap(file), sc = Math.min(1, 1400 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = bmp.width * sc; c.height = bmp.height * sc; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82)); } catch (e) { return file; } }
-LW.shop = { streak: buildStreak, builds };
+LW.shop = { streak: buildStreak, builds, open: id => { SHOP = id; O.open('shop'); } };
 
 // =====================================================================
 // GYM: one tap a day. Today's split → "done, 60 min". Weight and PRs are optional.
@@ -441,5 +441,5 @@ O.page('ognotify', 'Notifications', 'A 6 AM briefing of your day and a 9 PM "pla
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const o = e.data && e.data.open; if (o === 'plan-tomorrow') OG().planTomorrow(); else if (o === 'brief') OG().briefing(true); else if (o === 'offgrid') OG().setSide('og', true); });
 
 LW.on('ready', fab);
-LW.ogx = { excel, sprint, compose, FN_CODE, cronSQL, zip };
+LW.ogx = { excel, sprint, editor, compose, FN_CODE, cronSQL, zip };
 }

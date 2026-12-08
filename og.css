@@ -421,3 +421,27 @@ html.og #modSel,html.og #examChip{display:none!important}
 .showimg canvas{width:60%;aspect-ratio:1}
 .showimg.sm{max-width:260px;border:1px solid var(--line);margin-bottom:8px;border-radius:3px}
 @media(max-width:700px){.wshead{flex-direction:column;align-items:stretch}.wshead .row2{flex-wrap:nowrap}.wshead .row2 .inp{max-width:none!important;flex:1;min-width:0}.wshead .row2 .btn{white-space:nowrap}.wst{flex:1 1 40%;justify-content:center}}
+
+/* ---------- v4.3: THE DEN (Base as a wheel) ---------- */
+.denh{display:flex;align-items:baseline;gap:12px;margin:6px 0 0;padding:0 4px}
+.denh b{font:400 18px Michroma,sans-serif;color:var(--go);letter-spacing:.12em}
+.denh small{color:var(--mute);font:11px 'JetBrains Mono',monospace}
+#ogDen{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:10px;padding:6px 0 10px;border:1px solid var(--line);border-radius:3px;margin:8px 0 6px;background:radial-gradient(90% 80% at 40% 45%,rgba(57,255,20,.08) 0%,rgba(4,10,4,.6) 45%,transparent 75%)}
+#ogDen .hubside{padding:12px 12px 12px 0}
+#ogDen .hud{background:#040804;border:1px solid var(--line);border-radius:3px;padding:12px}
+#ogDen .hud h3{margin:0 0 10px;font:600 12px 'JetBrains Mono',monospace;letter-spacing:.14em;color:var(--go)}
+.denlist{max-height:240px;overflow:auto;margin-bottom:8px}
+html.og #ogDen .hub .seg path{fill:#030603;stroke:#000}
+html.og #ogDen .hub .seg:hover path{fill:#0c1a0a}
+html.og #ogDen .hub .seg.on path{fill:#39ff14}
+html.og #ogDen .hub .seg .ic{stroke:#c9ffbf}
+html.og #ogDen .hub .seg.on .ic{stroke:#031a00}
+html.og #ogDen .hub .ctr{fill:#030603;stroke:#39ff14}
+html.og #ogDen .hub .ring2{stroke:rgba(57,255,20,.18)}
+html.og #ogDen .hub .nd.info circle.c{fill:#0d2b1c;stroke:#000}
+html.og #ogDen .hub .nd.info .nnum{fill:#8dffb0}
+html.og #ogDen .zcard{background:rgba(3,8,3,.96);border-color:var(--go2)}
+@media(max-width:1000px){#ogDen{grid-template-columns:minmax(0,1fr)}#ogDen .hubside{padding:0 10px 10px}}
+html.og #ogDen .znode .dt.info{background:#0d2b1c;color:#8dffb0;box-shadow:0 0 0 1px #2c6b45}
+html.og #ogDen .hubleg .lgi{background:#0d2b1c}
+@media(max-width:700px){#ogDen .zhead{flex-wrap:wrap}#ogDen .zhead>div:nth-child(2){flex:1 1 calc(100% - 120px)}#ogDen .zhead>.row2{flex:1 1 100%;justify-content:flex-end}}

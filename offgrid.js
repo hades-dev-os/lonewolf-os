@@ -359,23 +359,10 @@ O.page('oghome', 'OFF-GRID', '', body => {
   const left = V.end ? Math.ceil((new Date(V.end + 'T00:00') - new Date(T + 'T00:00')) / 864e5) : null;
   const list = low ? ts.filter(t => t.easy || /\b(read|walk|water|plan|tidy|clean)\b/i.test(t.title)) : ts;
   body.innerHTML = `<div class="oghero"><canvas id="ogWolf"></canvas><div class="ogh-t"><small>${esc(DOWL[wd(T)].toUpperCase())} · ${nice(T).toUpperCase()}${left != null ? ` · UNI RESTARTS IN ${left}D` : ''}</small><h1 class="glitch" data-t="OFF-GRID">OFF-GRID</h1><div class="integ"><span>SYSTEM INTEGRITY</span><b>${integ}%</b><i style="--p:${integ}%"></i></div><p class="mut">${integ >= 85 ? 'Clean signal. Keep it that way.' : integ >= 60 ? 'Minor corruption detected. Tick your habits to purge it.' : 'Heavy corruption. The rot spreads when you skip. Purge it today.'}</p></div></div>
-  <div class="opgrid og">
-    <div class="box ogtoday"><h3>TODAY · ${ts.filter(t => isDone(t, T)).length}/${ts.length} ${low ? '· 🪫 EASY MODE' : ''}</h3>${gymLine(T)}${list.map(t => taskRow(t, T)).join('') || `<p class="mut">${low ? 'No easy wins planned. Rest counts too.' : 'Nothing planned for today.'}</p>`}${tu.length ? `<button class="ogunilink" data-ogside="uni">🟣 ${tu.length} UNI task${tu.length > 1 ? 's' : ''} today →</button>` : ''}
-      <div class="row2" style="margin-top:10px"><button class="btn sm" id="ogLow">${low ? '⚡ Normal mode' : '🪫 Low-energy day'}</button><button class="btn sm" data-ogo="plan">📅 Calendar</button><button class="btn sm go" id="ogTmr">🌙 Plan tomorrow</button></div></div>
-    <div class="box"><h3>HABITS · ${hs.filter(h => hState(h, T).done).length}/${hs.length}</h3><div class="hqgrid">${hs.map(h => { const st = hState(h, T); return `<button class="hq ${st.done ? (st.auto ? 'au' : 'ok') : ''}${st.excused ? ' ex' : ''}" data-hq2="${h.id}"><span>${esc(h.name)}</span><small>${st.auto ? `${st.v}/${h.min || 1} ${UNIT[h.src]}` : st.inverse ? (st.done ? 'clean' : 'slipped') : st.excused ? st.excused : st.done ? 'done' : 'tap'}</small></button>`; }).join('') || '<p class="mut">No habits yet. <button class="btn sm go" data-ogo="oghabits">Set them up</button></p>'}</div></div>
-    <div class="box"><h3>READING</h3>${b ? `<b>${esc(clip(b.title, 60))}</b><p class="mut">Page ${b.page || 1}${b.total ? ' of ' + b.total : ''} · ${metric('read', T)} pages today${rp ? `<br>At ~${rp.per} pages/day you finish on <b style="color:var(--go)">${nice(rp.eta)}</b>` : ''}</p>${b.kind === 'pdf' ? `<button class="btn go sm" data-bread="${b.id}">▶ Open the book</button>` : ''}` : '<p class="mut">No book on the go. Add a PDF in Read.</p>'}</div>
-    <div class="box"><h3>WRITING</h3><div class="wbar"><b>${wordsT.toLocaleString()}</b><small>/ ${wGoal} words today</small><i style="--p:${Math.min(100, wordsT / wGoal * 100)}%"></i></div><div class="row2"><button class="btn sm go" id="ogSprint">✍ Write sprint</button><button class="btn sm" data-ogo="novel">Open Write</button></div></div>
-    <div class="box"><h3>WORKSHOP${LW.shop && LW.shop.streak().n ? ` · 🔧 ${LW.shop.streak().n}-day streak` : ''}</h3>${proj ? `<b>${esc(proj.name)}</b>${proj.blocked ? `<p style="color:var(--red);margin:4px 0">⛔ Blocked${proj.why ? ': ' + esc(proj.why) : ''}</p>` : ''}<p class="mut">${proj.next ? '→ ' + esc(proj.next) : 'No next step set.'}</p><button class="btn sm" data-ogo="shop">Open</button>` : '<p class="mut">No build running.</p><button class="btn sm" data-ogo="shop">Start one</button>'}</div>
-    <div class="box"><h3>VACATION GOALS</h3>${V.goals.length ? V.goals.map(g => { const v = goalProgress(g), p = Math.min(100, v / g.n * 100); return `<div class="vg"><span>${esc(g.label)}</span><b>${v.toLocaleString()} / ${g.n.toLocaleString()}</b><i style="--p:${p}%"></i></div>`; }).join('') : '<p class="mut">Set a few targets for the break.</p>'}<button class="btn sm" id="ogVac">⚙ Set goals${V.end ? '' : ' + uni restart date'}</button></div>
-    <div class="box"><h3>QUICK ADD</h3><div id="ogQa"></div></div>
-  </div>
+  <div class="denh"><b>THE DEN</b><small>every part of your break, one wheel · tap a segment</small></div><div id="ogDen"></div>
   <div class="row2 ogfoot"><button class="btn sm" data-ogo="drop">◆ Dead drop</button><button class="btn sm" data-ogo="ogwrap">📼 Week wrapped</button><button class="btn sm" data-ogo="ognotify">🔔 Notifications</button><button class="btn sm" data-ogside="uni">🟣 Back to UNI</button></div>`;
   const cv = $('#ogWolf'); if (cv) heroStop = binaryWolf(cv, { scale: 0.86 });
-  quickAdd($('#ogQa'), { onAdd: () => O.PAGES.oghome.r(body) });
-  $('#ogLow').onclick = () => { local.set('lw-lowe-' + T, low ? '0' : '1'); sfx('tick'); O.PAGES.oghome.r(body); };
-  $('#ogTmr').onclick = () => planTomorrow();
-  $('#ogSprint').onclick = () => LW.ogx && LW.ogx.sprint();
-  $('#ogVac').onclick = vacSetup;
+  if (LW.den) LW.den.render($('#ogDen'));
 });
 document.addEventListener('click', e => { const o = e.target.closest('[data-ogo]'); if (o) { O.open(o.dataset.ogo); return; } const s = e.target.closest('[data-ogside]'); if (s) setSide(s.dataset.ogside, true); });
 function vacSetup() {
@@ -427,5 +414,5 @@ function seedWhenSynced(n = 0) { if (!(LW.sync && LW.sync.on())) return seedHabi
 LW.on('ready', () => { setTimeout(seedWhenSynced, 1500); rail(); rot(); evalAuto(today()); if (side() === 'og') { document.documentElement.classList.add('og'); setTimeout(() => { if (!location.hash) O.open('oghome'); }, 50); } hashAction(); setTimeout(() => briefing(false), 1500); });
 addEventListener('lw-synced', () => { evalAuto(today()); rot(); });
 setInterval(() => { evalAuto(today()); rot(); }, 60e3);
-LW.og = { logGym, askGym, gymHabit,  side, setSide, tasksOn, isDone, habitsFor, hState, metric, integrity, split, planTomorrow, briefing, vac, readPlan, cur, addDays, nice, DOWL, wd, evalAuto, refresh, binaryWolf, addTask, quickAdd };
+LW.og = { logGym, askGym, gymHabit, toggle, hTap, vacSetup, goalProgress, gymLine, taskRow,  side, setSide, tasksOn, isDone, habitsFor, hState, metric, integrity, split, planTomorrow, briefing, vac, readPlan, cur, addDays, nice, DOWL, wd, evalAuto, refresh, binaryWolf, addTask, quickAdd };
 }
