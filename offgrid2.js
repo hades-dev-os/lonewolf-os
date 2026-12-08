@@ -72,7 +72,7 @@ LW.drop = { compose };
 // =====================================================================
 // WRITE: a place to pour your brain out. Drafts → copy → paste into your Word manuscript.
 // =====================================================================
-const N = () => { const n = (X().novel ||= { t: 0 }); if (!n.books) { const id = 'b1'; n.books = { [id]: { title: n.title || '', t: Date.now() } }; n.cur = id; } if (!n.books[n.cur]) n.cur = Object.keys(n.books)[0]; return n; };
+const N = () => { const n = (X().novel ||= { t: 0 }); if (!n.books) { const id = 'b1'; n.books = { [id]: { title: n.title || '', t: Date.now() } }; n.cur = id; } if (!n.books[n.cur] || n.books[n.cur].del) n.cur = Object.keys(n.books).find(k => !n.books[k].del) || n.cur; return n; };
 const BK = () => N().cur;
 const NT_TYPES = { character: '👤 Character', place: '🏛 Place', idea: '💡 Idea', research: '🔎 Research', scene: '🎬 Scene', note: '◆ Note' };
 const drafts = () => live('chaps').filter(c => (c.book || 'b1') === BK()).sort((a, b) => (b.u || b.t) - (a.u || a.t));
@@ -80,7 +80,7 @@ const notes = () => live('codex').filter(c => (c.book || 'b1') === BK());
 let NT = 'drafts', NQ = '';
 O.page('novel', 'Write', 'Pour your brain out here: drafts, scenes, dialogue, notes. When a draft is ready, copy it into your Word document and keep going there.', body => {
   const n = N(), b = n.books[BK()], ds = drafts(), ns = notes().filter(c => !NQ || (c.name + ' ' + c.body).toLowerCase().includes(NQ)).sort((a, z) => a.name.localeCompare(z.name)), ids = Object.keys(n.books).filter(k => !n.books[k].del);
-  body.innerHTML = `<div class="novhead"><input class="inp novtitle" id="nvT" value="${esc(b.title || '')}" placeholder="UNTITLED · tap to name it" maxlength="80"><div class="row2">${ids.length > 1 ? `<select class="sel" id="nvB">${ids.map(k => `<option value="${k}"${k === BK() ? ' selected' : ''}>${esc(n.books[k].title || 'UNTITLED')}</option>`).join('')}</select>` : ''}<button class="btn sm" id="nvNew">＋ New book</button><button class="btn sm red" id="nvClr">Clear this book</button></div></div>
+  body.innerHTML = `<div class="novhead"><input class="inp novtitle" id="nvT" value="${esc(b.title || '')}" placeholder="UNTITLED · tap to name it" maxlength="80"><div class="row2">${ids.length > 1 ? `<select class="sel" id="nvB">${ids.map(k => `<option value="${k}"${k === BK() ? ' selected' : ''}>${esc(n.books[k].title || 'UNTITLED')}</option>`).join('')}</select>` : ''}<button class="btn sm" id="nvNew">＋ New book</button>${ids.length > 1 ? '<button class="btn sm red" id="nvDel">🗑 Delete this book</button>' : '<button class="btn sm red" id="nvClr">Clear this book</button>'}</div></div>
     <div class="box leftoff"><h3>WHERE I LEFT OFF</h3><textarea class="inp" id="nvL" rows="2" placeholder="Last scene, what happens next, the line you were chasing…">${esc(b.left || '')}</textarea>${b.leftT ? `<small class="mut">saved ${when(b.leftT).date} ${when(b.leftT).time}</small>` : ''}</div>
     <div class="row2 wrtabs"><div class="chips" style="margin:0">${[['drafts', `✍ Drafts · ${ds.length}`], ['notes', `📝 Notes · ${notes().length}`]].map(([k, l]) => `<button class="chip${NT === k ? ' on' : ''}" data-nt="${k}">${l}</button>`).join('')}</div><span class="sp"></span>${NT === 'drafts' ? '<button class="btn go" id="dfNew">＋ New draft</button>' : '<button class="btn go" id="cxNew">＋ Note</button>'}</div><div id="nvBody"></div>`;
   const nb = $('#nvBody');
@@ -98,7 +98,9 @@ O.page('novel', 'Write', 'Pour your brain out here: drafts, scenes, dialogue, no
   $('#nvL').onchange = e => { b.left = e.target.value; b.leftT = b.t = n.t = Date.now(); LW.save(); };
   const sb = $('#nvB'); if (sb) sb.onchange = () => { n.cur = sb.value; n.t = Date.now(); LW.save(); O.PAGES.novel.r(body); };
   $('#nvNew').onclick = () => { const id = 'b' + O.uid(); n.books[id] = { title: '', t: Date.now() }; n.cur = id; n.t = Date.now(); LW.save(); O.PAGES.novel.r(body); setTimeout(() => $('#nvT').focus(), 50); };
-  $('#nvClr').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = `Delete ${ds.length} drafts + ${notes().length} notes?`; return; }
+  const dl = $('#nvDel'); if (dl) dl.onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = ds.length || notes().length ? `Delete it + ${ds.length} drafts + ${notes().length} notes?` : 'Sure? Tap again'; return; }
+    const t = Date.now(); ds.forEach(d => { X().chaps[d.id] = { del: 1, t }; }); notes().forEach(c => { X().codex[c.id] = { del: 1, t }; }); n.books[BK()] = { del: 1, t }; n.cur = ids.find(k => k !== BK()); n.t = t; LW.save(); LW.toast('Book deleted'); O.PAGES.novel.r(body); };
+  const cl = $('#nvClr'); if (cl) cl.onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = `Delete ${ds.length} drafts + ${notes().length} notes?`; return; }
     const t = Date.now(); ds.forEach(d => { X().chaps[d.id] = { del: 1, t }; }); notes().forEach(c => { X().codex[c.id] = { del: 1, t }; }); b.left = ''; b.title = ''; b.t = n.t = t; LW.save(); LW.toast('Cleared'); O.PAGES.novel.r(body); };
 });
 document.addEventListener('click', e => { const t = e.target.closest('[data-nt]'); if (t) { NT = t.dataset.nt; O.PAGES.novel.r($('#opBody')); return; } const d = e.target.closest('[data-df]'); if (d) { editor(d.dataset.df); return; } const x = e.target.closest('[data-cxe]'); if (x) noteEdit(x.dataset.cxe); });
