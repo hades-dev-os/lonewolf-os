@@ -1,6 +1,6 @@
 // LONEWOLF OS service worker: makes the app work offline.
 // When you change ANY file, bump VERSION so devices download the new files.
-const VERSION = '4.3.0';
+const VERSION = '4.3.1';
 const CACHE = 'lonewolf-' + VERSION;
 
 // Files saved for offline use on install (includes the 17 MB PHP engine).
@@ -104,7 +104,7 @@ self.addEventListener('fetch', event => {
 
 // ===== Background checks (Android, installed app): Weekly Wrapped on Sunday evening + Debrief reminder =====
 const TRK = { uni: 'UNI', gym: 'GYM', read: 'READ', write: 'WRITE', life: 'LIFE' };
-const dk = d => d.toISOString().slice(0, 10);
+const dk = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
 function readState() {
   return new Promise(res => {
     const r = indexedDB.open('lonewolf', 1);

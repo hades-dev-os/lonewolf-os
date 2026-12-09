@@ -5,14 +5,15 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const today = () => new Date().toISOString().slice(0, 10);
+const lkey = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); // local date (Mauritius days, not UTC)
+const today = () => lkey(new Date());
 const MIN = 60e3, DAY = 864e5;
 const BOX_WAIT = [0, 0, 10 * MIN, DAY, 3 * DAY, 7 * DAY];
 const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '4.3.0';
+const APP_VERSION = '4.3.1';
 // this device's id (shared by the browser and the installed app on the same device)
 const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
@@ -613,7 +614,7 @@ $('#chals').addEventListener('click', e => { const b = e.target.closest('[data-c
 function streak() {
   let n = 0; const d = new Date();
   if (!S.days[today()]) d.setDate(d.getDate() - 1);
-  while (S.days[d.toISOString().slice(0, 10)]) { n++; d.setDate(d.getDate() - 1); }
+  while (S.days[lkey(d)]) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
 function renderContract() {
@@ -655,7 +656,7 @@ function renderLog() {
   const cells = []; const d = new Date(); d.setDate(d.getDate() - 27);
   const max = Math.max(1, ...Object.values(S.days).map(x => x.n || 0));
   for (let k = 0; k < 28; k++) {
-    const key = d.toISOString().slice(0, 10), v = (S.days[key] || {}).n || 0;
+    const key = lkey(d), v = (S.days[key] || {}).n || 0;
     cells.push(`<i title="${key}: ${v} actions" style="${v ? `background:color-mix(in srgb,var(--go) ${25 + v / max * 75}%,var(--line))` : ''}"></i>`);
     d.setDate(d.getDate() + 1);
   }

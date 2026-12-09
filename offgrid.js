@@ -410,9 +410,21 @@ setInterval(() => { const n = new Date(); if (n.getHours() === 21 && local.get('
 // =====================================================================
 function refresh() { rot(); if (O.onOp('oghome')) O.PAGES.oghome.r($('#opBody')); else if (O.onOp('plan')) paintPlan(); else if (O.onOp('oghabits')) O.PAGES.oghabits.r($('#opBody')); const pt = $('.ogsheet #ptList'); if (pt) { const N = addDays(today(), 1); pt.innerHTML = tasksOn(N).map(t => taskRow(t, N)).join(''); } }
 function seedHabits() { const g = G(); if (g.hpre) return; if (!O.live(X().habits).length) { PRESET.forEach((p, i) => { X().habits[O.uid()] = Object.assign({ t: Date.now(), t0: Date.now() + i, ord: i, from: today() }, p); }); } g.hpre = 1; g.t = Date.now(); LW.save(); }
-function seedWhenSynced(n = 0) { if (!(LW.sync && LW.sync.on())) return seedHabits(); const t = ($('#netTxt') || {}).textContent || ''; if (/synced/i.test(t)) return seedHabits(); if (n < 40) setTimeout(() => seedWhenSynced(n + 1), 1000); }
+// two devices can each create the same habits before they sync: merge copies with the same name into one
+function dedupeHabits() {
+  const all = O.live(X().habits).map(([id, h]) => Object.assign({ id }, h)), key = h => (h.side || '') + '|' + String(h.name || '').toLowerCase().replace(/\s+/g, ' ').trim(), groups = {};
+  all.forEach(h => (groups[key(h)] ||= []).push(h)); let n = 0;
+  Object.values(groups).filter(g => g.length > 1).forEach(g => {
+    g.sort((a, b) => (a.from || '9999') < (b.from || '9999') ? -1 : (a.from || '9999') > (b.from || '9999') ? 1 : (a.t0 || a.t || 0) - (b.t0 || b.t || 0) || (a.id < b.id ? -1 : 1));
+    const keep = g[0];
+    g.slice(1).forEach(d => { Object.keys(X().hlog).forEach(day => { const L = X().hlog[day]; if (L && L[d.id] && !L[keep.id]) L[keep.id] = L[d.id]; }); X().habits[d.id] = { del: 1, t: Date.now() }; n++; });
+  });
+  if (n) { LW.save(); refresh(); } return n;
+}
+setInterval(() => { try { dedupeHabits(); } catch (e) {} }, 30000);
+function seedWhenSynced(n = 0) { if (!(LW.sync && LW.sync.on())) { seedHabits(); dedupeHabits(); return; } const t = ($('#netTxt') || {}).textContent || ''; if (/synced/i.test(t)) { seedHabits(); dedupeHabits(); return; } if (n < 40) setTimeout(() => seedWhenSynced(n + 1), 1000); }
 LW.on('ready', () => { setTimeout(seedWhenSynced, 1500); rail(); rot(); evalAuto(today()); if (side() === 'og') { document.documentElement.classList.add('og'); setTimeout(() => { if (!location.hash) O.open('oghome'); }, 50); } hashAction(); setTimeout(() => briefing(false), 1500); });
 addEventListener('lw-synced', () => { evalAuto(today()); rot(); });
 setInterval(() => { evalAuto(today()); rot(); }, 60e3);
-LW.og = { logGym, askGym, gymHabit, toggle, hTap, vacSetup, goalProgress, gymLine, taskRow,  side, setSide, tasksOn, isDone, habitsFor, hState, metric, integrity, split, planTomorrow, briefing, vac, readPlan, cur, addDays, nice, DOWL, wd, evalAuto, refresh, binaryWolf, addTask, quickAdd };
+LW.og = { dedupeHabits, logGym, askGym, gymHabit, toggle, hTap, vacSetup, goalProgress, gymLine, taskRow,  side, setSide, tasksOn, isDone, habitsFor, hState, metric, integrity, split, planTomorrow, briefing, vac, readPlan, cur, addDays, nice, DOWL, wd, evalAuto, refresh, binaryWolf, addTask, quickAdd };
 }
