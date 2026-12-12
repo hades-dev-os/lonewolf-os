@@ -185,17 +185,19 @@ function coverHTML(b, img) {
   const c = COVERC[[...b.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COVERC.length];
   return img ? `<img src="${img}" alt="">` : `<div class="gcov" style="background:${c}"><b>${esc(clip(b.title, 48))}</b>${b.author ? `<small>${esc(clip(b.author, 30))}</small>` : ''}</div>`;
 }
+LW.bookStore = { BookDB, renderThumb: (...a) => renderThumb(...a), pdfLib: () => pdfLib() };
 page('library', 'Library', 'Your own books. PDFs open in a paper-style reader that remembers your page. Paper books: just update the page you\'re on. 1 XP per new page read.', async body => {
   const list = books().sort((a, b) => (b.t || 0) - (a.t || 0));
   const covers = {}; for (const b of list) { try { covers[b.id] = await BookDB.get('cover', b.id); } catch (e) {} }
   const has = {}; for (const b of list) if (b.kind === 'pdf') { try { has[b.id] = !!(await BookDB.get('pdf', b.id)); } catch (e) { has[b.id] = false; } }
   if (!body.isConnected) return;
-  body.innerHTML = `<div class="opgrid"><div class="box drop" id="bDrop"><h3>ADD A BOOK</h3><p class="mut">Drop a PDF here or pick one. The file stays on this device (books are big); your bookmark and progress sync.</p>
+  setTimeout(() => LW.cloudBooks && LW.cloudBooks.auto(list, has), 300);
+  body.innerHTML = `<div class="opgrid"><div class="box drop" id="bDrop"><h3>ADD A BOOK</h3><p class="mut">Drop a PDF here or pick one. With sync on, it goes to your private cloud and every device gets it.</p><div id="cbStat"></div>
       <input type="file" id="bFile" accept="application/pdf,.pdf" hidden><button class="btn go" id="bPick" style="width:100%">📄 Choose PDF</button>
       <div id="bNew"></div>
       <details style="margin-top:12px"><summary class="mut" style="cursor:pointer">Reading a paper book instead?</summary><input class="inp" id="pT" placeholder="Title"><input class="inp" id="pA" placeholder="Author (optional)"><div class="row2"><input class="inp" type="number" id="pN" placeholder="Total pages" style="flex:1"><input class="inp" type="number" id="pS" placeholder="I'm on page" style="flex:1"></div><button class="btn" id="pAdd" style="margin-top:8px;width:100%">Add paper book</button></details></div>
     ${list.map(b => { const pct = b.total ? Math.round((b.furthest || 0) / b.total * 100) : 0; return `<div class="bookc"><div class="cov">${coverHTML(b, covers[b.id])}</div><div class="bi"><b>${esc(b.title)}</b>${b.author ? `<span class="mut">${esc(b.author)}</span>` : ''}<span class="mut">${b.kind === 'pdf' ? 'PDF' : 'Paper'} · page ${b.page || 1}${b.total ? ' / ' + b.total : ''}${b.done ? ' · ✓ finished' : ''}</span><div class="bar3"><i style="width:${pct}%;background:var(--read)"></i></div><span class="mut">${pct}% read</span>
-      <div class="row2" style="margin-top:auto">${b.kind === 'pdf' ? (has[b.id] ? `<button class="btn go sm" data-bread="${b.id}">▶ Continue</button>` : `<label class="btn sm">Attach PDF on this device<input type="file" accept=".pdf,application/pdf" hidden data-battach="${b.id}"></label>`) : `<input class="inp" type="number" placeholder="Now on page" data-bpage="${b.id}" style="width:130px;margin:0"><button class="btn go sm" data-bupd="${b.id}">Update</button>`}<button class="btn sm" data-bdel="${b.id}">✕</button></div></div></div>`; }).join('')}</div>`;
+      <div class="row2" style="margin-top:auto">${b.kind === 'pdf' ? (has[b.id] ? `<button class="btn go sm" data-bread="${b.id}">▶ Continue</button>${b.cloud ? '<span class="mut cbok" title="On all your devices">☁</span>' : ''}` : b.cloud ? `<button class="btn go sm" data-bcloud="${b.id}">☁ Download to this device</button>` : `<label class="btn sm">Attach PDF on this device<input type="file" accept=".pdf,application/pdf" hidden data-battach="${b.id}"></label>`) : `<input class="inp" type="number" placeholder="Now on page" data-bpage="${b.id}" style="width:130px;margin:0"><button class="btn go sm" data-bupd="${b.id}">Update</button>`}<button class="btn sm" data-bdel="${b.id}">✕</button></div></div></div>`; }).join('')}</div>`;
   const pick = $('#bFile');
   $('#bPick').onclick = () => pick.click();
   pick.onchange = () => pick.files[0] && stageBook(pick.files[0]);
@@ -224,7 +226,7 @@ async function stageBook(f) {
       const id = O.uid(), start = Math.min(doc.numPages, Math.max(1, +$('#nS').value || 1));
       await BookDB.put('pdf', id, buf); if (cover) await BookDB.put('cover', id, cover);
       X().books[id] = { title: $('#nT').value.trim() || title, author: $('#nA').value.trim(), total: doc.numPages, page: start, furthest: start - 1, kind: 'pdf', file: { name: f.name, size: f.size }, t: Date.now(), added: day() };
-      LW.save(); sfx('deploy'); LW.toast(start > 1 ? `Bookmark set at page ${start}` : 'Book added');
+      LW.save(); sfx('deploy'); LW.toast(start > 1 ? `Bookmark set at page ${start}` : 'Book added'); if (LW.cloudBooks) LW.cloudBooks.up(id);
       PAGES().library.r($('#opBody'));
     };
   } catch (e) { box.innerHTML = `<p class="mut" style="color:var(--red)">Couldn't open that PDF: ${esc(e.message || e)}</p>`; }
@@ -249,24 +251,37 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   const a = e.target.closest('[data-battach]'); if (!a || !a.files[0]) return;
   const id = a.dataset.battach, buf = await a.files[0].arrayBuffer();
-  try { const lib = await pdfLib(), doc = await lib.getDocument({ data: buf.slice(0) }).promise; await BookDB.put('pdf', id, buf); const c = await renderThumb(doc, 1); if (c) await BookDB.put('cover', id, c); LW.toast('PDF attached on this device'); PAGES().library.r($('#opBody')); }
+  try { const lib = await pdfLib(), doc = await lib.getDocument({ data: buf.slice(0) }).promise; await BookDB.put('pdf', id, buf); const c = await renderThumb(doc, 1); if (c) await BookDB.put('cover', id, c); LW.toast('PDF attached on this device'); if (LW.cloudBooks) LW.cloudBooks.up(id); PAGES().library.r($('#opBody')); }
   catch (er) { LW.toast('Couldn\'t open that PDF', true); }
 });
 
 // ---------- the reader (v4: paper book: drag the page, real page stack, chapters, bookmarks, quotes) ----------
 const Reader = (() => {
   let R = null;
-  const spread = () => innerWidth >= 900 && innerWidth > innerHeight * 1.15;
+  const spread = () => { const l = local.get('lw-rd-lay') || 'auto'; return l === '2' ? innerWidth >= 600 : l === '1' ? false : innerWidth >= 900 && innerWidth > innerHeight * 1.15; };
   const first = p => !spread() ? p : p <= 1 ? 1 : (p % 2 === 0 ? p : p - 1);   // spreads: [1], [2,3], [4,5]…
   const pagesAt = s => !spread() ? [s] : s === 1 ? [null, 1] : [s, s + 1 <= R.doc.numPages ? s + 1 : null];
   const nextS = d => { const step = spread() ? (R.s === 1 && d > 0 ? 1 : 2) : 1; return d > 0 ? R.s + step : (spread() && R.s === 2 ? 1 : R.s - step); };
+  // the text block of a page (from the PDF's own text positions), plus a small margin; null = keep the whole page
+  async function bbox(p, n, v) {
+    if (!R) return null; R.bb ||= {}; if (n in R.bb) return R.bb[n];
+    let out = null;
+    try { const tc = await p.getTextContent(); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, k = 0;
+      tc.items.forEach(it => { if (!it.str || !it.str.trim()) return; const t = it.transform, h = Math.hypot(t[2], t[3]) || it.height || 10, r = v.convertToViewportRectangle([t[4], t[5] - h * 0.25, t[4] + (it.width || 0), t[5] + h]); x0 = Math.min(x0, r[0], r[2]); x1 = Math.max(x1, r[0], r[2]); y0 = Math.min(y0, r[1], r[3]); y1 = Math.max(y1, r[1], r[3]); k++; });
+      if (k >= 3) { const px = v.width * 0.045, py = v.height * 0.035; x0 = Math.max(0, x0 - px); y0 = Math.max(0, y0 - py); x1 = Math.min(v.width, x1 + px); y1 = Math.min(v.height, y1 + py);
+        if ((x1 - x0) * (y1 - y0) > v.width * v.height * 0.18) out = [x0, y0, x1, y1]; } } catch (e) {}
+    R.bb[n] = out; return out;
+  }
   async function draw(canvas, n) {
     const ctx = canvas.getContext('2d');
     if (!n) { canvas.width = 10; canvas.height = 10; ctx.clearRect(0, 0, 10, 10); canvas.dataset.blank = '1'; return; }
     delete canvas.dataset.blank;
     if (!R) return; const p = await R.doc.getPage(n), host = canvas.parentElement, v = p.getViewport({ scale: 1 });
-    const sc = Math.min((host.clientWidth - 8) / v.width, (host.clientHeight - 8) / v.height), dpr = Math.min(2.5, devicePixelRatio || 1);
-    const vp = p.getViewport({ scale: sc * dpr });
+    const bx = local.get('lw-rd-crop') === '0' ? null : await bbox(p, n, v);
+    const W = bx ? bx[2] - bx[0] : v.width, H = bx ? bx[3] - bx[1] : v.height;
+    const sc = Math.min((host.clientWidth - 8) / W, (host.clientHeight - 8) / H), dpr = Math.min(3, (devicePixelRatio || 1) * 1.25);
+    const vp = p.getViewport(bx ? { scale: sc * dpr, offsetX: -bx[0] * sc * dpr, offsetY: -bx[1] * sc * dpr } : { scale: sc * dpr });
+    if (bx) { vp.width = W * sc * dpr; vp.height = H * sc * dpr; }
     canvas.width = vp.width; canvas.height = vp.height; canvas.style.width = vp.width / dpr + 'px'; canvas.style.height = vp.height / dpr + 'px';
     await p.render({ canvasContext: ctx, viewport: vp }).promise;
   }
@@ -314,7 +329,7 @@ const Reader = (() => {
     else { const pg = pagesAt(s), leaves = $$('.reader .leaf canvas'); for (let i = 0; i < pg.length; i++) { if (!R) return; await draw(leaves[i], pg[i]); } R.s = s; if (dir) sfx('flip'); after(); }
     if (R) R.busy = false;
   }
-  function after() { const b = X().books[R.id]; b.page = R.s; b.t = Date.now(); LW.save(true); hud(); armCredit(); }
+  function after() { learn(); const b = X().books[R.id]; b.page = R.s; b.t = Date.now(); LW.save(true); hud(); armCredit(); }
   function visiblePages() { return pagesAt(R.s).filter(Boolean); }
   function armCredit() {
     clearTimeout(R.ct);
@@ -331,11 +346,16 @@ const Reader = (() => {
     const l = $('.reader .leaf.l'), r = $('.reader .leaf.r');
     if (r) { l.style.setProperty('--stack', sh(L, -1)); r.style.setProperty('--stack', sh(Rr, 1)); } else l.style.setProperty('--stack', sh(Rr, 1));
   }
+  function speed() { const b = X().books[R.id]; return b.spp || 75; }   // seconds per page (learned)
+  function learn() { const now = Date.now(), dt = (now - (R.lt || now)) / 1000; R.lt = now; if (dt > 8 && dt < 600) { const b = X().books[R.id]; b.spp = Math.round((b.spp || 75) * 0.85 + dt / visiblePages().length * 0.15); } }
+  const mins = n => n < 1 ? '<1 min' : n < 60 ? Math.round(n) + ' min' : Math.floor(n / 60) + ' h ' + Math.round(n % 60) + ' min';
   function hud() {
     const b = X().books[R.id], vp = visiblePages(), pct = Math.round((b.furthest || 0) / R.doc.numPages * 100), ch = chapterAt(Math.max(...vp)), nxt = (R.toc || []).filter(t => t.page > Math.max(...vp)).sort((a, z) => a.page - z.page)[0];
     $('#rdPg').textContent = `${vp.join('–')} / ${R.doc.numPages}`;
     $('#rdPct').textContent = `${pct}% read${R.gained ? ` · +${R.gained} pages this sitting` : ''}`;
-    $('#rdCh').textContent = ch ? `${clip(ch.title, 40)}${nxt ? ` · ${nxt.page - Math.max(...vp)} pages to the next chapter` : ''}` : '';
+    $('#rdCh').textContent = ch ? clip(ch.title, 50) : '';
+    const last = Math.max(...vp), toCh = nxt ? nxt.page - last : null, toEnd = R.doc.numPages - last, sp = speed() / 60;
+    const ft = R.el.querySelector('.rfoot'); if (ft) ft.innerHTML = `<span>${ch ? esc(clip(ch.title, 34)) : esc(clip(b.title, 34))}</span><span>${toCh != null ? `${mins(toCh * sp)} left in chapter` : `${mins(toEnd * sp)} left in book`}</span><span>${vp.join('–')} / ${R.doc.numPages} · ${Math.round(last / R.doc.numPages * 100)}%</span>`;
     $('#rdSl').value = R.s;
     const ahead = Math.min(...vp) > (b.furthest || 0) + 1;
     $('#rdAhead').hidden = !ahead;
@@ -357,9 +377,20 @@ const Reader = (() => {
     m.dataset.k = kind; m.hidden = false;
     if (kind === 'toc') m.innerHTML = `<h4>CHAPTERS</h4>${(R.toc || []).map(t => `<button data-go="${t.page}" style="padding-left:${10 + t.lvl * 14}px" class="${chapterAt(R.s) === t ? 'on' : ''}"><span>${esc(t.title)}</span><small>${t.page}</small></button>`).join('') || '<p class="mut">This PDF has no chapter list inside it. Use bookmarks instead.</p>'}`;
     if (kind === 'marks') m.innerHTML = `<h4>BOOKMARKS</h4>${Object.entries(b.marks || {}).sort((a, z) => +a[0] - +z[0]).map(([p, v]) => `<button data-go="${p}"><span>Page ${p}${v.note ? ' · ' + esc(clip(v.note, 40)) : ''}</span><small>${new Date(v.t).toLocaleDateString()}</small></button>`).join('') || '<p class="mut">No bookmarks yet. Tap 🔖 Mark on a page.</p>'}`;
-    if (kind === 'look') m.innerHTML = `<h4>PAPER</h4><div class="chips" id="rdTh" style="margin:0 0 10px">${['paper', 'sepia', 'night', 'ink'].map(t => `<button class="chip${R.el.classList.contains('t-' + t) ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div><label>Brightness<input type="range" id="rdBr" min="35" max="100" value="${local.get('lw-rd-br') || 100}"></label><label>Warmth<input type="range" id="rdWm" min="0" max="60" value="${local.get('lw-rd-wm') || 0}"></label>`;
+    if (kind === 'find') { m.innerHTML = `<h4>SEARCH THE BOOK</h4><input class="inp" id="rdQ" placeholder="A word or a line…" style="margin:0 0 8px"><div id="rdQr"></div>`; const q = m.querySelector('#rdQ'); setTimeout(() => q.focus(), 30); q.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') find(q.value.trim()); }; }
+    if (kind === 'look') m.innerHTML = `<h4>PAPER</h4><div class="chips" id="rdTh" style="margin:0 0 10px">${['paper', 'sepia', 'night', 'ink'].map(t => `<button class="chip${R.el.classList.contains('t-' + t) ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div><label>Brightness<input type="range" id="rdBr" min="35" max="100" value="${local.get('lw-rd-br') || 100}"></label><label class="row2"><input type="checkbox" id="rdCrop" ${local.get('lw-rd-crop') === '0' ? '' : 'checked'}> Crop page margins (bigger text)</label><h4>PAGES</h4><div class="chips" id="rdLay" style="margin:0 0 10px">${[['auto', 'Auto'], ['1', 'One page'], ['2', 'Two pages']].map(([k, l]) => `<button class="chip${(local.get('lw-rd-lay') || 'auto') === k ? ' on' : ''}" data-lay="${k}">${l}</button>`).join('')}</div><label>Warmth<input type="range" id="rdWm" min="0" max="60" value="${local.get('lw-rd-wm') || 0}"></label>`;
     m.onclick = e => { const g = e.target.closest('[data-go]'); if (g) { m.hidden = true; show(+g.dataset.go, 0); return; } const t = e.target.closest('[data-th]'); if (t) { local.set('lw-rd-theme', t.dataset.th); R.el.className = R.el.className.replace(/\bt-\w+/, 't-' + t.dataset.th); m.querySelectorAll('[data-th]').forEach(c => c.classList.toggle('on', c === t)); } };
+    const cr = m.querySelector('#rdCrop'); if (cr) cr.onchange = () => { local.set('lw-rd-crop', cr.checked ? '1' : '0'); R.bb = {}; show(R.s, 0); };
+    const ly = m.querySelector('#rdLay'); if (ly) ly.onclick = e => { const b2 = e.target.closest('[data-lay]'); if (!b2) return; local.set('lw-rd-lay', b2.dataset.lay); const id = R.id; close(); open(id); };
     const br = m.querySelector('#rdBr'); if (br) { br.oninput = () => { local.set('lw-rd-br', br.value); light(); }; m.querySelector('#rdWm').oninput = e => { local.set('lw-rd-wm', e.target.value); light(); } }
+  }
+  async function find(q) {
+    const out = R.el.querySelector('#rdQr'); if (!q || q.length < 2) return; out.innerHTML = '<p class="mut">Searching…</p>';
+    R.txt ||= {}; const hits = [], ql = q.toLowerCase();
+    for (let n = 1; n <= R.doc.numPages && hits.length < 60; n++) { if (!R) return; if (!(n in R.txt)) { try { const p = await R.doc.getPage(n); R.txt[n] = (await p.getTextContent()).items.map(i => i.str).join(' ').replace(/\s+/g, ' '); } catch (e) { R.txt[n] = ''; } }
+      const t = R.txt[n], i = t.toLowerCase().indexOf(ql); if (i >= 0) hits.push({ n, s: t.slice(Math.max(0, i - 40), i + q.length + 50) });
+      if (n % 25 === 0) out.innerHTML = `<p class="mut">Searching… page ${n} / ${R.doc.numPages}</p>`; }
+    out.innerHTML = hits.map(h => `<button data-go="${h.n}"><span>…${esc(h.s).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), x => `<mark>${x}</mark>`)}…</span><small>p.${h.n}</small></button>`).join('') || '<p class="mut">No match.</p>';
   }
   function light() { if (!R) return; R.el.style.setProperty('--dim', String(1 - (+(local.get('lw-rd-br') || 100)) / 100)); R.el.style.setProperty('--warm', String((+(local.get('lw-rd-wm') || 0)) / 100)); }
   async function open(id) {
@@ -368,10 +399,10 @@ const Reader = (() => {
     const lib = await pdfLib();
     const doc = await lib.getDocument({ data: buf.slice(0) }).promise;
     const theme = local.get('lw-rd-theme') || 'paper';
-    const el = document.createElement('div'); el.className = 'reader t-' + theme;
-    el.innerHTML = `<div class="rtop"><button class="btn sm" id="rdX">✕</button><b class="rtt">${esc(clip(b.title, 60))}</b><span id="rdPg" class="mut"></span><span id="rdPct" class="mut"></span><span class="sp"></span><button class="btn sm" data-rm="toc">☰ Chapters</button><button class="btn sm" data-rm="marks">🔖 List</button><button class="btn sm" id="rdMark">🔖 Mark</button><button class="btn sm" id="rdQuote">❝ Quote</button><button class="btn sm" data-rm="look">Aa</button></div>
+    const el = document.createElement('div'); el.className = 'reader ebook t-' + theme;
+    el.innerHTML = `<div class="rtop"><button class="btn sm" id="rdX">✕</button><b class="rtt">${esc(clip(b.title, 60))}</b><span id="rdPg" class="mut"></span><span id="rdPct" class="mut"></span><span class="sp"></span><button class="btn sm" data-rm="toc">☰ Chapters</button><button class="btn sm" data-rm="marks">🔖 List</button><button class="btn sm" id="rdMark">🔖 Mark</button><button class="btn sm" id="rdQuote">❝ Quote</button><button class="btn sm" data-rm="find">🔍</button><button class="btn sm" data-rm="look">Aa</button></div>
       <div class="rmenu" hidden></div>
-      <div class="desk"><div class="bookv${spread() ? '' : ' single'}"><div class="leaf l"><canvas></canvas><i class="grain"></i><i class="curve"></i></div>${spread() ? '<div class="leaf r"><canvas></canvas><i class="grain"></i><i class="curve"></i><i class="ribbon"></i></div>' : ''}<div class="spine"></div><div class="flip" hidden><div class="ff"></div><div class="fb"></div></div><button class="tz tl" aria-label="Previous page"></button><button class="tz tm" aria-label="Show controls"></button><button class="tz tr" aria-label="Next page"></button></div><i class="rdim"></i></div>
+      <div class="desk"><div class="bookv${spread() ? '' : ' single'}"><div class="leaf l"><canvas></canvas><i class="grain"></i><i class="curve"></i></div>${spread() ? '<div class="leaf r"><canvas></canvas><i class="grain"></i><i class="curve"></i><i class="ribbon"></i></div>' : ''}<div class="spine"></div><div class="flip" hidden><div class="ff"></div><div class="fb"></div></div><button class="tz tl" aria-label="Previous page"></button><button class="tz tm" aria-label="Show controls"></button><button class="tz tr" aria-label="Next page"></button></div><i class="rdim"></i></div><button class="rpill" id="rdHud" aria-label="Show controls">☰</button><div class="rfoot"></div>
       <div class="rbot"><button class="btn sm" id="rdP">◀</button><div class="rsl"><small id="rdCh"></small><input type="range" id="rdSl" min="1" max="${doc.numPages}" value="1"></div><button class="btn sm" id="rdN">▶</button><button class="btn sm go" id="rdAhead" hidden title="Pages ahead of your progress don't earn XP">I've read up to here</button></div>`;
     if (!spread()) el.querySelector('.leaf.l').insertAdjacentHTML('beforeend', '<i class="ribbon"></i>');
     document.body.append(el);
@@ -379,6 +410,7 @@ const Reader = (() => {
     light();
     try { R.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     el.querySelector('#rdX').onclick = close;
+    el.querySelector('#rdHud').onclick = e => { e.stopPropagation(); el.classList.toggle('calm'); if (!el.classList.contains('calm')) poke(); };
     el.querySelector('.tl').onclick = () => turn(-1);
     el.querySelector('.tr').onclick = () => turn(1);
     el.querySelector('.tm').onclick = () => { el.classList.toggle('calm'); if (!el.classList.contains('calm')) poke(); };
@@ -405,7 +437,7 @@ const Reader = (() => {
   }
   function turn(d) { if (!R || R.busy) return; R.act = Date.now(); const ns = nextS(d); if (ns < 1 || ns > R.doc.numPages) return; show(ns, d); }
   function close() { if (!R) return; clearTimeout(R.ct); clearTimeout(R.calm); clearInterval(R.tick); try { R.wake && R.wake.release(); } catch (e) {} try { R.doc.destroy(); } catch (e) {} R.el.remove(); const g = R.gained; R = null; LW.reader = { state: null }; LW.save(); if (g) LW.toast(`READ +${g} XP · ${g} new pages`); if (O.onOp('library')) PAGES().library.r($('#opBody')); }
-  addEventListener('keydown', e => { if (!R) return; R.act = Date.now(); if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); } if (e.key === 'Escape') close(); }, true);
+  addEventListener('keydown', e => { if (!R || (e.target.matches && e.target.matches('input,textarea,select'))) return; R.act = Date.now(); if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); } if (e.key === 'Escape') { if (R.el.querySelector('.rmenu:not([hidden])')) R.el.querySelector('.rmenu').hidden = true; else close(); } if (e.key === 'h' || e.key === 'H' || e.key === 'Enter') { e.preventDefault(); R.el.classList.toggle('calm'); if (!R.el.classList.contains('calm')) poke(); } }, true);
   addEventListener('resize', () => { if (R && !R.busy) { const el = R.el; const want = spread(); if (!!el.querySelector('.leaf.r') !== want) { const id = R.id; close(); open(id); } else show(R.s, 0); } });
   return { open, get on() { return !!R; } };
 })();

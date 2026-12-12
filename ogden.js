@@ -18,9 +18,9 @@ const LAY = {
   3: { p: [[300, 0], [372, -9], [372, 9]], e: [[-1, 0], [0, 1], [0, 2]] },
   4: { p: [[300, 0], [368, -10], [368, 10], [436, -12]], e: [[-1, 0], [0, 1], [0, 2], [1, 3]] },
   5: { p: [[300, 0], [368, -10], [368, 10], [436, -13], [436, 13]], e: [[-1, 0], [0, 1], [0, 2], [1, 3], [2, 4]] },
-  6: { p: [[300, 0], [368, -10], [368, 10], [436, -14], [436, 14], [444, 0]], e: [[-1, 0], [0, 1], [0, 2], [1, 3], [2, 4], [0, 5]] },
-  7: { p: [[300, 0], [370, -11], [372, 0], [370, 11], [442, -14], [448, 0], [442, 14]], e: [[-1, 0], [0, 1], [0, 2], [0, 3], [1, 4], [2, 5], [3, 6]] },
-  8: { p: [[300, -6], [300, 6], [370, -12], [372, 0], [370, 12], [442, -15], [448, 0], [442, 15]], e: [[-1, 0], [-1, 1], [0, 2], [0, 3], [1, 4], [2, 5], [3, 6], [4, 7]] }
+  6: { p: [[300, 0], [368, -10], [368, 10], [432, -14], [432, 14], [436, 0]], e: [[-1, 0], [0, 1], [0, 2], [1, 3], [2, 4], [0, 5]] },
+  7: { p: [[296, 0], [364, -11], [366, 0], [364, 11], [430, -14], [436, 0], [430, 14]], e: [[-1, 0], [0, 1], [0, 2], [0, 3], [1, 4], [2, 5], [3, 6]] },
+  8: { p: [[296, -6], [296, 6], [364, -12], [366, 0], [364, 12], [430, -15], [436, 0], [430, 15]], e: [[-1, 0], [-1, 1], [0, 2], [0, 3], [1, 4], [2, 5], [3, 6], [4, 7]] }
 };
 const P = d => `<path class="ic" d="${d}"/>`;
 const ICON = {
@@ -161,5 +161,9 @@ document.addEventListener('keydown', e => {
 });
 // leaving Base always comes back zoomed-out
 new MutationObserver(() => { if (!O.onOp('oghome')) ZOOM = null; }).observe($('#v-op'), { attributes: true, attributeFilter: ['class'] });
-LW.den = { render: host => { ZOOM = null; render(host); }, redraw };
+let sig = '';
+const stamp = () => { try { const x = X(), T = today(); return JSON.stringify([x.hlog && x.hlog[T], Object.keys(x.tasks || {}).length, O.sessOn(T, () => true).length, Object.values(x.tasks || {}).map(t => (t.t || 0)).reduce((a, b) => Math.max(a, b), 0)]); } catch (e) { return ''; } };
+setInterval(() => { if (!$('#ogDen') || !O.onOp('oghome') || document.hidden || document.querySelector('.lkmodal,.ogsheet,.ddsheet,.sprint')) return; const s2 = stamp(); if (s2 !== sig) { sig = s2; redraw(); } }, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('#ogDen') && O.onOp('oghome')) { sig = stamp(); redraw(); } });
+LW.den = { render: host => { ZOOM = null; sig = stamp(); render(host); }, redraw };
 }

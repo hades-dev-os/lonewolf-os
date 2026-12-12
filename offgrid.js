@@ -51,7 +51,7 @@ function rail() {
   const r = $('.rail'); if (!r) return;
   if (!r.querySelector('.ogt')) { const anchor = r.querySelector('.tab[data-v="rig"]') || r.lastElementChild; anchor.insertAdjacentHTML('beforebegin', OGTABS.map(([k, ic, n, s]) => `<button class="tab ogt" data-og="${k}">${ic}<span>${n}<small>${s}</small></span></button>`).join('')); }
   const cur = O.CUR && $('.view.on') && $('.view.on').id === 'v-op' ? O.CUR.id : '';
-  $$('.rail .ogt').forEach(b => b.classList.toggle('on', b.dataset.og === cur)); const bk = $('#opBack'); if (bk) bk.textContent = side() === 'og' ? (cur === 'oghome' ? '◂ UNI' : '◂ Base') : '◂ Network';
+  $$('.rail .ogt').forEach(b => b.classList.toggle('on', b.dataset.og === cur)); const bk = $('#opBack'); if (bk) { bk.textContent = side() === 'og' ? '◂ Base' : '◂ Network'; bk.style.visibility = side() === 'og' && cur === 'oghome' ? 'hidden' : ''; }
 }
 document.addEventListener('click', e => { const b = e.target.closest('.rail .ogt'); if (b) { O.open(b.dataset.og); sfx('click'); setTimeout(rail, 30); } });
 setInterval(() => { if (!$('#sideBtn')) paintSwitch(); if (side() === 'og') rail(); }, 1500);
@@ -61,9 +61,44 @@ LW.on('ready', () => { const ob = $('#opBody'); if (ob) new MutationObserver(() 
 // =====================================================================
 // 2. CORRUPTED: the rot reacts to your discipline (last 7 days of habits)
 // =====================================================================
+// ---------- fun: the evening rot, the daily contract, the purge ----------
+function rotMsg(integ, hs, T) {
+  const left = hs.filter(h => !hState(h, T).done && !hState(h, T).excused).length, hr = new Date().getHours();
+  if (!left && hs.length) return '☣ Today is clean. Every habit ticked. The rot can\'t touch you.';
+  if (hr >= 18) return `⚠ ROT RISING · ${left} habit${left > 1 ? 's' : ''} still open. After 6 PM every unticked habit eats your integrity until midnight.`;
+  return integ >= 85 ? `Clean signal. ${left} habit${left > 1 ? 's' : ''} left today.` : integ >= 60 ? `Minor corruption detected. ${left} habit${left > 1 ? 's' : ''} left: tick them to purge it.` : `Heavy corruption. ${left} habit${left > 1 ? 's' : ''} left. Purge it today.`;
+}
+// three targets a day, picked from the date (same on every device); all three = +40 XP bounty
+function contract(T) {
+  let seed = [...T].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); const rnd = n => { seed = (seed * 1103515245 + 12345) >>> 0; return seed % n; };
+  const sp = split()[wd(T)] || 'Rest', gym = !/rest/i.test(sp), pool = [
+    { k: 'read', n: [15, 20, 30][rnd(3)], l: n => `Read ${n} pages`, v: () => metric('read', T) },
+    { k: 'write', n: [150, 250, 400][rnd(3)], l: n => `Write ${n} words`, v: () => metric('write', T) },
+    gym ? { k: 'gym', n: 1, l: () => `Train: ${sp}`, v: () => metric('gym', T) } : { k: 'drop', n: 1, l: () => 'Drop one idea (◆)', v: () => O.live(X().drops || {}).filter(([, d]) => O.dkey(new Date(d.t)) === T).length },
+    { k: 'build', n: 1, l: () => 'Work on a build', v: () => O.live(X().shop || {}).filter(([, p]) => (p.days || {})[T]).length },
+    { k: 'tasks', n: 2, l: n => `Finish ${n} tasks`, v: () => tasksOn(T, 'og').filter(t => isDone(t, T)).length },
+    { k: 'habits', n: 1, l: () => 'Tick every habit', v: () => { const hs = habitsFor(T, 'og').filter(h => hState(h, T).sched && !hState(h, T).excused); return hs.length && hs.every(h => hState(h, T).done) ? 1 : 0; } }];
+  const pick = []; pick.push(pool[2]); while (pick.length < 3) { const c = pool[[0, 1, 3, 4, 5][rnd(5)]]; if (!pick.includes(c)) pick.push(c); }
+  return pick.map(c => ({ k: c.k, n: c.n, label: c.l(c.n), v: Math.min(c.n, c.v()) }));
+}
+function contractHTML(T) {
+  const c = contract(T), done = c.filter(x => x.v >= x.n).length, paid = (G().paid || {})[T];
+  return `<div class="ogctr${done === 3 ? ' full' : ''}"><b>📜 TODAY'S CONTRACT · ${done}/3${paid ? ' · +40 XP PAID' : ' · bounty +40 XP'}</b><div>${c.map(x => `<span class="${x.v >= x.n ? 'ok' : ''}"><i style="--p:${Math.round(x.v / x.n * 100)}%"></i>${x.v >= x.n ? '✓ ' : ''}${esc(x.label)}${x.n > 1 ? ` <small>${x.v}/${x.n}</small>` : ''}</span>`).join('')}</div></div>`;
+}
+function payContract(T) { const c = contract(T), g = G(); if (c.every(x => x.v >= x.n) && !(g.paid ||= {})[T]) { g.paid[T] = 1; g.t = Date.now(); O.addT('life', 40, '📜 CONTRACT COMPLETE'); sfx('rankup'); LW.toast('📜 Contract complete · +40 XP'); } }
+// every habit ticked today → the screen heals itself
+function purgeCheck(T) {
+  T = T || today(); if (side() !== 'og' || local.get('lw-purge') === T) return; const hs = habitsFor(T, 'og').filter(h => hState(h, T).sched && !hState(h, T).excused);
+  if (!hs.length || !hs.every(h => hState(h, T).done)) return; local.set('lw-purge', T);
+  const el = document.createElement('div'); el.className = 'ogpurge'; el.innerHTML = '<canvas></canvas><div><small>ALL HABITS TICKED</small><h2>SIGNAL CLEAN</h2><p>The rot is purged for today.</p></div>'; document.body.append(el); sfx('breach');
+  const c = el.querySelector('canvas'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight; const cols = Math.ceil(c.width / 16), y = Array(cols).fill(0).map(() => Math.random() * -40), t0 = performance.now();
+  const f = now => { const k = (now - t0) / 2600; if (k > 1 || !el.isConnected) { el.classList.add('out'); setTimeout(() => el.remove(), 500); return; } x.fillStyle = 'rgba(0,8,0,.18)'; x.fillRect(0, 0, c.width, c.height); x.font = '14px JetBrains Mono, monospace';
+    for (let i = 0; i < cols; i++) { x.fillStyle = Math.random() < k ? '#39ff14' : '#ff2a3c'; x.fillText(Math.random() < .5 ? '0' : '1', i * 16, y[i] * 16); y[i] = y[i] * 16 > c.height ? 0 : y[i] + 1; } requestAnimationFrame(f); };
+  requestAnimationFrame(f); el.onclick = () => el.remove(); pixels(0);
+}
 function integrity() {
   const days = O.daysBack(7).filter(d => d < today()).slice(-6).concat([today()]); let want = 0, got = 0;
-  days.forEach(d => habitsFor(d, 'og').forEach(h => { const st = hState(h, d); if (st.sched && !st.excused) { if (d === today()) { if (st.done) { want += 0.5; got += 0.5; } } else { want += 1; got += st.done ? 1 : 0; } } }));
+  days.forEach(d => habitsFor(d, 'og').forEach(h => { const st = hState(h, d); if (st.sched && !st.excused) { if (d === today()) { const h2 = new Date(), late = Math.max(0, (h2.getHours() + h2.getMinutes() / 60 - 18) / 6); if (st.done) { want += 0.5; got += 0.5; } else if (late > 0) want += late; } else { want += 1; got += st.done ? 1 : 0; } } }));
   return want ? Math.round(got / want * 100) : 100;
 }
 function rot() {
@@ -358,7 +393,7 @@ O.page('oghome', 'OFF-GRID', '', body => {
   const wordsT = metric('write', T), wGoal = +(X().inkGoal || 500), proj = O.live(X().shop || {}).map(([id, p]) => Object.assign({ id }, p)).filter(p => p.stage !== 'working' && p.stage !== 'idea' && !p.archived).sort((a, c) => (c.u || c.t || 0) - (a.u || a.t || 0))[0];
   const left = V.end ? Math.ceil((new Date(V.end + 'T00:00') - new Date(T + 'T00:00')) / 864e5) : null;
   const list = low ? ts.filter(t => t.easy || /\b(read|walk|water|plan|tidy|clean)\b/i.test(t.title)) : ts;
-  body.innerHTML = `<div class="oghero"><canvas id="ogWolf"></canvas><div class="ogh-t"><small>${esc(DOWL[wd(T)].toUpperCase())} · ${nice(T).toUpperCase()}${left != null ? ` · UNI RESTARTS IN ${left}D` : ''}</small><h1 class="glitch" data-t="OFF-GRID">OFF-GRID</h1><div class="integ"><span>SYSTEM INTEGRITY</span><b>${integ}%</b><i style="--p:${integ}%"></i></div><p class="mut">${integ >= 85 ? 'Clean signal. Keep it that way.' : integ >= 60 ? 'Minor corruption detected. Tick your habits to purge it.' : 'Heavy corruption. The rot spreads when you skip. Purge it today.'}</p></div></div>
+  body.innerHTML = `<div class="oghero"><canvas id="ogWolf"></canvas><div class="ogh-t"><small>${esc(DOWL[wd(T)].toUpperCase())} · ${nice(T).toUpperCase()}${left != null ? ` · UNI RESTARTS IN ${left}D` : ''}</small><h1 class="glitch" data-t="OFF-GRID">OFF-GRID</h1><div class="integ"><span>SYSTEM INTEGRITY</span><b>${integ}%</b><i style="--p:${integ}%"></i></div><p class="mut">${rotMsg(integ, hs, T)}</p>${contractHTML(T)}</div></div>
   <div class="denh"><b>THE DEN</b><small>every part of your break, one wheel · tap a segment</small></div><div id="ogDen"></div>
   <div class="row2 ogfoot"><button class="btn sm" data-ogo="drop">◆ Dead drop</button><button class="btn sm" data-ogo="ogwrap">📼 Week wrapped</button><button class="btn sm" data-ogo="ognotify">🔔 Notifications</button><button class="btn sm" data-ogside="uni">🟣 Back to UNI</button></div>`;
   const cv = $('#ogWolf'); if (cv) heroStop = binaryWolf(cv, { scale: 0.86 });
@@ -408,7 +443,8 @@ setInterval(() => { const n = new Date(); if (n.getHours() === 21 && local.get('
 // =====================================================================
 // boot + refresh
 // =====================================================================
-function refresh() { rot(); if (O.onOp('oghome')) O.PAGES.oghome.r($('#opBody')); else if (O.onOp('plan')) paintPlan(); else if (O.onOp('oghabits')) O.PAGES.oghabits.r($('#opBody')); const pt = $('.ogsheet #ptList'); if (pt) { const N = addDays(today(), 1); pt.innerHTML = tasksOn(N).map(t => taskRow(t, N)).join(''); } }
+setInterval(() => { if (side() === 'og' && !document.hidden) { try { payContract(today()); purgeCheck(); } catch (e) {} } }, 10000);
+function refresh() { try { payContract(today()); purgeCheck(); } catch (e) {} rot(); if (O.onOp('oghome')) O.PAGES.oghome.r($('#opBody')); else if (O.onOp('plan')) paintPlan(); else if (O.onOp('oghabits')) O.PAGES.oghabits.r($('#opBody')); const pt = $('.ogsheet #ptList'); if (pt) { const N = addDays(today(), 1); pt.innerHTML = tasksOn(N).map(t => taskRow(t, N)).join(''); } }
 function seedHabits() { const g = G(); if (g.hpre) return; if (!O.live(X().habits).length) { PRESET.forEach((p, i) => { X().habits[O.uid()] = Object.assign({ t: Date.now(), t0: Date.now() + i, ord: i, from: today() }, p); }); } g.hpre = 1; g.t = Date.now(); LW.save(); }
 // two devices can each create the same habits before they sync: merge copies with the same name into one
 function dedupeHabits() {
