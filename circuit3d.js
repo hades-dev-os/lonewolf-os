@@ -1,0 +1,152 @@
+// LONEWOLF OS · CERBERUS 3D circuit view (v5.0) · ES module, loaded only when you open a design
+// Everything here is drawn from plain shapes (no downloaded models): boards, breadboard, parts, jumper wires.
+// Interactive: orbit / zoom / pan, hover + tap any part or wire, blueprint mode, exploded view, simulation.
+import * as THREE from './libs/three/three.module.min.js';
+import { OrbitControls } from './libs/three/OrbitControls.js';
+
+const C = LW.circuit;
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.55, metalness: 0.05 }, o));
+const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+const cyl = (r1, r2, h, m, seg = 20) => new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m);
+function label(text, { size = 3.2, color = '#e8ffe0', bg = 'rgba(0,0,0,.65)' } = {}) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), fs = 48; x.font = `600 ${fs}px JetBrains Mono, monospace`; const w = Math.ceil(x.measureText(text).width) + 28; c.width = w; c.height = fs + 22;
+  x.font = `600 ${fs}px JetBrains Mono, monospace`; x.fillStyle = bg; x.beginPath(); x.roundRect ? x.roundRect(0, 0, w, c.height, 14) : x.rect(0, 0, w, c.height); x.fill(); x.fillStyle = color; x.textBaseline = 'middle'; x.fillText(text, 14, c.height / 2 + 2);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(size * w / c.height, size, 1); s.renderOrder = 10; return s;
+}
+const legs = (g, pts, color = 0xbfc4c8) => pts.forEach(([x1, z1, x2, z2, h]) => { const a = new THREE.Vector3(x1, 8.6, z1), b = new THREE.Vector3(x2, h, z2), m = cyl(0.25, 0.25, a.distanceTo(b), mat(color, { metalness: .8, roughness: .3 }), 6); m.position.copy(a).add(b).multiplyScalar(.5); m.lookAt(b); m.rotateX(Math.PI / 2); g.add(m); });
+
+// ---------------------------------------------------------------- builders (one per part type)
+function buildBoard(p, d) {
+  const B = C.BOARDS[p.key], g = new THREE.Group(), w = B.w, l = B.l;
+  g.add(at(box(w, 1.6, l, mat(B.color)), 0, 2.4, 0));
+  if (p.key === 'uno') { const ic = box(8, 3, 35, mat(0x111111)); ic.position.set(-2, 4.5, 4); g.add(ic); const usb = box(12, 11, 16, mat(0xb8bcc2, { metalness: .8 })); usb.position.set(-w / 2 + 6, 8, -l / 2 + 8); g.add(usb); }
+  else { const sh = box(w * 0.62, 3, 16, mat(0xc9ced4, { metalness: .9, roughness: .25 })); sh.position.set(0, 4.6, -l / 2 + 13); g.add(sh); const ant = box(w * 0.62, 0.6, 6, mat(0x0c2a5a)); ant.position.set(0, 3.5, -l / 2 + 3); g.add(ant); const usb = box(8, 3, 6, mat(0xb8bcc2, { metalness: .8 })); usb.position.set(0, 4.3, l / 2 - 2.5); g.add(usb); const chip = box(5, 1.5, 5, mat(0x111111)); chip.position.set(0, 3.9, 8); g.add(chip); }
+  // headers
+  const pinM = mat(0xd4af37, { metalness: .9, roughness: .3 }), hdrM = mat(0x0a0a0a);
+  [[B.right, 1], [B.left, -1]].forEach(([list, side]) => { const hx = side * (w / 2 - 1.6), n = list.length; const h = box(2.4, 2.4, n * 2.54, hdrM); h.position.set(hx, 4.2, 0); g.add(h);
+    list.forEach((name, i) => { const pin = box(0.64, 3, 0.64, pinM); pin.position.set(hx, 5.6, -(n - 1) * 1.27 + i * 2.54); g.add(pin); }); });
+  // labels for the pins this design uses
+  const used = new Set(d.wires.flatMap(wr => [wr.a, wr.b]).filter(e => e.part === 'board').map(e => e.pin)), done = new Set();
+  [[B.right, 1], [B.left, -1]].forEach(([list, side]) => list.forEach((name, i) => { if (!used.has(name) || done.has(name)) return; done.add(name); const s = label(name, { size: 2.6, color: /GND/.test(name) ? '#cfcfcf' : /3V3|VIN|5V/.test(name) ? '#ff8a6a' : '#7cff4f' }); s.position.set(side * (w / 2 + 6), 7, -(list.length - 1) * 1.27 + i * 2.54); g.add(s); s.userData.pinLabel = 1; }));
+  const nm = label(B.short, { size: 3, color: '#ffffff', bg: 'rgba(0,0,0,0)' }); nm.position.set(0, 3.4, 2); nm.material.depthTest = true; g.add(nm);
+  return g;
+}
+function buildBreadboard(p) {
+  const g = new THREE.Group(), w = p.w, dpt = p.d;
+  g.add(at(box(w, 8.5, dpt, mat(0xf2f0ea, { roughness: .8 })), 0, 4.25, 0));
+  const groove = box(w - 2, 0.6, 2.2, mat(0xd8d4ca)); groove.position.set(0, 8.4, (p.rails ? -dpt / 2 + 10.5 : -dpt / 2 + 3.5) + 4 * 2.54 + 1.27 + 3.81); g.add(groove);
+  // holes (instanced for speed)
+  const hole = new THREE.BoxGeometry(1.1, 0.3, 1.1), hm = new THREE.MeshBasicMaterial({ color: 0x262626 }), spots = [];
+  for (let c = 0; c < p.cols; c++) for (let r = 0; r < 10; r++) { const [x, z] = p.hole(c, r); spots.push([x, z]); }
+  if (p.rails) ['top', 'bot'].forEach(wh => ['-', '+'].forEach(sg => { for (let c = 0; c < p.cols; c++) if (c % 6 !== 5) spots.push([p.holeX(c), p.railZ(wh, sg)]); }));
+  const inst = new THREE.InstancedMesh(hole, hm, spots.length), m4 = new THREE.Matrix4(); spots.forEach(([x, z], i) => { m4.makeTranslation(x, 8.55, z); inst.setMatrixAt(i, m4); }); g.add(inst);
+  if (p.rails) ['top', 'bot'].forEach(wh => { [['-', 0x2a6bff], ['+', 0xe0302f]].forEach(([sg, col]) => { const z = p.railZ(wh, sg), off = (wh === 'top' ? -1 : 1) * (sg === '-' ? -1.6 : 1.6) * (wh === 'top' ? 1 : 1); const ln = box(w - 6, 0.15, 0.35, new THREE.MeshBasicMaterial({ color: col })); ln.position.set(0, 8.56, z + (sg === '+' ? (wh === 'top' ? 1.6 : -1.6) : (wh === 'top' ? -1.6 : 1.6))); g.add(ln); }); });
+  return g;
+}
+function buildLED(p, d) { const g = new THREE.Group(), L = p.legs, col = new THREE.Color(p.color || '#ff2a2a');
+  const body = cyl(2.5, 2.5, 5.4, mat(col, { transparent: true, opacity: .78, emissive: col, emissiveIntensity: .08 })); body.position.set((L.A.x + L.K.x) / 2, 15.5, L.A.z); g.add(body); const dome = new THREE.Mesh(new THREE.SphereGeometry(2.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), body.material); dome.position.set(body.position.x, 18.2, L.A.z); g.add(dome); const rim = cyl(2.9, 2.9, 1, body.material); rim.position.set(body.position.x, 13.2, L.A.z); g.add(rim);
+  legs(g, [[L.A.x, L.A.z, body.position.x - .8, L.A.z, 12.8], [L.K.x, L.K.z, body.position.x + .8, L.K.z, 12.8]]);
+  // resistor
+  const rx = (L.R1.x + L.R2.x) / 2, rz = L.R1.z, rb = cyl(1.1, 1.1, 6.5, mat(0xd9c39a), 14); rb.rotation.z = Math.PI / 2; rb.position.set(rx, 11, rz); g.add(rb);
+  const bands = p.res === 220 ? [0xe0302f, 0xe0302f, 0x6b3a1e] : p.res === 330 ? [0xff8800, 0xff8800, 0x6b3a1e] : p.res === 150 ? [0x6b3a1e, 0x2ecc40, 0x6b3a1e] : [0x6b3a1e, 0x111111, 0x6b3a1e];
+  [...bands, 0xd4af37].forEach((c, i) => { const b = cyl(1.15, 1.15, .55, mat(c), 14); b.rotation.z = Math.PI / 2; b.position.set(rx - 2 + i * 1.3, 11, rz); g.add(b); });
+  legs(g, [[L.R1.x, rz, rx - 3.2, rz, 11], [L.R2.x, rz, rx + 3.2, rz, 11]]);
+  g.userData.glow = body; return g; }
+function buildButton(p) { const g = new THREE.Group(), L = p.legs, cx = (L.A.x + L.B.x) / 2, cz = (L.A.z + L.C.z) / 2; const b = box(6.4, 3.5, 6.4, mat(0x222222)); b.position.set(cx, 10.4, cz); g.add(b); const k = cyl(1.8, 1.8, 1.6, mat(0x111111)); k.position.set(cx, 12.9, cz); g.add(k); g.userData.press = k; return g; }
+function buildBuzzer(p) { const g = new THREE.Group(), L = p.legs, cx = (L.P.x + L.N.x) / 2; const b = cyl(6, 6, 9, mat(0x111111), 28); b.position.set(cx, 13.2, L.P.z); g.add(b); const t = cyl(1, 1, .3, mat(0x333333)); t.position.set(cx, 17.8, L.P.z); g.add(t); const s = label('+', { size: 2.4 }); s.position.set(L.P.x, 19, L.P.z); g.add(s); return g; }
+function buildPot(p) { const g = new THREE.Group(), L = p.legs; const b = box(10, 6, 9.5, mat(0x1f5fbf)); b.position.set(L.W.x, 12, L.W.z + 3); g.add(b); const k = cyl(3, 3, 6, mat(0xdddddd)); k.position.set(L.W.x, 18, L.W.z + 3); g.add(k); g.userData.knob = k; return g; }
+function pcb(p, color, h = 1.6) { const g = new THREE.Group(); const b = box(p.w, h, p.l, mat(color)); b.position.y = h / 2 + 1; g.add(b); return g; }
+function hdrRow(g, p, n, facing, y = 3.2) { const hm = mat(0x0a0a0a), pm = mat(0xd4af37, { metalness: .9 }); const h = box(n * 2.54, 2.4, 2.4, hm); h.position.set(0, y, facing * (p.l / 2 - 2)); g.add(h); for (let i = 0; i < n; i++) { const q = box(.64, 4.5, .64, pm); q.position.set(-(n - 1) * 1.27 + i * 2.54, y + 1.6, facing * (p.l / 2 - 2)); g.add(q); } }
+function buildL298N(p) { const g = pcb(p, 0xb3171d); for (let i = 0; i < 9; i++) { const f = box(1.2, 16, 18, mat(0x111111, { metalness: .6 })); f.position.set(-10 + i * 2.5, 10.5, -4); g.add(f); } const ch = box(15, 9, 4, mat(0x222222)); ch.position.set(0, 6, 6); g.add(ch);
+  [[-p.w / 2 + 3.5, -6, 2], [p.w / 2 - 3.5, -6, 2], [-3, p.l / 2 - 3.5, 3]].forEach(([x, z, n], k) => { const t = box(k < 2 ? 7 : 15, 9, k < 2 ? 10 : 7, mat(0x1b5fd6)); t.position.set(k < 2 ? x : -3, 5.5, k < 2 ? -3.5 : z); g.add(t); });
+  hdrRow(g, p, 6, -1); const cap = cyl(3, 3, 9, mat(0x1d1d6b)); cap.position.set(14, 6.5, 12); g.add(cap); return g; }
+function buildRelay(p) { const g = pcb(p, 0x0b4a8c); for (let i = 0; i < p.chan; i++) { const x = -p.w / 2 + 10 + i * ((p.w - 14) / Math.max(1, p.chan)) + 2; const r = box(10, 15, 19, mat(0x1f6fe0)); r.position.set(x, 10, -4); g.add(r); const t = box(10, 9, 7, mat(0x1b5fd6)); t.position.set(x, 5.5, -p.l / 2 + 4); g.add(t); const led = cyl(.9, .9, 1, mat(0x330000, { emissive: 0xff0000, emissiveIntensity: 0 })); led.position.set(x, 3, 12); g.add(led); (g.userData.leds ||= []).push(led); } hdrRow(g, p, p.chan + 2, 1); return g; }
+function buildULN(p) { const g = pcb(p, 0x1d6b2f); const ic = box(7, 3, 19, mat(0x111111)); ic.position.set(-6, 3.5, 0); g.add(ic); const s = box(13, 7, 6, mat(0xf2f2f2)); s.position.set(p.w / 2 - 9, 5, p.l / 2 - 4); g.add(s); for (let i = 0; i < 4; i++) { const l = cyl(1, 1, 1.4, mat(0x330000, { emissive: 0xff0000, emissiveIntensity: 0 })); l.position.set(6 + (i % 2) * 4, 3.2, -6 + Math.floor(i / 2) * 4); g.add(l); (g.userData.leds ||= []).push(l); } hdrRow(g, p, 6, -1); return g; }
+function buildServo(p) { const g = new THREE.Group(); const b = box(23, 22, 12.5, mat(0x1f5fbf)); b.position.y = 12; g.add(b); const t = box(32, 2.5, 12.5, mat(0x1f5fbf)); t.position.y = 17; g.add(t); const s = cyl(2.6, 2.6, 4, mat(0xf2f2f2)); s.position.set(-5, 25, 0); g.add(s); const horn = new THREE.Group(); const hb = box(20, 1.6, 4, mat(0xf2f2f2)); hb.position.x = 6; horn.add(hb); horn.position.set(-5, 27.5, 0); g.add(horn); g.userData.horn = horn; return g; }
+function buildSonar(p) { const g = pcb(p, 0x1f5fbf); [-13, 13].forEach(x => { const c = cyl(8, 8, 12, mat(0xc9ced4, { metalness: .8 }), 28); c.rotation.x = Math.PI / 2; c.position.set(x, 7, -3); g.add(c); const m = cyl(6.5, 6.5, .5, mat(0x222222)); m.rotation.x = Math.PI / 2; m.position.set(x, 7, -9.3); g.add(m); }); hdrRow(g, p, 4, -1); return g; }
+function buildDHT(p) { const g = new THREE.Group(); const b = box(p.w, 7, p.l, mat(0x2a7bd6)); b.position.y = 4.5; g.add(b); for (let i = 0; i < 4; i++) { const s = box(p.w - 3, .5, 1, mat(0x174a8c)); s.position.set(0, 8.1, -4 + i * 2.6); g.add(s); } hdrRow(g, p, 3, 1, 2.5); return g; }
+function buildOLED(p) { const g = pcb(p, 0x1f3f8f); const s = box(25, .8, 14, mat(0x050505, { emissive: 0x39ff14, emissiveIntensity: 0 })); s.position.set(0, 2.8, -2); g.add(s); g.userData.screen = s; hdrRow(g, p, 4, 1); return g; }
+function buildMotor(p) { const g = new THREE.Group(); const gb = box(22, 18, 37, mat(0xf2c200)); gb.position.y = 10; g.add(gb); const m = cyl(10, 10, 26, mat(0xc9ced4, { metalness: .8 }), 24); m.rotation.x = Math.PI / 2; m.position.set(0, 12, -27); g.add(m); const sh = new THREE.Group(); const wheel = cyl(16, 16, 7, mat(0x1a1a1a), 30); wheel.rotation.z = Math.PI / 2; sh.add(wheel); const hub = cyl(5, 5, 7.4, mat(0xf2c200), 14); hub.rotation.z = Math.PI / 2; sh.add(hub); for (let i = 0; i < 6; i++) { const sp = box(7.6, 1.5, 24, mat(0x333333)); sp.rotation.x = i * Math.PI / 6; sh.add(sp); } sh.position.set(p.x < 0 ? -16 : 16, 12, 6); g.add(sh); g.userData.spin = sh; return g; }
+function buildStepper(p) { const g = new THREE.Group(); const b = cyl(14, 14, 19, mat(0xc9ced4, { metalness: .75 }), 32); b.position.y = 10; g.add(b); const cap = cyl(14.2, 14.2, 2, mat(0x2e57c7), 32); cap.position.y = 20.5; g.add(cap); const sh = new THREE.Group(); const s1 = cyl(2.5, 2.5, 9, mat(0xdddddd)); s1.position.y = 4.5; sh.add(s1); const f = box(5, 7, 1.5, mat(0xdddddd)); f.position.y = 8; sh.add(f); sh.position.set(0, 21, 7); g.add(sh); const ears = box(42, 1, 7, mat(0xc9ced4, { metalness: .8 })); ears.position.y = 20; g.add(ears); g.userData.spinY = sh; return g; }
+function buildBattery(p) { const g = new THREE.Group(); const h = box(p.w, 12, p.l, mat(0x111111)); h.position.y = 6; g.add(h); [-9.5, 9.5].forEach(z => { if (Math.abs(z) > p.l / 2) return; }); for (let i = 0; i < 2; i++) { const c = cyl(9, 9, 34, mat(i ? 0x2e57c7 : 0x1f8a4c), 24); c.rotation.z = Math.PI / 2; c.position.set(0, 12, -5 + i * 10); c.scale.set(1, 1, .55); g.add(c); } const s = label(p.kind.replace(/ \(.*/, ''), { size: 3 }); s.position.set(0, 24, 0); g.add(s); return g; }
+function buildCustom(p) { const g = pcb(p, 0x5b2a86); hdrRow(g, p, Math.max(1, p.pins.length), p.side === 'top' ? 1 : -1); const s = label(p.name, { size: 2.8 }); s.position.set(0, 9, 0); g.add(s); return g; }
+const BUILD = { board: buildBoard, breadboard: buildBreadboard, led: buildLED, button: buildButton, buzzer: buildBuzzer, pot: buildPot, l298n: buildL298N, relay: buildRelay, uln2003: buildULN, servo: buildServo, hcsr04: buildSonar, dht11: buildDHT, oled: buildOLED, dcmotor: buildMotor, stepper: buildStepper, battery: buildBattery, custom: buildCustom };
+
+// ---------------------------------------------------------------- wires: arched jumpers, height staggered so they never clip each other
+function buildWire(w, i) {
+  const a = new THREE.Vector3(w.a.x, w.a.y || 8, w.a.z), b = new THREE.Vector3(w.b.x, w.b.y || 8, w.b.z), dist = a.distanceTo(b);
+  const lift = w.kind === 'MM' && dist < 30 ? 3 + dist * .08 : 10 + Math.min(28, dist * .22) + (i % 6) * 1.6;
+  const pts = [a, a.clone().add(new THREE.Vector3(0, lift * .55, 0)), a.clone().lerp(b, .5).add(new THREE.Vector3(0, lift, 0)), b.clone().add(new THREE.Vector3(0, lift * .55, 0)), b];
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), g = new THREE.Group();
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, w.kind === 'lead' || w.kind === 'cable' ? .55 : .45, 8), mat(new THREE.Color(w.color), { roughness: .45 }));
+  g.add(tube); g.userData.tube = tube;
+  // dupont housings at the ends (female = longer black sleeve)
+  [[a, w.kind === 'FF' || (w.kind === 'MF' && w.a.part !== 'bb' && !w.a.part.startsWith('led'))], [b, w.kind === 'FF']].forEach(([p, fem]) => { if (w.kind === 'lead' || w.kind === 'cable') return; const h = box(2.5, fem ? 7 : 5, 2.5, mat(0x111111)); h.position.copy(p).add(new THREE.Vector3(0, fem ? 3.2 : 2.6, 0)); g.add(h); });
+  g.userData.curve = curve; return g;
+}
+
+// ---------------------------------------------------------------- the viewer
+export function mount(host, d, onPick) {
+  const W0 = () => host.clientWidth, H0 = () => host.clientHeight;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(W0(), H0()); renderer.shadowMap.enabled = false; host.appendChild(renderer.domElement);
+  const scene = new THREE.Scene(), BG = new THREE.Color(0x05080a), BP = new THREE.Color(0x0b2a5c); scene.background = BG;
+  const cam = new THREE.PerspectiveCamera(40, W0() / H0(), 1, 4000);
+  scene.add(new THREE.HemisphereLight(0xdfffe0, 0x10140f, 1.1)); const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-120, 260, 160); scene.add(sun); const rim = new THREE.DirectionalLight(0x39ff14, .35); rim.position.set(200, 80, -200); scene.add(rim);
+  const grid = new THREE.GridHelper(1200, 120, 0x1a3a1a, 0x0f1f0f); grid.position.y = -0.2; scene.add(grid);
+  const root = new THREE.Group(); scene.add(root);
+  const objs = [], parts = {}, wires = [];
+  d.parts.forEach(p => { const f = BUILD[p.type]; if (!f) return; const g = f(p, d); if (p.type !== 'led' && p.type !== 'button' && p.type !== 'buzzer' && p.type !== 'pot') g.position.set(p.x || 0, 0, p.z || 0); g.userData.part = p; g.userData.base = g.position.clone(); g.traverse(o => { if (o.isMesh) { o.userData.pick = g; objs.push(o); } }); root.add(g); parts[p.id] = g; });
+  d.wires.forEach((w, i) => { const g = buildWire(w, i); g.userData.wire = w; g.traverse(o => { if (o.isMesh) { o.userData.pick = g; objs.push(o); } }); root.add(g); wires.push(g); });
+  // camera fit
+  const bb = new THREE.Box3().setFromObject(root), ctr = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3()).length();
+  cam.position.set(ctr.x - size * .08, ctr.y + size * .95, ctr.z + size * .9); const controls = new OrbitControls(cam, renderer.domElement); controls.target.copy(ctr); controls.enableDamping = true; controls.dampingFactor = .08; controls.maxPolarAngle = Math.PI * .49; controls.minDistance = 30; controls.maxDistance = size * 3; controls.update();
+  // ---- picking
+  const ray = new THREE.Raycaster(), mv = new THREE.Vector2(); let hover = null, sel = null;
+  const tint = (g, on, c = 0x39ff14) => g && g.traverse(o => { if (o.isMesh && o.material && 'emissive' in o.material && !o.userData.keepE) { o.userData.e0 ??= o.material.emissive.getHex(); o.userData.ei0 ??= o.material.emissiveIntensity; o.material = o.material.clone(); o.material.emissive.setHex(on ? c : o.userData.e0); o.material.emissiveIntensity = on ? .45 : o.userData.ei0; } });
+  const pickAt = (cx, cy) => { const r = renderer.domElement.getBoundingClientRect(); mv.set((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1); ray.setFromCamera(mv, cam); const hit = ray.intersectObjects(objs, false)[0]; return hit ? hit.object.userData.pick : null; };
+  const dim = on => { root.children.forEach(g => g.traverse(o => { if (o.isMesh && o.material) { o.material.transparent = on || o.userData.wasT || false; } })); };
+  function focus(g) {
+    if (sel) tint(sel, false); sel = g; wires.forEach(w => w.userData.tube.material.opacity = 1);
+    if (!g) { root.traverse(o => { if (o.isMesh && o.material && o.userData.op0 != null) { o.material.opacity = o.userData.op0; o.material.transparent = o.userData.tr0; } }); onPick && onPick(null); return; }
+    tint(g, true);
+    // fade everything not connected to the selection
+    const P = g.userData.part, Wd = g.userData.wire, keep = new Set([g]);
+    if (P) wires.forEach(w => { const x = w.userData.wire; if (x.a.part === P.id || x.b.part === P.id) { keep.add(w); keep.add(parts[x.a.part]); keep.add(parts[x.b.part]); } });
+    if (Wd) { keep.add(parts[Wd.a.part]); keep.add(parts[Wd.b.part]); }
+    root.children.forEach(c => c.traverse(o => { if (!o.isMesh || !o.material) return; if (o.userData.op0 == null) { o.userData.op0 = o.material.opacity; o.userData.tr0 = o.material.transparent; } const k = keep.has(c) || c.userData.part && c.userData.part.type === 'breadboard'; o.material = o.material.clone(); o.material.transparent = !k || o.userData.tr0; o.material.opacity = k ? o.userData.op0 : .12; }));
+    onPick && onPick(P ? { kind: 'part', part: P, wires: d.wires.filter(x => x.a.part === P.id || x.b.part === P.id) } : { kind: 'wire', wire: Wd });
+  }
+  let down = null;
+  renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return; const g = pickAt(e.clientX, e.clientY); focus(g && g !== sel && !(g.userData.part && g.userData.part.type === 'breadboard') ? g : null); });
+  renderer.domElement.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const g = pickAt(e.clientX, e.clientY); if (g === hover) return; if (hover && hover !== sel) tint(hover, false); hover = g && !(g.userData.part && g.userData.part.type === 'breadboard') ? g : null; if (hover && hover !== sel) tint(hover, true, 0x1e88ff); renderer.domElement.style.cursor = hover ? 'pointer' : 'grab'; });
+  // ---- modes
+  let explode = 0, explodeT = 0, sim = false, bp = false; const edges = [];
+  function blueprint(on) { bp = on; scene.background = on ? BP : BG; grid.material.color && (grid.visible = !on);
+    if (on && !edges.length) root.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry && !o.userData.isEdge) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 30), new THREE.LineBasicMaterial({ color: 0xcfe6ff, transparent: true, opacity: .85 })); e.userData.isEdge = 1; o.add(e); edges.push(e); } });
+    edges.forEach(e => e.visible = on);
+    root.traverse(o => { if (o.isMesh && o.material && !o.userData.isEdge) { if (on) { o.userData.m0 ??= o.material; o.material = new THREE.MeshBasicMaterial({ color: o.userData.wireTube ? 0xffffff : 0x6fa8ff, transparent: true, opacity: o.isInstancedMesh ? .5 : .14 }); } else if (o.userData.m0) { o.material = o.userData.m0; delete o.userData.m0; } } });
+    wires.forEach(w => { if (on) { w.userData.tube.userData.m0 ??= w.userData.tube.material; w.userData.tube.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(w.userData.wire.color).lerp(new THREE.Color(0xffffff), .35) }); } });
+  }
+  const labels = []; root.traverse(o => { if (o.isSprite && o.parent && o.parent.userData) labels.push(o); });
+  const clock = new THREE.Clock(); let raf = 0, alive = true;
+  function tick() {
+    if (!alive) return; raf = requestAnimationFrame(tick); const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
+    explodeT += (explode - explodeT) * Math.min(1, dt * 6);
+    Object.values(parts).forEach(g => { const p = g.userData.part, tier = p.type === 'board' || p.type === 'breadboard' ? 0 : p.side ? 1.6 : 1; g.position.y = (g.userData.base ? g.userData.base.y : 0) + explodeT * 26 * tier; });
+    if (sim) { Object.values(parts).forEach(g => { const u = g.userData; if (u.glow) { const k = .6 + .4 * Math.sin(t * 3); u.glow.material.emissiveIntensity = 1.2 * k; } if (u.spin) u.spin.rotation.x += dt * 9; if (u.spinY) u.spinY.rotation.y += dt * 1.5; if (u.horn) u.horn.rotation.y = Math.sin(t * 1.6) * 1.4; if (u.leds) u.leds.forEach((l, i) => { l.material.emissiveIntensity = (Math.floor(t * 2) + i) % 2 ? 2 : 0; }); if (u.screen) u.screen.material.emissiveIntensity = .7; if (u.press) u.press.position.y = 12.9 - (Math.sin(t * 4) > .6 ? .8 : 0); if (u.knob) u.knob.rotation.y = t; }); }
+    controls.update(); renderer.render(scene, cam);
+  }
+  tick();
+  const ro = new ResizeObserver(() => { renderer.setSize(W0(), H0()); cam.aspect = W0() / Math.max(1, H0()); cam.updateProjectionMatrix(); }); ro.observe(host);
+  return {
+    focusPart: id => focus(parts[id] || null), focusWire: i => focus(wires[i] || null), clear: () => focus(null),
+    blueprint: on => blueprint(on), explode: on => { explode = on ? 1 : 0; }, simulate: on => { sim = on; if (!on) Object.values(parts).forEach(g => { if (g.userData.glow) g.userData.glow.material.emissiveIntensity = .08; if (g.userData.leds) g.userData.leds.forEach(l => l.material.emissiveIntensity = 0); if (g.userData.screen) g.userData.screen.material.emissiveIntensity = 0; }); },
+    labels: on => labels.forEach(s => { s.visible = on; }),
+    view: k => { const s2 = size; if (k === 'top') { cam.position.set(ctr.x, s2 * 1.25, ctr.z + .01); } else if (k === 'front') { cam.position.set(ctr.x, s2 * .35, ctr.z + s2 * 1.05); } else cam.position.set(ctr.x - s2 * .08, ctr.y + s2 * .95, ctr.z + s2 * .9); controls.target.copy(ctr); controls.update(); },
+    snapshot: () => { renderer.render(scene, cam); return renderer.domElement.toDataURL('image/png'); },
+    dispose: () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); }); renderer.domElement.remove(); }
+  };
+}

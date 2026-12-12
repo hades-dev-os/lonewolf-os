@@ -57,7 +57,11 @@ async function down(id) {
 async function auto(list, has) {
   if (busy || needSetup) return; busy = true;
   try {
-    const k = await client(); if (!k) return;
+    const k = await client(); if (!k) { stat('<p class="mut">☁ Cloud books: turn on sync (Rig → Sync) to share books across devices.</p>'); return; }
+    // is the private bucket there? (answers "did I run the setup SQL?")
+    const probe = await k.c.storage.from(BUCKET).list(k.uid, { limit: 1 });
+    if (probe.error) { setupBox('Cloud books are not set up yet (' + (probe.error.message || 'no bucket') + ').'); return; }
+    stat('<p class="mut cbready">☁ Cloud books ready: every book you add here appears on all your devices.</p>');
     let changed = false;
     for (const b of list.filter(b => b.kind === 'pdf' && !has[b.id] && b.cloud)) { if (await down(b.id)) changed = true; }
     for (const b of list.filter(b => b.kind === 'pdf' && has[b.id] && !b.cloud)) { if (!(await up(b.id))) break; changed = true; }
