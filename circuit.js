@@ -286,6 +286,30 @@ function design(req, opts = {}) {
   const bom = {}; const addB = (k, n = 1) => { bom[k] = (bom[k] || 0) + n; };
   parts.forEach(p => { if (p.type === 'breadboard') addB(p.name); else if (p.type === 'led') { addB('LED'); addB(p.res + ' Ω resistor'); } else if (p.type !== 'board') addB(p.name.replace(/ \d+$/, '')); else addB(p.name); });
   const jt = { MF: 0, FF: 0, MM: 0 }; wires.forEach(w => { if (jt[w.kind] != null) jt[w.kind]++; }); Object.entries(jt).forEach(([k, n]) => { if (n) addB(`Jumper ${k[0]}-${k[1]}`, n); });
+  // what each part is FOR in this build
+  const pinOf = (p, k) => { const r = req2.find(x => x.part === p && (!k || x.pinKey === k)); return r && r.pin ? r.pin : null; };
+  parts.forEach(p => { const pin = pinOf(p), at = pin ? ` (on ${pin})` : '';
+    p.purpose = ({
+      board: `The brain: runs your sketch and drives every pin in this build. ${B.logic}V logic${B === BOARDS.esp8266 || B === BOARDS.esp32 ? ', with Wi-Fi built in' : ''}.`,
+      breadboard: 'Holds the small parts and spreads power: each 5-hole column is one connection, the long red/blue rails carry + and GND along the board.',
+      led: `Light you control${at}: on/off with digitalWrite, dimmable with analogWrite (PWM). The ${p.res || 150} Ω resistor stops it burning out.`,
+      button: `Input${at}: reads LOW while pressed (INPUT_PULLUP), HIGH when released. Use it to trigger anything in your code.`,
+      buzzer: `Beeps when its pin${at} goes HIGH: alarms, confirmations, warnings.`,
+      pot: `Turnable knob${at}: gives a value from 0 to 1023 with analogRead, so you can dial in speed, brightness or any setting by hand.`,
+      l298n: `Motor driver: the board's pins are far too weak for motors, so the L298N switches the battery's power into the motors. IN pins pick the direction, EN pins (PWM) set the speed.`,
+      relay: `Electrically-controlled switch: a tiny 3.3V signal flips a real switch that can power lamps, pumps or fans on a separate circuit. Active-LOW.`,
+      uln2003: `Stepper driver: switches the 4 coils of the 28BYJ-48 in sequence, so the motor moves in exact steps.`,
+      stepper: 'Precise motor: turns in exact steps (2048 per turn) instead of spinning freely. Good for dials, locks, camera sliders.',
+      dcmotor: `Drive motor${p.out ? ' on ' + p.out.join('/') : ''}: spins a wheel. Direction and speed come from the L298N.`,
+      servo: `Angle motor${at}: moves to an exact angle (0–180°) and holds it. Steering, flaps, a camera pan.`,
+      hcsr04: 'Distance sensor: sends an ultrasonic ping (TRIG) and times the echo (ECHO) to measure 2–400 cm. Obstacle detection.',
+      dht11: `Reads temperature and humidity${at} through one data pin.`,
+      oled: `Small screen on I2C (${B.i2c.SCL}/${B.i2c.SDA}): show status, speed, sensor values.`,
+      joystick: 'Two-axis stick: X and Y as analog values, plus a click button. Natural steering/throttle.',
+      battery: `Power source (${p.kind}): ${power === 'battery' ? 'runs the whole build without USB' : 'feeds the motors so USB only has to power the board'}.`,
+      custom: (p.cp && p.cp.purpose) || `${p.name}: your own part from the Parts bay${at}.`
+    })[p.type] || '';
+  });
   return { v: 1, q: q0, board: req.board || 'esp8266', bread: bk, power, parts, wires, req: req2.map(r => ({ part: r.part.id, partName: r.part.name, pinKey: r.pinKey, role: r.role, label: r.label, pin: r.pin })), notes, warns, steps, bom, items: it, text: req.text || '' };
 }
 
@@ -350,6 +374,19 @@ function edit(d, text) {
 const redesign = (q, opts) => design({ board: q.board, bread: q.bread, items: JSON.parse(JSON.stringify(q.items)), text: q.text }, opts || {});
 
 // ---------------------------------------------------------------- WIRELESS: turn any design into a remote-controlled system (ESP-NOW)
+// names, labels and purposes for the wireless remote/car (also re-applied after every edit)
+function dressRemote(remote) {
+  const names = ['FWD', 'BACK', 'LEFT', 'RIGHT']; let bi = 0;
+  remote.req.forEach(r => { if (/^BTN/.test(r.label)) r.label = names[bi++] || r.label; if (/^LED/.test(r.label)) r.label = 'LINK LED'; if (r.label === 'POT') r.label = 'SPEED'; });
+  remote.wires.forEach(w => { let k = 0; w.label = w.label.replace(/button \(INPUT_PULLUP\)/, () => 'button'); });
+  remote.parts.filter(p => p.type === 'button').forEach((p, i) => { p.name = names[i] + ' button'; p.purpose = { FWD: 'Hold to drive forward. Combine with LEFT/RIGHT to curve.', BACK: 'Hold to reverse.', LEFT: 'Hold to turn left: the left wheel slows/reverses while the right keeps going (tank steering).', RIGHT: 'Hold to turn right: the right wheel slows/reverses while the left keeps going.' }[names[i]] || p.purpose; });
+  remote.parts.forEach(p => { if (p.type === 'pot') p.purpose = 'Speed knob: sets how fast the car drives (turn left = slow ~30%, right = full speed). Read on A0 and sent with every command.'; if (p.type === 'led') p.purpose = 'Link light: blinks while the remote is sending, so you know it\'s alive.'; if (p.type === 'board') p.purpose = 'Remote brain: reads your buttons and knob 25× a second and radios them to the car over ESP-NOW.'; if (p.type === 'battery') p.purpose = 'Powers the remote through VIN, so you can hold it anywhere (no cable).'; });
+  return remote;
+}
+function dressCar(car) {
+  car.parts.forEach(p => { if (p.type === 'board') p.purpose = 'Car brain: listens for the remote over ESP-NOW and turns the commands into motor speeds. Stops the car if the signal is lost for 300 ms.'; if (p.type === 'dcmotor') p.purpose = (p.id === 'motor0' ? 'Left' : 'Right') + ' wheel motor. Driving both = straight, one faster = turn.'; if (p.type === 'battery') p.purpose = 'Powers the motors through the L298N, and the board through the L298N\'s 5V output: no USB cable, the car is free to drive.'; });
+  return car;
+}
 function rc(carQ, wantJoy) {
   const cq = JSON.parse(JSON.stringify(carQ || { board: 'esp8266', items: {} })); const it = cq.items;
   if (!it.dcmotor && !it.stepper && !it.servo && !it.relay) it.dcmotor = { n: 2 };
@@ -359,10 +396,7 @@ function rc(carQ, wantJoy) {
   const joy = wantJoy && cq.board === 'esp32';
   const rq = { board: cq.board, bread: 'half', items: joy ? { joystick: { n: 1 }, led: { n: 1 }, battery: { n: 1, kind: '2×18650 (7.4V)' }, power: 'battery' } : { button: { n: 4 }, pot: { n: 1 }, led: { n: 1 }, battery: { n: 1, kind: '2×18650 (7.4V)' }, power: 'battery' }, text: 'wireless remote' };
   const remote = redesign(rq); remote.role = 'remote'; remote.name = 'Remote (controller)';
-  const names = ['FWD', 'BACK', 'LEFT', 'RIGHT']; let bi = 0;
-  remote.req.forEach(r => { if (/^BTN/.test(r.label)) r.label = names[bi++] || r.label; if (/^LED/.test(r.label)) r.label = 'LINK LED'; if (r.label === 'POT') r.label = 'SPEED'; });
-  remote.wires.forEach(w => { let k = 0; w.label = w.label.replace(/button \(INPUT_PULLUP\)/, () => 'button'); });
-  remote.parts.filter(p => p.type === 'button').forEach((p, i) => { p.name = names[i] + ' button'; });
+  dressRemote(remote); dressCar(car);
   remote.notes.unshift('ESP-NOW: the two boards talk directly (no router, ~100 m outdoors, ~5 ms lag). Flash the car first, copy the MAC it prints, paste it into the remote sketch.');
   if (wantJoy && !joy) remote.notes.unshift('Joystick needs 2 analog pins; the ESP8266 has one. Your remote uses 4 buttons + a speed knob instead (or switch the remote to an ESP32).');
   car.notes.unshift('Failsafe built in: if the remote goes quiet for 300 ms, the car stops.');
@@ -381,5 +415,5 @@ function rcCode(sys, which) {
   return `// RECEIVER (car) · ${B.name} · generated by CERBERUS\n${head}\n\n${defs}\n\n${struct}\nvolatile Cmd cmd;\nvolatile unsigned long lastRx = 0;\n\n${esp32 ? 'void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {' : 'void onRecv(uint8_t *mac, uint8_t *data, uint8_t len) {'}\n  if (len == sizeof(Cmd)) { memcpy((void *)&cmd, data, sizeof(Cmd)); lastRx = millis(); }\n}\n\n// dir: speed -255..255\nvoid motor(int en, int a, int b, int s) {\n  digitalWrite(a, s > 0); digitalWrite(b, s < 0);\n  if (en >= 0) analogWrite(en, abs(s));\n}\n\nvoid setup() {\n  Serial.begin(115200);\n${esp32 ? '' : '  analogWriteRange(255);\n'}${R.map(r => `  pinMode(${id(r.label)}, OUTPUT);`).join('\n')}\n  WiFi.mode(WIFI_STA);\n  Serial.print("CAR MAC: "); Serial.println(WiFi.macAddress());   // copy this into the remote sketch\n  esp_now_init();\n${esp32 ? '' : '  esp_now_set_self_role(ESP_NOW_ROLE_SLAVE);\n'}  esp_now_register_recv_cb(onRecv);\n}\n\nvoid loop() {\n  if (millis() - lastRx > 300) {   // failsafe: lost the remote → stop\n${m1.a ? `    motor(${en(m1.en)}, ${id(m1.a.label)}, ${id(m1.b.label)}, 0);\n` : ''}${m2.a ? `    motor(${en(m2.en)}, ${id(m2.a.label)}, ${id(m2.b.label)}, 0);\n` : ''}    return;\n  }\n  int y = cmd.y, x = cmd.x, s = cmd.speed;\n  int left  = constrain((y + x) * s / 100, -255, 255);   // tank-style mixing\n  int right = constrain((y - x) * s / 100, -255, 255);\n${m1.a ? `  motor(${en(m1.en)}, ${id(m1.a.label)}, ${id(m1.b.label)}, left);    // M1 = left wheel\n` : ''}${m2.a ? `  motor(${en(m2.en)}, ${id(m2.a.label)}, ${id(m2.b.label)}, right);   // M2 = right wheel\n` : ''}}\n`;
 }
 
-LW.circuit = { BOARDS, BREAD, PARTS, allParts, parse, design, code, WCOL, edit, redesign, rc, rcCode, build: (text, opts = {}) => { const q = parse(text); const d = design(Object.assign({ board: q.board || opts.board || 'esp8266', bread: q.bread || opts.bread, items: Object.assign(q.items, opts.power ? { power: opts.power } : {}), text }), opts); return d; } };
+LW.circuit = { BOARDS, BREAD, PARTS, allParts, parse, design, code, WCOL, edit, redesign, rc, rcCode, dressRemote, dressCar, build: (text, opts = {}) => { const q = parse(text); const d = design(Object.assign({ board: q.board || opts.board || 'esp8266', bread: q.bread || opts.bread, items: Object.assign(q.items, opts.power ? { power: opts.power } : {}), text }), opts); return d; } };
 }

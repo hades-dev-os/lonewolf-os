@@ -593,3 +593,9 @@ html.og #ogDen .hubleg .lgi{background:#0d2b1c}
 .cvstep .row2{flex-wrap:wrap}
 .cvw.now{border-color:#39ff14;background:rgba(57,255,20,.1)}
 .cvst{color:#ffd28a!important;font-size:12px!important}
+.cvpur{margin:2px 0 4px;font-size:12.5px;line-height:1.45;color:#e6f5e0}
+.cvpur span{display:block;font:600 10px 'JetBrains Mono',monospace;letter-spacing:.16em;color:#ffd28a;margin-bottom:2px}
+.cvpurl{display:grid;gap:6px}
+.cvpurl button{text-align:left;background:#050806;border:1px solid #142214;border-left:3px solid #ffd28a;border-radius:3px;padding:8px 10px;color:#ddd;cursor:pointer;display:grid;gap:3px}
+.cvpurl b{color:#fff;font-size:13px}.cvpurl span{font-size:12px;color:#b9c9b4;line-height:1.4}
+.cvpurl button:hover{border-color:#39ff14}
