@@ -9,16 +9,34 @@ const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n
 const today = () => LW.today(), live = k => O.live(X()[k] || {}).map(([id, v]) => Object.assign({ id }, v));
 const local = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
+// ---------------------------------------------------------------- active project: the Workshop build Cerberus is working on (this device)
+const projId = () => { const id = local.get('lw-cb-proj'), p = id && X().shop && X().shop[id]; return p && !p.del && !p.archived ? id : null; };
+const projName = id => (X().shop[id] || {}).name || 'build';
+function project(id, announce) {
+  local.set('lw-cb-proj', id || '');
+  if (!id) { if (announce) say('Project closed. New designs stay loose until you save them.', 'cw'); return paintHead(); }
+  const cs = O.live(X().circuits || {}).filter(([, c]) => c.build === id).sort((a, b) => b[1].t - a[1].t);
+  if (announce) { if (!$('.cbquick') && !$('.cbfull')) open('quick'); say(`🔧 Working on <b>${esc(projName(id))}</b>. Everything you design or change now goes into this build.${cs.length ? `<br>Its circuits: ${cs.map(([cid, c]) => `<button class="btn sm" data-cbopen="${cid}">⚡ ${esc(c.name)}</button>`).join(' ')}` : '<br>No circuit yet: say <span class="cbk">design</span> esp8266 + …'}<br><span class="mut">Say <span class="cbk">stop project</span> to unlink.</span>`); }
+  paintHead();
+}
+function paintHead() { const c = context(); document.querySelectorAll('.cbctx').forEach(h => { h.textContent = ctxLine(c); }); }
+// link a design to its build, and count the work as a build day
+function linkBuild(d, auto) {
+  if (!d) return; let bid = d.build && X().shop[d.build] && !X().shop[d.build].del ? d.build : projId();
+  if (!bid && auto) { bid = LW.shop.make(d.name || 'New build'); project(bid); LW.toast('New Workshop build: ' + (d.name || 'New build')); }
+  if (!bid) return; d.build = bid; if (d.id && X().circuits[d.id]) X().circuits[d.id].build = bid; LW.shop.touch(bid);
+}
+
 // ---------------------------------------------------------------- context: what you're doing right now
 function context() {
   const side = LW.og ? LW.og.side() : 'uni', v = $('.view.on'), view = v ? v.id.slice(2) : '', page = view === 'op' && O.CUR ? O.CUR.id : null;
   const c = { side, view, page, title: page ? ($('#opTitle') || {}).textContent : view };
   if (side === 'uni' && LW.MOD) c.module = { id: LW.MOD.id, code: LW.MOD.code, name: LW.MOD.name };
-  if (page === 'shop' && LW.shop) { const b = LW.shop.builds().sort((a, z) => (z.u || z.t) - (a.u || a.t))[0]; if (b) c.build = { id: b.id, name: b.name }; }
+  const bid = projId(); if (bid) c.build = { id: bid, name: projName(bid) };
   if (LW.reader && LW.reader.state) c.book = LW.reader.state;
   return c;
 }
-const ctxLine = c => c.side === 'og' ? `☣ OFF-GRID${c.title ? ' · ' + c.title : ''}${c.build ? ' · ' + c.build.name : ''}` : `🟣 UNI${c.module ? ' · ' + c.module.code : ''}${c.title && c.title !== c.view ? ' · ' + c.title : ''}`;
+const ctxLine = c => (c.side === 'og' ? `☣ OFF-GRID${c.title ? ' · ' + c.title : ''}` : `🟣 UNI${c.module ? ' · ' + c.module.code : ''}${c.title && c.title !== c.view ? ' · ' + c.title : ''}`) + (c.build ? ' · 🔧 ' + c.build.name : '');
 
 // ---------------------------------------------------------------- the log (this device; the queue syncs)
 const LOG = []; let logHost = null;
@@ -31,6 +49,7 @@ const HELP = `<b>I understand:</b>
 <span class="cbk">tick</span> water · <span class="cbk">gym</span> 60 · <span class="cbk">drop</span> idea text · <span class="cbk">sprint</span>
 <span class="cbk">status</span> what's left today · <span class="cbk">open</span> plan / habits / workshop / read…
 <span class="cbk">designs</span> your saved circuits · <span class="cbk">clear</span>
+<span class="cbk">work on</span> RC car <i>(a Workshop build; new name = new build)</i> · <span class="cbk">projects</span> · <span class="cbk">stop project</span>
 Anything else is queued for my core on your laptop (phase 2).`;
 
 // ---------------------------------------------------------------- the router: your own rules, no outside AI
@@ -50,6 +69,14 @@ async function run(raw, from) {
   let m;
   if (!low || /^(help|\?|commands|what can you do)/.test(low)) return say(HELP.replace(/\n/g, '<br>'));
   if (/^clear$/.test(low)) { LOG.length = 0; return paintLog(); }
+  if (/^(stop|close|leave|exit|no) project$/.test(low)) return project(null, true);
+  const pm = low.match(/^(?:work on|project|open project|continue)\s+(?:the\s+|my\s+)?(.+)$/);
+  if (pm || /^projects?$/.test(low)) {
+    const all = LW.shop.builds();
+    if (!pm) return say(`${projId() ? `Working on <b>${esc(projName(projId()))}</b>. ` : 'No project open. '}Your builds: ${all.map(b => `<button class="btn sm" data-cbproj="${b.id}">${esc(b.name)}</button>`).join(' ') || 'none yet'}<br><span class="mut">Say <span class="cbk">work on</span> name (a new name makes a new build).</span>`);
+    const w = pm[1].trim(), hit = all.find(b => b.name.toLowerCase() === w) || all.find(b => b.name.toLowerCase().includes(w) || w.includes(b.name.toLowerCase()));
+    return project(hit ? hit.id : LW.shop.make(s.trim().slice(s.trim().length - w.length)), true);
+  }
   if (/^(designs|circuits|my circuits|saved)/.test(low)) { open('full'); TAB = 'designs'; return paintFull(); }
   if (/^(parts|parts bay|my parts|library of parts)$/.test(low)) { open('full'); TAB = 'parts'; return paintFull(); }
   if ((m = low.match(/^(?:add|new) part\s*(.*)$/))) { partEdit(null, m[1] ? s.slice(s.toLowerCase().indexOf(m[1])) : ''); return say('Part editor open. Name it, list its pins, save: I\'ll use it in every design from now on.'); }
@@ -106,7 +133,7 @@ function editCmd(s) {
   else { nd.id = CUR.id; nd.name = CUR.name; nd.build = CUR.build; CUR = nd; }
   const d = sys ? CUR[which] : CUR, dw = d.wires.length - base.wires.length;
   say(`✓ Updated${sys ? ' the ' + which : ''}: ${e.said.map(esc).join(' · ')}<br><span class="mut">${partsLine(d)} · ${d.wires.length} wires (${dw >= 0 ? '+' : ''}${dw})${d.warns.length ? ` · <span class="cbwarn">${d.warns.length} warnings</span>` : ''}. Say <span class="cbk">undo</span> to go back.</span> <button class="btn sm go" data-cbview>▶ Open in 3D</button>`);
-  if (CUR.id) saveDesign(CUR); if ($('.cview')) view(CUR, which); return true;
+  if (CUR.id) saveDesign(CUR); linkBuild(CUR); if ($('.cview')) view(CUR, which); return true;
 }
 function rcCmd(s, ctx) {
   const low = s.toLowerCase(), joy = /joystick|thumbstick/.test(low);
@@ -114,7 +141,7 @@ function rcCmd(s, ctx) {
   if (!carQ) { const b = LW.circuit.parse(s); carQ = { board: b.board || 'esp8266', bread: b.bread, items: Object.assign({ dcmotor: { n: 2 } }, b.items), text: s }; }
   if (/esp32/.test(low)) carQ = Object.assign({}, carQ, { board: 'esp32' });
   if (CUR) HIST.push(CUR);
-  const sys = LW.circuit.rc(carQ, joy); sys.name = CUR && CUR.name ? CUR.name + ' (wireless)' : 'Wireless RC car'; sys.joy = joy; CUR = sys;
+  const was = CUR, sys = LW.circuit.rc(carQ, joy); sys.name = was && was.name ? was.name.replace(/( \(wireless\))?$/, ' (wireless)') : (ctx.build ? ctx.build.name : 'Wireless RC car'); sys.joy = joy; sys.id = was && was.id; sys.build = (was && was.build) || (ctx.build && ctx.build.id); CUR = sys; if (sys.build) { saveDesign(sys); linkBuild(sys); }
   say(`📡 Made it wireless: <b>${esc(sys.car.name)}</b> (${partsLine(sys.car)}) + <b>${esc(sys.remote.name)}</b> (${partsLine(sys.remote)}). They talk over ESP-NOW, no router needed. Both sketches are in the Code tab.${joy && sys.board !== 'esp32' ? '<br><span class="cbwarn">ESP8266 has one analog pin, so the joystick became 4 buttons + a speed knob. Say "use esp32" for a joystick.</span>' : ''} <button class="btn sm go" data-cbview>▶ Open in 3D</button>`);
   view(sys, 'car');
 }
@@ -123,8 +150,8 @@ function designCmd(s, ctx) {
   const d = LW.circuit.build(s.replace(/^(design|circuit|wire|build|connect|make|draw|show)( me)?( a| an)?\s*/i, ''), { board: local.get('lw-cb-board') || undefined });
   const nParts = d.parts.length - 2;
   if (!nParts) return say('Tell me what to connect, e.g. <span class="cbk">design esp8266 + led + button</span>. Parts I know: ' + Object.values(LW.circuit.allParts()).map(p => esc(p.name)).join(', ') + '. Missing one? <span class="cbk">add part</span> …', 'cw');
-  if (ctx.build) d.build = ctx.build.id;
-  CUR = d; say(`⚡ Designed: <b>${esc(LW.circuit.BOARDS[d.board].short)}</b> + ${d.parts.filter(p => !['board', 'breadboard'].includes(p.type)).map(p => esc(p.name)).join(', ')} · ${d.wires.length} wires${d.warns.length ? ` · <span class="cbwarn">${d.warns.length} warning${d.warns.length > 1 ? 's' : ''}</span>` : ''} <button class="btn sm go" data-cbview>▶ Open in 3D</button>`);
+  if (ctx.build) { d.build = ctx.build.id; d.name = projName(d.build); saveDesign(d); linkBuild(d); }
+  CUR = d; say(`⚡ Designed${d.build ? ` for <b>${esc(projName(d.build))}</b>` : ''}: <b>${esc(LW.circuit.BOARDS[d.board].short)}</b> + ${d.parts.filter(p => !['board', 'breadboard'].includes(p.type)).map(p => esc(p.name)).join(', ')} · ${d.wires.length} wires${d.warns.length ? ` · <span class="cbwarn">${d.warns.length} warning${d.warns.length > 1 ? 's' : ''}</span>` : ''} <button class="btn sm go" data-cbview>▶ Open in 3D</button>`);
   view(d);
 }
 function saveDesign(d, name) { const id = d.id || O.uid(); d.id = id; if (name) d.name = name; const base = d.system ? d.car : d; X().circuits[id] = { name: d.name || clip(base.text || d.text || 'Circuit', 60), text: base.q ? base.q.text : d.text, q: base.q, system: d.system ? 1 : 0, joy: d.joy ? 1 : 0, remoteQ: d.system ? d.remote.q : null, board: base.board, bread: base.bread, power: base.power, build: d.build || null, t: Date.now() }; LW.save(); return id; }
@@ -166,7 +193,7 @@ async function view(x, sub) {
   el.querySelector('#cvPanel').addEventListener('click', e => { const pp = e.target.closest('[data-cvpp]'); if (pp && V) return V.focusPart(pp.dataset.cvpp); const r = e.target.closest('[data-cvwi]'); if (r && !e.target.matches('input') && V) V.focusWire(+r.dataset.cvwi, true); });
   el.querySelector('#cvX').onclick = closeView;
   const sw = el.querySelector('.cvsub'); if (sw) sw.onclick = e => { const b = e.target.closest('[data-cvsub]'); if (b && b.dataset.cvsub !== SUB) view(x, b.dataset.cvsub); };
-  el.querySelector('#cvSave').onclick = async () => { const n = await askName(x.name || clip(d.q ? d.q.text : d.text || 'Circuit', 50)); if (n == null) return; x.name = n.trim() || x.name; saveDesign(x, x.name); el.querySelector('#cvSave').textContent = '✓ Saved'; LW.toast('Saved to your designs'); if (TAB === 'designs') paintFull(); };
+  el.querySelector('#cvSave').onclick = async () => { const n = await askName(x.name || clip(d.q ? d.q.text : d.text || 'Circuit', 50)); if (n == null) return; x.name = n.trim() || x.name; saveDesign(x, x.name); linkBuild(x, true); saveDesign(x); el.querySelector('#cvSave').textContent = '✓ Saved'; LW.toast('Saved · in Workshop: ' + projName(x.build)); if (TAB === 'designs') paintFull(); };
   // the dropdowns edit the circuit (and keep the history for undo)
   const redo = () => { const q = JSON.parse(JSON.stringify(d.q)); q.board = el.querySelector('#cvBoard').value; q.bread = el.querySelector('#cvBread').value; q.items.power = el.querySelector('#cvPow').value; HIST.push(x);
     if (sys) { const ns = SUB === 'car' ? LW.circuit.rc(q, sys.joy) : Object.assign({}, sys, { remote: Object.assign(LW.circuit.redesign(q), { role: 'remote', name: sys.remote.name }) }); ns.id = sys.id; ns.name = sys.name; ns.joy = sys.joy; if (SUB === 'remote') ns.remote.req.forEach((r, i) => { const o = sys.remote.req[i]; if (o) r.label = o.label; }); if (ns.id) saveDesign(ns); view(ns, SUB); }
@@ -199,7 +226,7 @@ async function view(x, sub) {
 }
 function askName(v) { return new Promise(res => { const m = document.createElement('div'); m.className = 'lkmodal'; m.style.zIndex = 140; m.innerHTML = `<div class="lkbox" style="max-width:420px;width:100%"><h3>NAME THIS CIRCUIT</h3><input class="inp" id="anN" value="${esc(v)}"><div class="row2"><span class="sp"></span><button class="btn" id="anNo">Cancel</button><button class="btn go" id="anOk">Save</button></div></div>`; document.body.append(m); const i = m.querySelector('#anN'); setTimeout(() => { i.focus(); i.select(); }, 30); const done = x => { m.remove(); res(x); }; m.querySelector('#anNo').onclick = () => done(null); m.querySelector('#anOk').onclick = () => done(i.value); i.onkeydown = e => { if (e.key === 'Enter') done(i.value); if (e.key === 'Escape') done(null); }; }); }
 function closeView() { if (V) { try { V.dispose(); } catch (e) {} V = null; } const el = $('.cview'); if (el) el.remove(); }
-document.addEventListener('click', e => { if (e.target.closest('[data-cbview]') && CUR) view(CUR); const o = e.target.closest('[data-cbopen]'); if (o) { const c = X().circuits[o.dataset.cbopen]; if (c) { const r = rebuild(Object.assign({ id: o.dataset.cbopen }, c)); HIST = []; view(r, 'car'); } } });
+document.addEventListener('click', e => { const pj = e.target.closest('[data-cbproj]'); if (pj) project(pj.dataset.cbproj, true); if (e.target.closest('[data-cbview]') && CUR) view(CUR); const o = e.target.closest('[data-cbopen]'); if (o) { const c = X().circuits[o.dataset.cbopen]; if (c) { const r = rebuild(Object.assign({ id: o.dataset.cbopen }, c)); HIST = []; view(r, 'car'); } } });
 
 // ---------------------------------------------------------------- parts bay: your parts, editable any time (synced)
 const ROLES = { vcc: 'power +', gnd: 'ground', out: 'digital out', in: 'digital in', pwm: 'PWM', ana: 'analog in', sda: 'I2C SDA', scl: 'I2C SCL', nc: 'not connected' };
@@ -234,7 +261,7 @@ function open(mode = 'quick') {
   if (mode === 'full') { close(); MODE = 'full'; O.open('cerberus'); return; }
   if ($('.cbquick')) { $('.cbquick input').focus(); return; }
   MODE = 'quick'; const ctx = context(), el = document.createElement('div'); el.className = 'cbquick';
-  el.innerHTML = `<div class="cbqb"><div class="cbqh"><b>🐺 CERBERUS</b><small>${esc(ctxLine(ctx))}</small><span class="sp"></span><button class="btn sm" id="cbFull" title="Full page">⤢</button><button class="btn sm" id="cbX">✕</button></div>
+  el.innerHTML = `<div class="cbqb"><div class="cbqh"><b>🐺 CERBERUS</b><small class="cbctx">${esc(ctxLine(ctx))}</small><span class="sp"></span><button class="btn sm" id="cbFull" title="Full page">⤢</button><button class="btn sm" id="cbX">✕</button></div>
     <div class="cblog"></div><form class="cbin"><span class="cbp">cerby&gt;</span><input autocomplete="off" spellcheck="false" placeholder="${ctx.side === 'og' ? 'design esp8266 + l298n + 2 dc motors' : 'task ' + (ctx.module ? ctx.module.code + ' ' : '') + 'revision tomorrow'} · help" enterkeyhint="send"></form>
     <div class="cbsug">${(ctx.side === 'og' ? ['status', 'design esp8266 + led + button', 'parts', 'designs'] : ['status', 'task revise ' + (ctx.module ? ctx.module.code : 'notes') + ' tomorrow', 'help']).map(s => `<button class="chip" data-cbs="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
   document.body.append(el); paintLog(); sfx('popup');
@@ -253,7 +280,7 @@ O.page('cerberus', 'CERBERUS', 'Your own assistant. Typed, not spoken. It design
 function paintFull(body) {
   body = body || (O.onOp('cerberus') ? $('#opBody') : null); if (!body) return;
   const ctx = context(), designs = live('circuits').sort((a, b) => b.t - a.t), parts = live('cparts').sort((a, b) => a.name.localeCompare(b.name)), q = live('cq').filter(x => x.st === 'queued');
-  body.innerHTML = `<div class="cbhead"><canvas id="cbWolf"></canvas><div><small>${esc(ctxLine(ctx))}</small><h2>CERBERUS</h2><p class="mut">Head 1 · circuits &amp; your day: <b class="cbon">ONLINE</b> (in this app)<br>Head 2 · laptop core (local model + Word, apps, Spotify, WhatsApp): <b class="cboff">PHASE 2</b>${q.length ? ` · ${q.length} queued` : ''}</p></div></div>
+  body.innerHTML = `<div class="cbhead"><canvas id="cbWolf"></canvas><div><small class="cbctx">${esc(ctxLine(ctx))}</small><h2>CERBERUS</h2><p class="mut">Head 1 · circuits &amp; your day: <b class="cbon">ONLINE</b> (in this app)<br>Head 2 · laptop core (local model + Word, apps, Spotify, WhatsApp): <b class="cboff">PHASE 2</b>${q.length ? ` · ${q.length} queued` : ''}</p></div></div>
     <div class="chips cbtabs">${[['console', '⌨ Console'], ['designs', `⚡ Designs · ${designs.length}`], ['parts', `🧩 Parts bay · ${Object.keys(LW.circuit.PARTS).length + parts.length}`]].concat(q.length ? [['queue', `⏳ Queue · ${q.length}`]] : []).map(([k, l]) => `<button class="chip${TAB === k ? ' on' : ''}" data-cbt="${k}">${l}</button>`).join('')}</div><div id="cbBody"></div>`;
   setTimeout(() => { const c = $('#cbWolf'); if (c && LW.og) LW.og.binaryWolf(c, { scale: .8, traces: 6 }); }, 30);
   const B = $('#cbBody');
@@ -280,5 +307,5 @@ function paintBtn() {
 setInterval(paintBtn, 1500); LW.on('ready', () => setTimeout(paintBtn, 300));
 addEventListener('keydown', e => { if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); $('.cbquick') ? close() : open('quick'); } if (e.key === 'Escape' && $('.cview') && !$('.cbquick')) closeView(); });
 
-LW.cerberus = { open, close, run, view, closeView, partEdit, context, log: () => LOG };
+LW.cerberus = { open, close, run, view, closeView, partEdit, context, log: () => LOG, project };
 }

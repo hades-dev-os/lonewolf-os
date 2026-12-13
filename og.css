@@ -599,3 +599,4 @@ html.og #ogDen .hubleg .lgi{background:#0d2b1c}
 .cvpurl button{text-align:left;background:#050806;border:1px solid #142214;border-left:3px solid #ffd28a;border-radius:3px;padding:8px 10px;color:#ddd;cursor:pointer;display:grid;gap:3px}
 .cvpurl b{color:#fff;font-size:13px}.cvpurl span{font-size:12px;color:#b9c9b4;line-height:1.4}
 .cvpurl button:hover{border-color:#39ff14}
+.bpcirc{display:flex;flex-wrap:wrap;gap:6px}

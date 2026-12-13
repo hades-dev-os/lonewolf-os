@@ -167,7 +167,7 @@ const ago = ts => { if (!ts) return 'never'; const d = Math.round((Date.now() - 
 function buildStreak() { const days = new Set(); builds().forEach(p => Object.keys(p.days || {}).forEach(d => days.add(d))); let n = 0, d = today(); if (!days.has(d)) d = OG().addDays(d, -1); while (days.has(d)) { n++; d = OG().addDays(d, -1); } return { n, today: days.has(today()) }; }
 function touch(p, why) { const d = today(), first = !(p.days || {})[d]; (p.days ||= {})[d] = 1; p.t = p.u = Date.now(); if (first) O.addT('life', 5, `🔧 Build day · ${clip(p.name, 24)}`); else LW.save(); }
 const stageOf = p => STG.find(s => s[0] === p.stage) ? p.stage : 'idea';
-O.page('shop', 'Workshop', 'Track your builds. The code and the wiring live in your IDE; this keeps the story of each build.', body => {
+O.page('shop', 'Workshop', 'Track your builds. Open one and Cerberus works on it: its circuits and code land here.', body => {
   if (SHOP && !X().shop[SHOP]) SHOP = null;
   if (SHOP) return buildPage(body, SHOP);
   const all = builds(), bs = buildStreak(), tab = ST;
@@ -198,6 +198,7 @@ function setStage(p, k) {
   p.stage = k; ST = k === 'working' ? 'show' : k; touch(p);
 }
 function buildPage(body, id) {
+  try { localStorage.setItem('lw-cb-proj', id); } catch (e) {}   // Cerberus follows the build you open
   const p = X().shop[id], k = stageOf(p), i = STG.findIndex(s => s[0] === k), done = new Set((p.ms || []).map(m => m.label));
   body.innerHTML = `<div class="row2"><button class="btn sm" id="bpBack">◂ ${STG[i][1]} ${STG[i][2]}</button><input class="inp" id="bpN" value="${esc(p.name)}" style="margin:0;flex:1;font-size:18px"></div>
     <div class="stepper">${STG.map(([s, ic, l], j) => `<button class="stp${j < i ? ' past' : ''}${j === i ? ' now' : ''}" data-bst="${s}">${ic} ${l}</button>`).join('<i></i>')}</div>
@@ -208,6 +209,8 @@ function buildPage(body, id) {
       <div class="box"><h3>MILESTONES · ${(p.ms || []).length}</h3><div class="mschips">${[...new Set([...MS, ...(p.ms || []).map(m => m.label)])].map(l => `<button class="chip${done.has(l) ? ' on' : ''}" data-ms="${esc(l)}">${done.has(l) ? '✓ ' : ''}${esc(l)}</button>`).join('')}</div>
         <div class="row2"><input class="inp" id="msN" placeholder="Your own milestone…" style="margin:0;flex:1"><button class="btn" id="msAdd">＋</button></div>
         <div class="mstl">${(p.ms || []).slice().sort((a, b) => a.t - b.t).map(m => `<div><i></i><b>${esc(m.label)}</b><small>${when(m.t).date}</small></div>`).join('')}</div></div>
+      <div class="box"><h3>⚡ CIRCUITS · CERBERUS</h3>${(() => { const cs = O.live(X().circuits || {}).filter(([, c]) => c.build === id); return cs.length ? `<div class="bpcirc">${cs.sort((a, b) => b[1].t - a[1].t).map(([cid, c]) => `<button class="chip" data-cbopen="${cid}">⚡ ${esc(c.name)}</button>`).join('')}</div>` : '<p class="mut">No circuit yet.</p>'; })()}
+        <button class="btn go" id="bpCb" style="width:100%;margin-top:8px">🐺 Work on this in Cerberus</button><p class="mut">Everything you design or change there lands here and counts as a build day.</p></div>
       <div class="box"><h3>COVER PHOTO</h3><p class="mut">Optional. For the Showcase wall (stays on this device).</p><div class="showimg sm" id="bpImg"></div><label class="btn sm">📷 ${p.cover ? 'Change' : 'Add'} photo<input type="file" id="bpPh" accept="image/*" hidden></label></div>
     </div><div class="row2"><button class="btn sm" id="bpArch">Archive</button><button class="btn sm red" id="bpDel">Delete build</button></div>`;
   const save = () => { p.t = p.u = Date.now(); LW.save(); }, re = () => buildPage(body, id);
@@ -217,6 +220,7 @@ function buildPage(body, id) {
   $('#bpBlk').onchange = e => { p.blocked = e.target.checked ? 1 : 0; if (!p.blocked) p.why = ''; save(); re(); };
   $('#bpWhy').onchange = e => { p.why = e.target.value.trim(); save(); };
   $('#bpDay').onclick = () => { touch(p); sfx('granted'); re(); };
+  $('#bpCb').onclick = () => { if (LW.cerberus) LW.cerberus.project(id, true); };
   body.querySelector('.stepper').onclick = e => { const b = e.target.closest('[data-bst]'); if (!b || b.dataset.bst === k) return;
     if (b.dataset.bst === 'working' && b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = '✅ Really working? Tap again'; return; }
     setStage(p, b.dataset.bst); re(); };
@@ -229,7 +233,9 @@ function buildPage(body, id) {
   $('#bpDel').onclick = e => { if (e.target.dataset.arm !== '1') { e.target.dataset.arm = '1'; e.target.textContent = 'Sure? Tap again'; return; } if (p.doneAt && p.xpd !== 0) O.addT('life', -60, 'Build deleted'); X().shop[id] = { del: 1, t: Date.now() }; LW.save(); SHOP = null; O.PAGES.shop.r(body); };
 }
 async function shrink(file) { try { const bmp = await createImageBitmap(file), sc = Math.min(1, 1400 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = bmp.width * sc; c.height = bmp.height * sc; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82)); } catch (e) { return file; } }
-LW.shop = { streak: buildStreak, builds, open: id => { SHOP = id; O.open('shop'); } };
+LW.shop = { streak: buildStreak, builds, open: id => { SHOP = id; O.open('shop'); }, current: () => (SHOP && X().shop[SHOP] && !X().shop[SHOP].del ? SHOP : null), touch: id => { const p = X().shop[id]; if (p && !p.del) touch(p); },
+  // a new build made from Cerberus
+  make: name => { const id = O.uid(); X().shop[id] = { name: clip(name, 60), stage: 'idea', next: 'Wire it up (circuit ready in Cerberus)', ms: [], days: {}, t: Date.now(), u: Date.now() }; LW.save(); return id; } };
 
 // =====================================================================
 // GYM: one tap a day. Today's split → "done, 60 min". Weight and PRs are optional.
