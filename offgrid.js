@@ -200,12 +200,35 @@ function listen(cb, btn) {
   r.onresult = e => cb([...e.results].map(x => x[0].transcript).join(' ')); r.onend = () => { btn.classList.remove('rec'); btn.textContent = '🎤'; }; r.onerror = r.onend; r.start();
 }
 const taskRow = (t, d) => { const dn = isDone(t, d), late = !t.rep?.k || t.rep.k === 'none' ? (t.due && t.due < today() && !t.done) : false;
-  return `<div class="ogt-row${dn ? ' done' : ''}${late ? ' late' : ''} s-${t.side}"><button class="ogchk" data-ogtk="${t.id}" data-d="${d}" aria-label="Done">${dn ? '✓' : ''}</button><div class="ogtt"><b>${esc(t.title)}</b><small>${t.side === 'uni' ? '🟣 UNI' : '☣ OFF-GRID'}${t.time ? ' · ' + t.time : ''}${t.rep && t.rep.k && t.rep.k !== 'none' ? ' · 🔁 ' + (t.rep.k === 'days' ? (t.rep.days || []).map(i => DOW[i]).join(' ') : t.rep.k) : ''}${t.rep && t.rep.k && t.rep.k !== 'none' && t.until ? (t.until < today() ? ' · ⏹ stopped' : ' · 🏁 ends ' + nice(t.until)) : ''}${late ? ' · ⚠ late since ' + nice(t.due) : ''}${t.easy ? ' · 🪫 easy' : ''}</small></div>${t.rep && t.rep.k && t.rep.k !== 'none' && (!t.until || t.until > today()) ? `<button class="btn sm ogstop" data-ogstop="${t.id}" title="Stop repeating after today (keeps your ticks)">⏹ stop</button>` : ''}<button class="btn sm ogdel" data-ogdel="${t.id}" aria-label="Delete">✕</button></div>`; };
+  return `<div class="ogt-row${dn ? ' done' : ''}${late ? ' late' : ''} s-${t.side}"><button class="ogchk" data-ogtk="${t.id}" data-d="${d}" aria-label="Done">${dn ? '✓' : ''}</button><div class="ogtt" data-ogedit="${t.id}" title="Tap to edit"><b>${esc(t.title)}</b><small>${t.side === 'uni' ? '🟣 UNI' : '☣ OFF-GRID'}${t.time ? ' · ' + t.time : ''}${t.rep && t.rep.k && t.rep.k !== 'none' ? ' · 🔁 ' + (t.rep.k === 'days' ? (t.rep.days || []).map(i => DOW[i]).join(' ') : t.rep.k) : ''}${t.rep && t.rep.k && t.rep.k !== 'none' && t.until ? (t.until < today() ? ' · ⏹ stopped' : ' · 🏁 ends ' + nice(t.until)) : ''}${late ? ' · ⚠ late since ' + nice(t.due) : ''}${t.easy ? ' · 🪫 easy' : ''}</small></div>${t.rep && t.rep.k && t.rep.k !== 'none' && (!t.until || t.until > today()) ? `<button class="btn sm ogstop" data-ogstop="${t.id}" title="Stop repeating after today (keeps your ticks)">⏹ stop</button>` : ''}<button class="btn sm ogdel" data-ogdel="${t.id}" aria-label="Delete">✕</button></div>`; };
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-ogtk]'); if (c) { toggle(c.dataset.ogtk, c.dataset.d); return; }
+  const ed = e.target.closest('[data-ogedit]'); if (ed) { editTask(ed.dataset.ogedit); return; }
   const st = e.target.closest('[data-ogstop]'); if (st) { if (st.dataset.arm !== '1') { st.dataset.arm = '1'; st.textContent = 'stop after today?'; return; } const t = X().tasks[st.dataset.ogstop]; if (t) { t.until = today(); t.t = Date.now(); LW.save(); LW.toast('⏹ Stopped. Today and your past ticks stay.'); refresh(); } return; }
   const x = e.target.closest('[data-ogdel]'); if (x) { if (x.dataset.arm !== '1') { x.dataset.arm = '1'; x.textContent = 'delete?'; return; } X().tasks[x.dataset.ogdel] = { del: 1, t: Date.now() }; LW.save(); refresh(); }
 });
+
+// edit any task: title, world, day, time, repeat, end, easy
+function editTask(id) {
+  const t = X().tasks[id]; if (!t || t.del) return; const r = t.rep || { k: 'none' }; let days = (r.days || []).slice(), sd = t.side || (t.tr === 'uni' ? 'uni' : 'og');
+  const m = document.createElement('div'); m.className = 'lkmodal'; m.style.zIndex = 130;
+  m.innerHTML = `<div class="lkbox tked"><h3>EDIT TASK</h3><input class="inp" id="teT" value="${esc(t.title)}" maxlength="140">
+    <div class="qaside"><button class="qs u${sd === 'uni' ? ' on' : ''}" data-tes="uni">🟣 UNI</button><button class="qs o${sd === 'og' ? ' on' : ''}" data-tes="og">☣ OFF-GRID</button></div>
+    <div class="row2"><label class="tkl">📅 ${r.k && r.k !== 'none' ? 'starts' : 'day'}<input class="inp" type="date" id="teD" value="${t.due || ''}"></label><label class="tkl">⏱ time<input class="inp" type="time" id="teTm" value="${t.time || ''}"></label></div>
+    <div class="row2"><label class="tkl">🔁 repeat<select class="sel" id="teR">${[['none', 'No repeat'], ['daily', 'Every day'], ['days', 'Some days…'], ['weekly', 'Every week'], ['monthly', 'Every month']].map(([k, l]) => `<option value="${k}"${(r.k || 'none') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label class="tkl" id="teUw">🏁 ends<input class="inp" type="date" id="teU" value="${t.until || ''}"></label></div>
+    <div class="chips" id="teDays">${DOW.map((d, i) => `<button class="chip${days.includes(i) ? ' on' : ''}" data-tew="${i}">${d}</button>`).join('')}</div>
+    <label class="row2"><input type="checkbox" id="teE" ${t.easy ? 'checked' : ''}> 🪫 easy win (low-energy days)</label>
+    <div class="row2" style="margin-top:10px"><span class="sp"></span><button class="btn" id="teNo">Cancel</button><button class="btn go" id="teOk">Save</button></div></div>`;
+  document.body.append(m); const q = x => m.querySelector(x);
+  const vis = () => { const k = q('#teR').value; q('#teDays').hidden = k !== 'days'; q('#teUw').hidden = k === 'none'; }; vis(); q('#teR').onchange = vis;
+  m.onclick = e => { if (e.target === m || e.target.id === 'teNo') return m.remove(); const s2 = e.target.closest('[data-tes]'); if (s2) { sd = s2.dataset.tes; m.querySelectorAll('[data-tes]').forEach(b => b.classList.toggle('on', b === s2)); } const w = e.target.closest('[data-tew]'); if (w) { const i = +w.dataset.tew; days = days.includes(i) ? days.filter(x => x !== i) : days.concat(i); w.classList.toggle('on'); } };
+  q('#teOk').onclick = () => { const title = q('#teT').value.trim(); if (!title) return q('#teT').focus(); const k = q('#teR').value;
+    if (k === 'days' && !days.length) return LW.toast('Pick at least one day');
+    const live = X().tasks[id]; if (!live || live.del) { m.remove(); return LW.toast('That task was deleted on another device'); }
+    Object.assign(live, { title, side: sd, tr: sd === 'uni' ? 'uni' : (t.tr === 'uni' ? guessTr(title, sd) : t.tr || guessTr(title, sd)), due: q('#teD').value || (k !== 'none' ? today() : ''), time: q('#teTm').value, rep: { k, days }, until: k !== 'none' ? q('#teU').value : '', easy: q('#teE').checked ? 1 : 0, t: Date.now() });
+    LW.save(); m.remove(); sfx('tick'); LW.toast('Task updated'); evalAuto(today()); refresh(); };
+  q('#teT').onkeydown = e => { if (e.key === 'Enter') q('#teOk').click(); if (e.key === 'Escape') m.remove(); }; setTimeout(() => q('#teT').focus(), 30);
+}
 
 // ---------- Plan: calendar + day list ----------
 let CAL = { y: 0, m: 0, sel: '' };
@@ -445,6 +468,11 @@ setInterval(() => { const n = new Date(); if (n.getHours() === 21 && local.get('
 // boot + refresh
 // =====================================================================
 setInterval(() => { if (side() === 'og' && !document.hidden) { try { payContract(today()); purgeCheck(); } catch (e) {} } }, 10000);
+// midnight while the app is open: move everything to the new day (otherwise ticks land on yesterday)
+let DAY = today();
+setInterval(() => { const T = today(); if (T === DAY) return; const old = DAY; DAY = T;
+  try { if (CAL.sel === old) { CAL.sel = T; const d = new Date(); CAL.y = d.getFullYear(); CAL.m = d.getMonth(); } evalAuto(old); evalAuto(T); } catch (e) {}
+  refresh(); if (O.onOp('oghome') && LW.den) LW.den.redraw(); }, 30000);
 function refresh() { try { payContract(today()); purgeCheck(); } catch (e) {} rot(); if (O.onOp('oghome')) O.PAGES.oghome.r($('#opBody')); else if (O.onOp('plan')) paintPlan(); else if (O.onOp('oghabits')) O.PAGES.oghabits.r($('#opBody')); const pt = $('.ogsheet #ptList'); if (pt) { const N = addDays(today(), 1); pt.innerHTML = tasksOn(N).map(t => taskRow(t, N)).join(''); } }
 function seedHabits() { const g = G(); if (g.hpre) return; if (!O.live(X().habits).length) { PRESET.forEach((p, i) => { X().habits[O.uid()] = Object.assign({ t: Date.now(), t0: Date.now() + i, ord: i, from: today() }, p); }); } g.hpre = 1; g.t = Date.now(); LW.save(); }
 // two devices can each create the same habits before they sync: merge copies with the same name into one
@@ -461,7 +489,11 @@ function dedupeHabits() {
 setInterval(() => { try { dedupeHabits(); } catch (e) {} }, 30000);
 function seedWhenSynced(n = 0) { if (!(LW.sync && LW.sync.on())) { seedHabits(); dedupeHabits(); return; } const t = ($('#netTxt') || {}).textContent || ''; if (/synced/i.test(t)) { seedHabits(); dedupeHabits(); return; } if (n < 40) setTimeout(() => seedWhenSynced(n + 1), 1000); }
 LW.on('ready', () => { setTimeout(seedWhenSynced, 1500); rail(); rot(); evalAuto(today()); if (side() === 'og') { document.documentElement.classList.add('og'); setTimeout(() => { if (!location.hash) O.open('oghome'); }, 50); } hashAction(); setTimeout(() => briefing(false), 1500); });
-addEventListener('lw-synced', () => { evalAuto(today()); rot(); });
+addEventListener('lw-synced', e => { evalAuto(today()); rot();
+  // new data arrived from another device: redraw the open page so nothing keeps editing the old copy (not while you're typing)
+  if (!(e.detail && e.detail.changed) || document.querySelector('.lkmodal,.ogsheet,.ddsheet,.sprint,.cview,.cbquick')) return;
+  const a = document.activeElement; if (a && a.matches && a.matches('input,textarea,select,[contenteditable]')) return;
+  const cur = O.CUR && O.CUR.id; if (cur && cur !== 'oghome' && O.PAGES[cur] && $('#opBody')) { const sy = scrollY; try { O.PAGES[cur].r($('#opBody')); scrollTo(0, sy); } catch (err) {} } });
 setInterval(() => { evalAuto(today()); rot(); }, 60e3);
 LW.og = { dedupeHabits, logGym, askGym, gymHabit, toggle, hTap, vacSetup, goalProgress, gymLine, taskRow,  side, setSide, tasksOn, isDone, habitsFor, hState, metric, integrity, split, planTomorrow, briefing, vac, readPlan, cur, addDays, nice, DOWL, wd, evalAuto, refresh, binaryWolf, addTask, quickAdd };
 }

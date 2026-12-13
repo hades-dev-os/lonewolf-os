@@ -116,7 +116,7 @@ function mergeVault(a, b, state) {
 
 // ================= backup / restore =================
 $('#rBackup').addEventListener('click', () => {
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date());
   LW.download(`lonewolf-backup-${stamp}.json`, { format: 'lonewolf-backup', version: 2, exported: new Date().toISOString(), app: LW.version, state: LW.S, vault: LW.VAULT });
 });
 $('#rRestore').addEventListener('change', async e => {
@@ -271,11 +271,11 @@ async function syncNow(loud) {
     const uid = sess.user.id;
     const { data, error } = await c.from('lonewolf_vault').select('state,vault').eq('user_id', uid).maybeSingle();
     if (error) throw error;
-    let state = LW.S, vault = LW.VAULT;
+    let state = LW.S, vault = LW.VAULT, changed = false;
     if (data) {
       state = mergeState(LW.S, data.state);
       vault = mergeVault(LW.VAULT, data.vault, state);
-      const changed = JSON.stringify(state) !== JSON.stringify(LW.S) || JSON.stringify(vault) !== JSON.stringify(LW.VAULT);
+      changed = JSON.stringify(state) !== JSON.stringify(LW.S) || JSON.stringify(vault) !== JSON.stringify(LW.VAULT);
       if (changed) { applying = true; await LW.replaceAll(state, vault, true); applying = false; }
     }
     const up = await c.from('lonewolf_vault').upsert({ user_id: uid, state: LW.S, vault: LW.VAULT, updated_at: new Date().toISOString() });
@@ -285,7 +285,7 @@ async function syncNow(loud) {
     if (LW.S.cfg && LW.S.cfg.gemKey !== undefined && local.get('lw-gem-key') !== LW.S.cfg.gemKey) { local.set('lw-gem-key', LW.S.cfg.gemKey); local.set('lw-gem-model', LW.S.cfg.gemModel || ''); }
     { const fg = $('#fGemini'); if (fg) fg.hidden = !LW.gemini.key(); }
     syncLabel();
-    dispatchEvent(new Event('lw-synced'));
+    dispatchEvent(new CustomEvent('lw-synced', { detail: { changed } }));
     if (loud) { LW.toast('Synced'); window.SFX && SFX.play('sync'); }
   } catch (e) {
     applying = false;

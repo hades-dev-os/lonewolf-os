@@ -154,6 +154,8 @@ LW.mergeOps = (out, a, b) => {
   if (!o.jr.ver && bj.ver) { o.jr.ver = bj.ver; o.jr.salt = bj.salt; }
   Object.entries(bj.items || {}).forEach(([id, v]) => { const cur = o.jr.items[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o.jr.items[id] = v; });
   ['sess', 'books', 'prs', 'ink', 'papers', 'pat', 'devs', 'pdone', 'rdocs', 'codes', 'shop', 'drops', 'codex', 'chaps', 'weights', 'parts', 'cparts', 'circuits', 'cq'].forEach(K => Object.entries(B[K] || {}).forEach(([id, v]) => { const cur = sub(K)[id]; if (!cur || (v.t || 0) > (cur.t || 0)) o[K][id] = v; }));
+  // per-day ticks live inside one record: keep the ticks from BOTH devices, not just the newer copy
+  [['tasks', 'dn'], ['shop', 'days']].forEach(([K, F]) => Object.keys(o[K] || {}).forEach(id => { const w = o[K][id], x = [(A[K] || {})[id], (B[K] || {})[id]]; if (!w || w.del) return; const u = Object.assign({}, ...x.filter(r => r && !r.del && r[F]).map(r => r[F])); if (Object.keys(u).length) o[K][id] = Object.assign({}, w, { [F]: u }); }));
   ['dg', 'dl'].forEach(K => Object.entries(B[K] || {}).forEach(([d, r]) => { const t = (sub(K)[d] ||= {}); Object.entries(r || {}).forEach(([k, v]) => { t[k] = Math.max(t[k] || 0, v || 0); }); }));
   Object.entries(B.deb || {}).forEach(([d, r]) => { const t = (sub('deb')[d] ||= {}); Object.entries(r || {}).forEach(([q, v]) => { if (!t[q] || (v.t || 0) > (t[q].t || 0)) t[q] = v; }); });
   ['badges', 'wrapSeen'].forEach(K => Object.entries(B[K] || {}).forEach(([k, v]) => { if (v) sub(K)[k] = v; }));

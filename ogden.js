@@ -107,10 +107,10 @@ function render(host) {
   svg += `</g><circle class="ctr" cx="${CX}" cy="${CY}" r="${RI - 12}"/><text class="cname" x="${CX}" y="${CY - 6}" text-anchor="middle"></text><text class="csub csub1" x="${CX}" y="${CY + 22}" text-anchor="middle"></text><text class="csub csub2" x="${CX}" y="${CY + 46}" text-anchor="middle"></text></svg>`;
   const T = today(), og = OG(), ts = og.tasksOn(T, 'og'), low = local.get('lw-lowe-' + T) === '1';
   host.innerHTML = `<div class="hubw"><div class="hubz">${svg}</div><div class="zcard"></div><p class="zhint">Tap a segment or a node to zoom in</p></div>
-    <div class="hubside"><div class="hud"><h3>TODAY · ${ts.filter(t => og.isDone(t, T)).length}/${ts.length}${low ? ' · 🪫 EASY' : ''}</h3>${og.gymLine(T)}<div class="denlist">${ts.map(t => og.taskRow(t, T)).join('') || '<p class="mut">Nothing planned.</p>'}</div><div id="denQa"></div>
-      <div class="row2" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="denLow">${low ? '⚡ Normal mode' : '🪫 Low-energy day'}</button><button class="btn sm go" id="denTmr">🌙 Plan tomorrow</button></div></div>
+    <div class="hubside"><div class="hud"><h3>TODAY · ${ts.filter(t => og.isDone(t, T)).length}/${ts.length}${low ? ' · 🪫 EASY' : ''}</h3>${og.gymLine(T)}<div class="denlist">${ts.map(t => og.taskRow(t, T)).join('') || '<p class="mut">Nothing planned.</p>'}</div>
+      <div class="row2" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="denPlan">📅 Add / edit in Plan →</button><button class="btn sm" id="denLow">${low ? '⚡ Normal mode' : '🪫 Low-energy day'}</button><button class="btn sm go" id="denTmr">🌙 Plan tomorrow</button></div></div>
       <div class="hud"><h3>LEGEND</h3><div class="hubleg"><span><i style="background:var(--go)"></i>done today</span><span><i style="background:#f4f7f9"></i>in progress</span><span><i style="background:#050607"></i>not yet</span><span><i class="lgi"></i>info</span><span>⚡ instant action</span></div></div></div>`;
-  og.quickAdd($('#denQa'), { onAdd: () => og.refresh() });
+  $('#denPlan').onclick = () => LW.ops.open('plan');
   $('#denLow').onclick = () => { local.set('lw-lowe-' + T, low ? '0' : '1'); sfx('tick'); og.refresh(); };
   $('#denTmr').onclick = () => og.planTomorrow();
   apply(false);
