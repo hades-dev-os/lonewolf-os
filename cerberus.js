@@ -53,8 +53,13 @@ async function run(raw, from) {
   if (/^(designs|circuits|my circuits|saved)/.test(low)) { open('full'); TAB = 'designs'; return paintFull(); }
   if (/^(parts|parts bay|my parts|library of parts)$/.test(low)) { open('full'); TAB = 'parts'; return paintFull(); }
   if ((m = low.match(/^(?:add|new) part\s*(.*)$/))) { partEdit(null, m[1] ? s.slice(s.toLowerCase().indexOf(m[1])) : ''); return say('Part editor open. Name it, list its pins, save: I\'ll use it in every design from now on.'); }
-  if (/^(design|circuit|wire|build|connect|make|draw|show)\b|\b(esp8266|esp32|nodemcu|arduino|uno|l298n|relay|breadboard)\b/.test(low) && !/^(task|todo|remind)/.test(low)) return designCmd(s, ctx);
-  if ((m = low.match(/^(?:task|todo|remind me to|remind me|add)\s+(.+)/))) {
+  // follow-ups change the circuit you already have (instead of starting a new one)
+  if (CUR && /^(undo|go back|previous( version)?)$/.test(low)) { if (!HIST.length) return say('Nothing to undo.', 'cw'); CUR = HIST.pop(); say('↩ Back to the previous version.'); return view(CUR); }
+  const RCW = /\b(wireless|remote|rc|r\/c|radio|controller|control it|another (nodemcu|esp8266|esp32|esp|board)|second (nodemcu|esp8266|esp32|esp|board)|esp-?now|rc car|remote control)\b/;
+  if (RCW.test(low) && (CUR || /\b(car|rc|robot)\b/.test(low)) && !/^(task|todo|remind)/.test(low)) return rcCmd(s, ctx);
+  if (CUR && !/^(design|new (circuit|design)|start over|from scratch)\b/.test(low) && !/^(task|todo|remind|tick|gym|drop|note|idea|open|status)\b/.test(low)) { const done = editCmd(s); if (done) return; }
+  if (/^(design|circuit|wire|build|connect|make|draw|show|new (circuit|design))\b|\b(esp8266|esp32|nodemcu|arduino|uno|l298n|relay|breadboard)\b/.test(low) && !/^(task|todo|remind)/.test(low)) return designCmd(s, ctx);
+  if ((m = low.match(/^(?:task|todo|remind me to|remind me|add (?:a )?task)\s+(.+)/) || low.match(/^(?:add\s+)?(.+?)\s+(?:to|in) (?:my )?(?:plan|tasks|to-?do( list)?)$/))) {
     const due = whenOf(m[1]), title = strip(s.slice(s.toLowerCase().indexOf(m[1]))).replace(/\b(to (my )?plan|in (my )?plan)\b/i, '').trim();
     const side = /\b(uni|module|assignment|practical|exam|revise|revision|lecture|tutorial)\b/.test(low) || (ctx.side === 'uni' && !/\b(gym|read|write|build)\b/.test(low)) ? 'uni' : 'og';
     const id = LW.og.addTask({ title: title.charAt(0).toUpperCase() + title.slice(1), side, tr: side === 'uni' ? 'uni' : (/gym|train/.test(low) ? 'gym' : /read/.test(low) ? 'read' : /write/.test(low) ? 'write' : 'life'), due });
@@ -80,8 +85,31 @@ function status() {
 }
 
 // ---------------------------------------------------------------- circuits
-let CUR = null;  // the design on screen
+let CUR = null, HIST = [];  // the design on screen (a single circuit, or a wireless system {car, remote})
+const partsLine = d => d.parts.filter(p => !['board', 'breadboard'].includes(p.type)).map(p => esc(p.name)).join(', ');
+function editCmd(s) {
+  const sys = CUR.system ? CUR : null, which = sys && /\b(remote|controller|transmitter)\b/i.test(s) ? 'remote' : 'car', base = sys ? sys[which] : CUR;
+  const e = LW.circuit.edit(base, s); if (!e) return false;
+  HIST.push(CUR); if (HIST.length > 20) HIST.shift();
+  const nd = LW.circuit.redesign(e.q); nd.name = base.name; nd.role = base.role;
+  if (sys) { const ns = Object.assign({}, sys); if (which === 'car' && e.q.board !== sys.car.q.board) { const r = LW.circuit.rc(e.q, sys.joy); Object.assign(ns, r); } else ns[which] = nd; ns.id = sys.id; ns.name = sys.name; CUR = ns; }
+  else { nd.id = CUR.id; nd.name = CUR.name; nd.build = CUR.build; CUR = nd; }
+  const d = sys ? CUR[which] : CUR, dw = d.wires.length - base.wires.length;
+  say(`✓ Updated${sys ? ' the ' + which : ''}: ${e.said.map(esc).join(' · ')}<br><span class="mut">${partsLine(d)} · ${d.wires.length} wires (${dw >= 0 ? '+' : ''}${dw})${d.warns.length ? ` · <span class="cbwarn">${d.warns.length} warnings</span>` : ''}. Say <span class="cbk">undo</span> to go back.</span> <button class="btn sm go" data-cbview>▶ Open in 3D</button>`);
+  if (CUR.id) saveDesign(CUR); if ($('.cview')) view(CUR, which); return true;
+}
+function rcCmd(s, ctx) {
+  const low = s.toLowerCase(), joy = /joystick|thumbstick/.test(low);
+  let carQ = CUR ? (CUR.system ? CUR.car.q : CUR.q) : null;
+  if (!carQ) { const b = LW.circuit.parse(s); carQ = { board: b.board || 'esp8266', bread: b.bread, items: Object.assign({ dcmotor: { n: 2 } }, b.items), text: s }; }
+  if (/esp32/.test(low)) carQ = Object.assign({}, carQ, { board: 'esp32' });
+  if (CUR) HIST.push(CUR);
+  const sys = LW.circuit.rc(carQ, joy); sys.name = CUR && CUR.name ? CUR.name + ' (wireless)' : 'Wireless RC car'; sys.joy = joy; CUR = sys;
+  say(`📡 Made it wireless: <b>${esc(sys.car.name)}</b> (${partsLine(sys.car)}) + <b>${esc(sys.remote.name)}</b> (${partsLine(sys.remote)}). They talk over ESP-NOW, no router needed. Both sketches are in the Code tab.${joy && sys.board !== 'esp32' ? '<br><span class="cbwarn">ESP8266 has one analog pin, so the joystick became 4 buttons + a speed knob. Say "use esp32" for a joystick.</span>' : ''} <button class="btn sm go" data-cbview>▶ Open in 3D</button>`);
+  view(sys, 'car');
+}
 function designCmd(s, ctx) {
+  if (CUR) HIST.push(CUR);
   const d = LW.circuit.build(s.replace(/^(design|circuit|wire|build|connect|make|draw|show)( me)?( a| an)?\s*/i, ''), { board: local.get('lw-cb-board') || undefined });
   const nParts = d.parts.length - 2;
   if (!nParts) return say('Tell me what to connect, e.g. <span class="cbk">design esp8266 + led + button</span>. Parts I know: ' + Object.values(LW.circuit.allParts()).map(p => esc(p.name)).join(', ') + '. Missing one? <span class="cbk">add part</span> …', 'cw');
@@ -89,36 +117,61 @@ function designCmd(s, ctx) {
   CUR = d; say(`⚡ Designed: <b>${esc(LW.circuit.BOARDS[d.board].short)}</b> + ${d.parts.filter(p => !['board', 'breadboard'].includes(p.type)).map(p => esc(p.name)).join(', ')} · ${d.wires.length} wires${d.warns.length ? ` · <span class="cbwarn">${d.warns.length} warning${d.warns.length > 1 ? 's' : ''}</span>` : ''} <button class="btn sm go" data-cbview>▶ Open in 3D</button>`);
   view(d);
 }
-function saveDesign(d, name) { const id = d.id || O.uid(); d.id = id; X().circuits[id] = { name: name || d.name || clip(d.text || 'Circuit', 60), text: d.text, board: d.board, bread: d.bread, power: d.power, build: d.build || null, t: Date.now() }; LW.save(); return id; }
-function rebuild(c) { const d = LW.circuit.build(c.text, { board: c.board, bread: c.bread, power: c.power }); d.id = c.id; d.name = c.name; d.build = c.build; return d; }
+function saveDesign(d, name) { const id = d.id || O.uid(); d.id = id; if (name) d.name = name; const base = d.system ? d.car : d; X().circuits[id] = { name: d.name || clip(base.text || d.text || 'Circuit', 60), text: base.q ? base.q.text : d.text, q: base.q, system: d.system ? 1 : 0, joy: d.joy ? 1 : 0, remoteQ: d.system ? d.remote.q : null, board: base.board, bread: base.bread, power: base.power, build: d.build || null, t: Date.now() }; LW.save(); return id; }
+function rebuild(c) {
+  if (c.system && c.q) { const sys = LW.circuit.rc(c.q, c.joy); if (c.remoteQ) { const r = LW.circuit.redesign(c.remoteQ); r.role = 'remote'; r.name = sys.remote.name; r.req.forEach((x, i) => { const o = sys.remote.req[i]; if (o) x.label = o.label; }); } sys.id = c.id; sys.name = c.name; sys.build = c.build; sys.joy = c.joy; return sys; }
+  const d = c.q ? LW.circuit.redesign(c.q) : LW.circuit.build(c.text, { board: c.board, bread: c.bread, power: c.power }); d.id = c.id; d.name = c.name; d.build = c.build; return d; }
 // the circuit viewer: 3D + panels (parts · wiring · best way · code)
-let V = null, VT = 'wiring';
-async function view(d) {
-  closeView(); CUR = d; const el = document.createElement('div'); el.className = 'cview';
-  const B = LW.circuit.BOARDS[d.board];
-  el.innerHTML = `<div class="cvh"><button class="btn sm" id="cvX">✕</button><b>⚡ ${esc(d.name || clip(d.text || 'Circuit', 50))}</b><span class="mut">${esc(B.name)} · ${esc(LW.circuit.BREAD[d.bread].name)} · power: ${d.power === 'usb' ? 'USB' : d.power === 'battery' ? 'battery only' : 'USB + battery'}</span><span class="sp"></span>
+let V = null, VT = 'wiring', SUB = 'car', BUILD = -1;
+// the circuit viewer: 3D + panels. x = one circuit, or a wireless system {car, remote}
+async function view(x, sub) {
+  closeView(); CUR = x; const sys = x.system ? x : null; if (sub) SUB = sub; if (sys && !sys[SUB]) SUB = 'car';
+  const d = sys ? sys[SUB] : x, B = LW.circuit.BOARDS[d.board], el = document.createElement('div'); el.className = 'cview'; BUILD = -1;
+  const doneKey = 'lw-cvw-' + (x.id || 'tmp') + (sys ? '-' + SUB : '');
+  el.innerHTML = `<div class="cvh"><button class="btn sm" id="cvX">✕</button><b>⚡ ${esc(x.name || clip(d.q ? d.q.text : d.text || 'Circuit', 50))}</b>${sys ? `<div class="chips cvsub" style="margin:0">${[['car', '🚗 ' + sys.car.name], ['remote', '🎮 ' + sys.remote.name]].map(([k, l]) => `<button class="chip${SUB === k ? ' on' : ''}" data-cvsub="${k}">${esc(l)}</button>`).join('')}</div>` : ''}<span class="mut">${esc(B.name)} · ${esc(LW.circuit.BREAD[d.bread].name)} · power: ${d.power === 'usb' ? 'USB' : d.power === 'battery' ? 'battery only' : 'USB + battery'}</span><span class="sp"></span>
       <div class="chips cvopts" style="margin:0"><select class="sel" id="cvBoard">${Object.entries(LW.circuit.BOARDS).map(([k, b]) => `<option value="${k}"${k === d.board ? ' selected' : ''}>${esc(b.short)}</option>`).join('')}</select><select class="sel" id="cvBread">${Object.entries(LW.circuit.BREAD).map(([k, b]) => `<option value="${k}"${k === d.bread ? ' selected' : ''}>${esc(b.name.replace(/ breadboard/, ''))}</option>`).join('')}</select><select class="sel" id="cvPow"><option value="usb"${d.power === 'usb' ? ' selected' : ''}>USB</option><option value="usb+bat"${d.power === 'usb+bat' ? ' selected' : ''}>USB + battery</option><option value="battery"${d.power === 'battery' ? ' selected' : ''}>Battery only</option></select></div>
-      <button class="btn sm go" id="cvSave">${d.id ? '✓ Saved' : '💾 Save'}</button></div>
-    <div class="cvb"><div class="cv3" id="cv3"><div class="cvload">Building the 3D view…</div><div class="cvtools"><button class="chip" data-cvm="bp">Blueprint</button><button class="chip" data-cvm="ex">Explode</button><button class="chip" data-cvm="sim">▶ Simulate</button><button class="chip on" data-cvm="lb">Labels</button><button class="chip" data-cvv="iso">3D</button><button class="chip" data-cvv="top">Top</button><button class="chip" data-cvv="front">Front</button></div><div class="cvpick" id="cvPick" hidden></div><p class="cvhint">Drag to orbit · scroll/pinch to zoom · right-drag to pan · tap a part or wire</p></div>
-      <div class="cvside"><div class="chips" id="cvTabs" style="margin:0 0 8px">${[['wiring', 'Wiring'], ['best', 'Best way'], ['code', 'Code'], ['bom', 'Parts']].map(([k, l]) => `<button class="chip${VT === k ? ' on' : ''}" data-cvt="${k}">${l}${k === 'best' && d.warns.length ? ` <b class="cbwarn">${d.warns.length}</b>` : ''}</button>`).join('')}</div><div id="cvPanel"></div></div></div>`;
+      <button class="btn sm go" id="cvSave">${x.id ? '✓ Saved' : '💾 Save'}</button></div>
+    <div class="cvb"><div class="cv3" id="cv3"><div class="cvload">Building the 3D view…</div>
+      <div class="cvtools"><button class="chip" data-cvm="build">🔧 Build along</button><button class="chip" data-cvm="sim">▶ Simulate</button><button class="chip" data-cvm="flow">⚡ Current</button><button class="chip" data-cvm="bp">Blueprint</button><button class="chip" data-cvm="ex">Explode</button><button class="chip on" data-cvm="lb">Labels</button><button class="chip" data-cvv="iso">3D</button><button class="chip" data-cvv="top">Top</button><button class="chip" data-cvv="front">Front</button><button class="chip" data-cvv="reset" title="Put moved parts back">↺ Layout</button></div>
+      <div class="cvpick" id="cvPick" hidden></div><div class="cvstep" id="cvStep" hidden></div>
+      <p class="cvhint">Drag empty space to orbit · drag a module to move it · scroll/pinch to zoom · tap a part or wire${'ontouchstart' in window ? '' : ' · ←/→ build steps'}</p></div>
+      <div class="cvside"><div class="cvask"><span class="cbp">cerby&gt;</span><input id="cvAsk" autocomplete="off" spellcheck="false" placeholder="change it: battery powers the board · add a relay · make it wireless · undo"></div><div class="chips" id="cvTabs" style="margin:0 0 8px">${[['wiring', 'Wiring'], ['best', 'Best way'], ['code', 'Code'], ['bom', 'Parts']].map(([k, l]) => `<button class="chip${VT === k ? ' on' : ''}" data-cvt="${k}">${l}${k === 'best' && d.warns.length ? ` <b class="cbwarn">${d.warns.length}</b>` : ''}</button>`).join('')}</div><div id="cvPanel"></div></div></div>`;
   document.body.append(el); sfx('deploy');
+  const done = () => (local.get(doneKey) || '').split(',').filter(Boolean);
   const paint = () => { const P = el.querySelector('#cvPanel');
-    if (VT === 'wiring') { const done = (local.get('lw-cvw-' + (d.id || 'tmp')) || '').split(',');
-      P.innerHTML = `<p class="mut">Tick each wire as you place it. Tap a row to see it in 3D.</p><div class="cvwl">${d.wires.map((w, i) => `<label class="cvw${done.includes(String(i)) ? ' ok' : ''}" data-cvwi="${i}"><input type="checkbox" ${done.includes(String(i)) ? 'checked' : ''} data-cvwc="${i}"><i style="background:${w.color}"></i><span>${esc(w.label)}</span><small>${w.kind === 'lead' ? 'lead' : w.kind === 'cable' ? 'cable' : w.kind}</small></label>`).join('')}</div>
+    if (VT === 'wiring') { const dn = done(); P.innerHTML = `<p class="mut">${dn.length}/${d.wires.length} placed. Tick each wire as you go, tap a row to see it, or use 🔧 Build along.</p><div class="cvwl">${d.wires.map((w, i) => `<label class="cvw${dn.includes(String(i)) ? ' ok' : ''}${i === BUILD ? ' now' : ''}" data-cvwi="${i}"><input type="checkbox" ${dn.includes(String(i)) ? 'checked' : ''} data-cvwc="${i}"><i style="background:${w.color}"></i><span>${esc(w.label)}</span><small>${w.kind === 'lead' ? 'lead' : w.kind === 'cable' ? 'cable' : w.kind}</small></label>`).join('')}</div>
         <h4>PINS USED</h4><div class="cvpins">${d.req.filter(r => r.pin).map(r => `<div><b>${esc(r.pin)}</b><span>${esc(r.label)}</span><small>${r.role}</small></div>`).join('')}</div>`; }
     if (VT === 'best') P.innerHTML = `${d.warns.length ? `<h4>⚠ CHECK THESE</h4>${d.warns.map(w => `<p class="cvwarn">${esc(w)}</p>`).join('')}` : '<p class="cvok">✓ No electrical problems found.</p>'}<h4>💡 BEST WAY TO BUILD IT</h4>${d.notes.map(n => `<p class="cvnote">${esc(n)}</p>`).join('')}<h4>🔧 BUILD ORDER</h4><ol class="cvsteps">${d.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>`;
-    if (VT === 'code') { const c = LW.circuit.code(d); P.innerHTML = `<div class="row2"><button class="btn sm go" id="cvCp">📋 Copy sketch</button><button class="btn sm" id="cvDl">⬇ .ino</button></div><pre class="cvcode">${esc(c)}</pre>`; P.querySelector('#cvCp').onclick = () => navigator.clipboard.writeText(c).then(() => LW.toast('Sketch copied. Paste it into Arduino IDE')); P.querySelector('#cvDl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c], { type: 'text/plain' })); a.download = (d.name || 'cerberus_circuit').replace(/[^\w-]+/g, '_') + '.ino'; a.click(); }; }
-    if (VT === 'bom') P.innerHTML = `<h4>WHAT YOU NEED</h4><div class="cvbom">${Object.entries(d.bom).map(([k, n]) => `<div><span>${esc(k)}</span><b>× ${n}</b></div>`).join('')}</div>${LW.shop ? `<h4>WORKSHOP</h4><select class="sel" id="cvBuild"><option value="">Attach to a build…</option>${LW.shop.builds().map(b => `<option value="${b.id}"${b.id === d.build ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="+">＋ New build from this circuit</option></select>` : ''}`;
-    const sb = P.querySelector('#cvBuild'); if (sb) sb.onchange = () => { let bid = sb.value; if (!bid) return; if (bid === '+') { bid = O.uid(); X().shop[bid] = { name: d.name || clip(d.text, 50), stage: 'idea', next: 'Wire it up (circuit ready in Cerberus)', ms: [], days: {}, t: Date.now(), u: Date.now() }; } d.build = bid; saveDesign(d); LW.toast('Circuit attached to the build'); paint(); };
+    if (VT === 'code') { const c = sys ? LW.circuit.rcCode(sys, SUB) : LW.circuit.code(d), fn = (x.name || 'cerberus_circuit').replace(/[^\w-]+/g, '_') + (sys ? '_' + SUB : '') + '.ino';
+      P.innerHTML = `${sys ? `<p class="mut">${SUB === 'car' ? 'Flash this first. Open Serial Monitor (115200) and copy the "CAR MAC" line.' : 'Paste the car\'s MAC into CAR_MAC, then flash.'}</p>` : ''}<div class="row2"><button class="btn sm go" id="cvCp">📋 Copy sketch</button><button class="btn sm" id="cvDl">⬇ ${esc(fn)}</button></div><pre class="cvcode">${esc(c)}</pre>`;
+      P.querySelector('#cvCp').onclick = () => navigator.clipboard.writeText(c).then(() => LW.toast('Sketch copied. Paste it into Arduino IDE')); P.querySelector('#cvDl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c], { type: 'text/plain' })); a.download = fn; a.click(); }; }
+    if (VT === 'bom') { const bom = sys ? Object.entries([sys.car.bom, sys.remote.bom].reduce((a, b) => { Object.entries(b).forEach(([k, n]) => { a[k] = (a[k] || 0) + n; }); return a; }, {})) : Object.entries(d.bom);
+      P.innerHTML = `<h4>WHAT YOU NEED${sys ? ' (car + remote)' : ''}</h4><div class="cvbom">${bom.map(([k, n]) => `<div><span>${esc(k)}</span><b>× ${n}</b></div>`).join('')}</div>${LW.shop ? `<h4>WORKSHOP</h4><select class="sel" id="cvBuild"><option value="">Attach to a build…</option>${LW.shop.builds().map(b => `<option value="${b.id}"${b.id === x.build ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="+">＋ New build from this circuit</option></select>` : ''}`;
+      const sb = P.querySelector('#cvBuild'); if (sb) sb.onchange = () => { let bid = sb.value; if (!bid) return; if (bid === '+') { bid = O.uid(); X().shop[bid] = { name: x.name || clip(d.q ? d.q.text : '', 50), stage: 'idea', next: 'Wire it up (circuit ready in Cerberus)', ms: [], days: {}, t: Date.now(), u: Date.now() }; } x.build = bid; saveDesign(x); LW.toast('Circuit attached to the build'); paint(); }; }
   };
   paint();
   el.querySelector('#cvTabs').onclick = e => { const b = e.target.closest('[data-cvt]'); if (!b) return; VT = b.dataset.cvt; el.querySelectorAll('#cvTabs .chip').forEach(c => c.classList.toggle('on', c === b)); paint(); };
-  el.querySelector('#cvPanel').addEventListener('change', e => { const c = e.target.closest('[data-cvwc]'); if (!c) return; const k = 'lw-cvw-' + (d.id || 'tmp'), s2 = new Set((local.get(k) || '').split(',').filter(Boolean)); c.checked ? s2.add(c.dataset.cvwc) : s2.delete(c.dataset.cvwc); local.set(k, [...s2].join(',')); c.closest('.cvw').classList.toggle('ok', c.checked); });
-  el.querySelector('#cvPanel').addEventListener('click', e => { const r = e.target.closest('[data-cvwi]'); if (r && !e.target.matches('input') && V) V.focusWire(+r.dataset.cvwi); });
+  const tick = (i, on) => { const s2 = new Set(done()); on ? s2.add(String(i)) : s2.delete(String(i)); local.set(doneKey, [...s2].join(',')); };
+  el.querySelector('#cvPanel').addEventListener('change', e => { const c = e.target.closest('[data-cvwc]'); if (!c) return; tick(c.dataset.cvwc, c.checked); c.closest('.cvw').classList.toggle('ok', c.checked); });
+  el.querySelector('#cvPanel').addEventListener('click', e => { const r = e.target.closest('[data-cvwi]'); if (r && !e.target.matches('input') && V) V.focusWire(+r.dataset.cvwi, true); });
   el.querySelector('#cvX').onclick = closeView;
-  el.querySelector('#cvSave').onclick = async () => { const n = await askName(d.name || clip(d.text || 'Circuit', 50)); if (n == null) return; d.name = n.trim() || d.name; saveDesign(d, d.name); el.querySelector('#cvSave').textContent = '✓ Saved'; LW.toast('Saved to your designs'); if (TAB === 'designs') paintFull(); };
-  const redo = () => { const c = { id: d.id, name: d.name, text: d.text, board: el.querySelector('#cvBoard').value, bread: el.querySelector('#cvBread').value, power: el.querySelector('#cvPow').value, build: d.build }; const nd = rebuild(c); if (d.id) saveDesign(nd, d.name); view(nd); };
+  const sw = el.querySelector('.cvsub'); if (sw) sw.onclick = e => { const b = e.target.closest('[data-cvsub]'); if (b && b.dataset.cvsub !== SUB) view(x, b.dataset.cvsub); };
+  el.querySelector('#cvSave').onclick = async () => { const n = await askName(x.name || clip(d.q ? d.q.text : d.text || 'Circuit', 50)); if (n == null) return; x.name = n.trim() || x.name; saveDesign(x, x.name); el.querySelector('#cvSave').textContent = '✓ Saved'; LW.toast('Saved to your designs'); if (TAB === 'designs') paintFull(); };
+  // the dropdowns edit the circuit (and keep the history for undo)
+  const redo = () => { const q = JSON.parse(JSON.stringify(d.q)); q.board = el.querySelector('#cvBoard').value; q.bread = el.querySelector('#cvBread').value; q.items.power = el.querySelector('#cvPow').value; HIST.push(x);
+    if (sys) { const ns = SUB === 'car' ? LW.circuit.rc(q, sys.joy) : Object.assign({}, sys, { remote: Object.assign(LW.circuit.redesign(q), { role: 'remote', name: sys.remote.name }) }); ns.id = sys.id; ns.name = sys.name; ns.joy = sys.joy; if (SUB === 'remote') ns.remote.req.forEach((r, i) => { const o = sys.remote.req[i]; if (o) r.label = o.label; }); if (ns.id) saveDesign(ns); view(ns, SUB); }
+    else { const nd = LW.circuit.redesign(q); nd.id = x.id; nd.name = x.name; nd.build = x.build; if (nd.id) saveDesign(nd); view(nd); } };
   ['#cvBoard', '#cvBread', '#cvPow'].forEach(q => el.querySelector(q).onchange = redo);
+  // talk to it right here
+  const ask = el.querySelector('#cvAsk'); ask.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && ask.value.trim()) { const v = ask.value; ask.value = ''; run(v, 'view'); const last = LOG[LOG.length - 1]; if (last && !$('.cview .cvask')) return; if (last) LW.toast(last.html.replace(/<[^>]+>/g, '').slice(0, 140)); } };
+  // build-along: one wire at a time, camera follows
+  const stepBox = el.querySelector('#cvStep');
+  const step = i => { BUILD = Math.max(0, Math.min(d.wires.length - 1, i)); const w = d.wires[BUILD]; V && V.focusWire(BUILD, true); stepBox.hidden = false;
+    stepBox.innerHTML = `<small>WIRE ${BUILD + 1} / ${d.wires.length}</small><b><i style="background:${w.color}"></i>${esc(w.label)}</b><span class="mut">${w.kind === 'MF' ? 'male–female jumper' : w.kind === 'FF' ? 'female–female jumper' : w.kind === 'MM' ? 'male–male jumper' : w.kind === 'lead' ? 'the part\'s own leads' : 'plug the cable in'}</span><div class="row2"><button class="btn sm" data-bs="-1">◂ Back</button><button class="btn sm go" data-bs="ok">✓ Placed · next</button><button class="btn sm" data-bs="1">Skip ▸</button><button class="btn sm" data-bs="x">✕</button></div>`;
+    if (VT === 'wiring') paint(); };
+  stepBox.onclick = e => { const b = e.target.closest('[data-bs]'); if (!b) return; const k = b.dataset.bs; if (k === 'x') { stepBox.hidden = true; BUILD = -1; el.querySelector('[data-cvm=build]').classList.remove('on'); V && V.clear(); paint(); return; } if (k === 'ok') { tick(BUILD, true); if (BUILD >= d.wires.length - 1) { stepBox.innerHTML = '<b>✓ Every wire placed.</b><span class="mut">Plug in USB and upload the sketch (Code tab).</span>'; sfx('rankup'); V && V.clear(); paint(); setTimeout(() => { stepBox.hidden = true; }, 3500); return; } step(BUILD + 1); sfx('tick'); return; } step(BUILD + +k); };
+  el.addEventListener('keydown', e => { if (BUILD < 0 || e.target.matches('input')) return; if (e.key === 'ArrowRight') step(BUILD + 1); if (e.key === 'ArrowLeft') step(BUILD - 1); });
+  el.tabIndex = -1;
   // 3D (loaded only now)
   try {
     const mod = await import('./circuit3d.js'); if (!el.isConnected) return;
@@ -126,15 +179,17 @@ async function view(d) {
     const pick = el.querySelector('#cvPick');
     V = mod.mount(el.querySelector('#cv3'), d, info => {
       if (!info) { pick.hidden = true; return; } pick.hidden = false;
-      if (info.kind === 'part') { const p = info.part; pick.innerHTML = `<b>${esc(p.name)}</b>${p.res ? `<small>${p.res} Ω resistor</small>` : ''}${info.wires.map(w => `<div><i style="background:${w.color}"></i>${esc(w.label)}</div>`).join('') || '<small>No wires.</small>'}`; }
+      if (info.kind === 'part') { const p = info.part; pick.innerHTML = `<b>${esc(p.name)}</b>${p.res ? `<small>${p.res} Ω resistor</small>` : ''}${info.state ? `<small class="cvst">${esc(info.state)}</small>` : ''}${info.wires.map(w => `<div><i style="background:${w.color}"></i>${esc(w.label)}</div>`).join('') || '<small>No wires.</small>'}`; }
       else pick.innerHTML = `<b>Wire</b><div><i style="background:${info.wire.color}"></i>${esc(info.wire.label)}</div><small>${info.wire.kind === 'MF' ? 'male–female jumper' : info.wire.kind === 'FF' ? 'female–female jumper' : info.wire.kind === 'MM' ? 'male–male jumper' : info.wire.kind}</small>`;
     });
-    el.querySelector('.cvtools').onclick = e => { const m = e.target.closest('[data-cvm]'), v2 = e.target.closest('[data-cvv]'); if (v2) return V.view(v2.dataset.cvv); if (!m) return; const on = !m.classList.contains('on'); m.classList.toggle('on', on); ({ bp: V.blueprint, ex: V.explode, sim: V.simulate, lb: V.labels })[m.dataset.cvm](on); };
+    el.querySelector('.cvtools').onclick = e => { const m = e.target.closest('[data-cvm]'), v2 = e.target.closest('[data-cvv]'); if (v2) return v2.dataset.cvv === 'reset' ? V.resetLayout() : V.view(v2.dataset.cvv); if (!m) return; const on = !m.classList.contains('on'); m.classList.toggle('on', on);
+      if (m.dataset.cvm === 'build') { if (on) { const dn = done(); step(d.wires.findIndex((_, i) => !dn.includes(String(i))) >= 0 ? d.wires.findIndex((_, i) => !dn.includes(String(i))) : 0); el.focus(); } else { stepBox.hidden = true; BUILD = -1; V.clear(); paint(); } return; }
+      ({ bp: V.blueprint, ex: V.explode, sim: V.simulate, lb: V.labels, flow: V.flow })[m.dataset.cvm](on); };
   } catch (e) { console.error('3D view', e); const h = el.querySelector('#cv3'); if (h) h.insertAdjacentHTML('beforeend', `<div class="cvload">3D failed to load: ${esc(e.message || String(e))}. The wiring list still works.</div>`); }
 }
 function askName(v) { return new Promise(res => { const m = document.createElement('div'); m.className = 'lkmodal'; m.style.zIndex = 140; m.innerHTML = `<div class="lkbox" style="max-width:420px;width:100%"><h3>NAME THIS CIRCUIT</h3><input class="inp" id="anN" value="${esc(v)}"><div class="row2"><span class="sp"></span><button class="btn" id="anNo">Cancel</button><button class="btn go" id="anOk">Save</button></div></div>`; document.body.append(m); const i = m.querySelector('#anN'); setTimeout(() => { i.focus(); i.select(); }, 30); const done = x => { m.remove(); res(x); }; m.querySelector('#anNo').onclick = () => done(null); m.querySelector('#anOk').onclick = () => done(i.value); i.onkeydown = e => { if (e.key === 'Enter') done(i.value); if (e.key === 'Escape') done(null); }; }); }
 function closeView() { if (V) { try { V.dispose(); } catch (e) {} V = null; } const el = $('.cview'); if (el) el.remove(); }
-document.addEventListener('click', e => { if (e.target.closest('[data-cbview]') && CUR) view(CUR); const o = e.target.closest('[data-cbopen]'); if (o) { const c = X().circuits[o.dataset.cbopen]; if (c) view(rebuild(Object.assign({ id: o.dataset.cbopen }, c))); } });
+document.addEventListener('click', e => { if (e.target.closest('[data-cbview]') && CUR) view(CUR); const o = e.target.closest('[data-cbopen]'); if (o) { const c = X().circuits[o.dataset.cbopen]; if (c) { const r = rebuild(Object.assign({ id: o.dataset.cbopen }, c)); HIST = []; view(r, 'car'); } } });
 
 // ---------------------------------------------------------------- parts bay: your parts, editable any time (synced)
 const ROLES = { vcc: 'power +', gnd: 'ground', out: 'digital out', in: 'digital in', pwm: 'PWM', ana: 'analog in', sda: 'I2C SDA', scl: 'I2C SCL', nc: 'not connected' };

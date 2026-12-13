@@ -329,7 +329,7 @@ const Reader = (() => {
     else { const pg = pagesAt(s), leaves = $$('.reader .leaf canvas'); for (let i = 0; i < pg.length; i++) { if (!R) return; await draw(leaves[i], pg[i]); } R.s = s; if (dir) sfx('flip'); after(); }
     if (R) R.busy = false;
   }
-  function after() { learn(); const b = X().books[R.id]; b.page = R.s; b.t = Date.now(); LW.save(true); hud(); armCredit(); }
+  function after() { learn(); const b = X().books[R.id]; b.page = R.s; b.t = Date.now(); LW.save(); hud(); armCredit(); }
   function visiblePages() { return pagesAt(R.s).filter(Boolean); }
   function armCredit() {
     clearTimeout(R.ct);

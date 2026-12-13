@@ -15,7 +15,7 @@ const BOARDS = {
     right: ['D0', 'D1', 'D2', 'D3', 'D4', '3V3', 'GND', 'D5', 'D6', 'D7', 'D8', 'RX', 'TX', 'GND', '3V3'],
     gpio: { D0: 16, D1: 5, D2: 4, D3: 0, D4: 2, D5: 14, D6: 12, D7: 13, D8: 15, RX: 3, TX: 1, A0: 'A0' },
     good: ['D0', 'D1', 'D2', 'D5', 'D6', 'D7'], risky: ['D3', 'D4', 'D8', 'RX', 'TX'],
-    nopwm: ['D0'], analog: ['A0'], i2c: { SDA: 'D2', SCL: 'D1' },
+    nopwm: ['D0'], nopull: ['D0', 'D8'], analog: ['A0'], i2c: { SDA: 'D2', SCL: 'D1' },
     why: { D3: 'GPIO0: board won\'t boot if it is held LOW at power-on', D4: 'GPIO2: drives the blue on-board LED and must be HIGH at boot', D8: 'GPIO15: must be LOW at boot', RX: 'GPIO3: Serial RX, so no Serial Monitor input', TX: 'GPIO1: Serial TX, so no Serial Monitor output', D0: 'GPIO16: no PWM, no interrupts' },
     v5: 'VIN', v3: '3V3', gnd: 'GND', fqbn: 'esp8266:esp8266:nodemcuv2',
     pinName: p => p
@@ -71,6 +71,7 @@ const PARTS = {
   hcsr04: { name: 'HC-SR04 ultrasonic', aliases: ['hc-sr04', 'hcsr04', 'ultrasonic', 'distance sensor', 'sonar'], where: 'bot', w: 45, l: 20, color: 0x1f5fbf, sig: [{ k: 'TRIG', role: 'out' }, { k: 'ECHO', role: 'in' }] },
   dht11: { name: 'DHT11 temp/humidity', aliases: ['dht11', 'dht22', 'dht', 'temperature', 'humidity'], where: 'top', w: 15.5, l: 12, color: 0x2a7bd6, sig: [{ k: 'DATA', role: 'in' }] },
   oled: { name: 'OLED 0.96" I2C', aliases: ['oled', 'display', 'screen', 'ssd1306'], where: 'top', w: 27, l: 27, color: 0x1f3f8f, i2c: 1 },
+  joystick: { name: 'Joystick (KY-023)', aliases: ['joystick', 'joysticks', 'thumbstick', 'ky-023', 'ky023'], where: 'top', w: 26, l: 34, color: 0x1a1a1a },
   battery: { name: 'Battery pack', aliases: ['battery', 'batteries', 'battery pack', '18650', 'aa batteries', '9v'], where: 'pwr' }
 };
 const allParts = () => { const own = {}; try { O().live(X().cparts || {}).forEach(([id, p]) => { own['u_' + id] = Object.assign({ custom: 1, id }, p); }); } catch (e) {} return Object.assign({}, PARTS, own); };
@@ -99,6 +100,7 @@ function parse(text) {
 // ---------------------------------------------------------------- ENGINE
 const WCOL = { gnd: '#111111', v3: '#e0302f', v5: '#ff6a00', vmot: '#ffd400', sig: ['#ffe600', '#2ecc40', '#1e88ff', '#b05cff', '#ffffff', '#00e5ff', '#ff4fa3', '#8d6e63', '#9e9e9e', '#7cff4f'] };
 function design(req, opts = {}) {
+  const q0 = JSON.parse(JSON.stringify({ board: req.board || opts.board || 'esp8266', bread: req.bread || opts.bread || null, items: req.items || {}, text: req.text || '' }));
   const P2 = allParts(), B = BOARDS[req.board || opts.board || 'esp8266'], it = JSON.parse(JSON.stringify(req.items || {})), notes = [], warns = [], steps = [];
   // ---- auto-complete the build (the "best way" rules)
   const motors = it.dcmotor ? it.dcmotor.n : 0, steppers = it.stepper ? it.stepper.n : 0;
@@ -118,7 +120,7 @@ function design(req, opts = {}) {
   const pool = () => [...B.right.filter(p => B.gpio[p] != null), ...B.left.filter(p => B.gpio[p] != null)].filter((p, i, a) => a.indexOf(p) === i);
   const pick = (role, who) => {
     const order = pool(), good = order.filter(p => B.good.includes(p)), risky = order.filter(p => B.risky.includes(p));
-    const ok = p => !used.has(p) && !(reserveI2C && Object.values(B.i2c).includes(p)) && (role === 'ana' ? (B.analog || []).includes(p) : !(B.inputOnly || []).includes(p) || role === 'in') && (role !== 'pwm' || canPWM(B, p)) && (role === 'ana' || !(B.analog || []).includes(p) || B === BOARDS.esp32 || B === BOARDS.uno ? true : p !== 'A0');
+    const ok = p => !used.has(p) && !(reserveI2C && Object.values(B.i2c).includes(p)) && (role === 'ana' ? (B.analog || []).includes(p) : !(B.inputOnly || []).includes(p) || role === 'in') && (role !== 'pwm' || canPWM(B, p)) && (role !== 'in' || !(B.nopull || []).includes(p)) && (role === 'ana' || !(B.analog || []).includes(p) || B === BOARDS.esp32 || B === BOARDS.uno ? true : p !== 'A0');
     let p = (role === 'ana' ? (B.analog || []) : good).find(ok);
     if (!p && role !== 'ana') { p = risky.find(ok); if (p) warns.push(`${who} uses ${p} (${B.why[p] || 'special pin'}). It works, but ${B.short} ran out of the safe pins.`); }
     if (!p && role === 'pwm') { p = good.find(x => !used.has(x)); if (p) warns.push(`${who}: no PWM pin left, ${p} gives on/off only (no dimming/speed).`); }
@@ -137,6 +139,7 @@ function design(req, opts = {}) {
   const add = (part, pinKey, role, label) => req2.push({ part, pinKey, role, label });
   // top modules (3.3V side)
   if (it.oled) for (let i = 0; i < it.oled.n; i++) P({ id: 'oled' + i, type: 'oled', name: P2.oled.name, side: 'top', w: 27, l: 27, pins: ['GND', 'VCC', 'SCL', 'SDA'] });
+  if (it.joystick) for (let i = 0; i < it.joystick.n; i++) { const p = P({ id: 'joy' + i, type: 'joystick', name: P2.joystick.name, side: 'top', w: 26, l: 34, pins: ['GND', '+5V', 'VRX', 'VRY', 'SW'] }); add(p, 'VRX', 'ana', 'JOY X'); add(p, 'VRY', 'ana', 'JOY Y'); add(p, 'SW', 'in', 'JOY BTN'); if ((B.analog || []).length < 2) warns.push(`The ${B.short} has only one analog pin: the joystick's Y axis can't be read. Use 4 buttons instead, an ESP32 remote, or an ADS1115 ADC.`); }
   if (it.dht11) for (let i = 0; i < it.dht11.n; i++) { const p = P({ id: 'dht' + i, type: 'dht11', name: P2.dht11.name, side: 'top', w: 15.5, l: 12, pins: ['VCC', 'DATA', 'GND'] }); add(p, 'DATA', 'in', 'DHT' + (i + 1)); }
   Object.entries(P2).filter(([k, p]) => p.custom && it[k] && p.where !== 'bot').forEach(([k, cp]) => { for (let i = 0; i < it[k].n; i++) { const p = P({ id: k + i, type: 'custom', name: cp.name, side: 'top', w: cp.w || 24, l: cp.l || 18, pins: (cp.pins || []).map(x => x.n), cp }); (cp.pins || []).filter(x => /out|in|pwm|ana/.test(x.r)).forEach(x => add(p, x.n, x.r, cp.name + ' ' + x.n)); } });
   // breadboard parts
@@ -182,12 +185,12 @@ function design(req, opts = {}) {
   const bpin = name => { let i = B.right.indexOf(name), side = 1; if (i < 0) { i = B.left.indexOf(name); side = -1; } const n = side > 0 ? B.right.length : B.left.length; return { x: board.x + side * (B.w / 2 - 1.6), z: board.z - (n - 1) * pitch / 2 + i * pitch, y: 4.2 }; };
   board.bpin = bpin; board.used = {};
   // module pin positions: a header along the edge that faces the breadboard
-  const mpin = (p, k) => { const list = p.type === 'l298n' ? ['ENA', 'IN1', 'IN2', 'IN3', 'IN4', 'ENB'] : p.type === 'uln2003' ? ['IN1', 'IN2', 'IN3', 'IN4', '-', '+'] : p.type === 'relay' ? ['DC+', 'DC-', ...Array.from({ length: p.chan }, (_, j) => 'IN' + (j + 1))] : p.type === 'servo' ? ['S', '+', '-'] : p.type === 'hcsr04' ? ['VCC', 'TRIG', 'ECHO', 'GND'] : p.type === 'oled' ? ['GND', 'VCC', 'SCL', 'SDA'] : p.type === 'dht11' ? ['VCC', 'DATA', 'GND'] : p.type === 'custom' ? p.pins : [];
+  const mpin = (p, k) => { const list = p.type === 'l298n' ? ['ENA', 'IN1', 'IN2', 'IN3', 'IN4', 'ENB'] : p.type === 'uln2003' ? ['IN1', 'IN2', 'IN3', 'IN4', '-', '+'] : p.type === 'relay' ? ['DC+', 'DC-', ...Array.from({ length: p.chan }, (_, j) => 'IN' + (j + 1))] : p.type === 'servo' ? ['S', '+', '-'] : p.type === 'hcsr04' ? ['VCC', 'TRIG', 'ECHO', 'GND'] : p.type === 'oled' ? ['GND', 'VCC', 'SCL', 'SDA'] : p.type === 'joystick' ? ['GND', '+5V', 'VRX', 'VRY', 'SW'] : p.type === 'dht11' ? ['VCC', 'DATA', 'GND'] : p.type === 'custom' ? p.pins : [];
     const i = Math.max(0, list.indexOf(k)), facing = p.side === 'top' ? 1 : -1;
     if (p.type === 'l298n' && ['12V', 'GND', '5V'].includes(k)) { const j = ['12V', 'GND', '5V'].indexOf(k); return { x: p.x - 8 + j * 5, z: p.z + p.l / 2 - 3, y: 9 }; }
     if (p.type === 'l298n' && /OUT/.test(k)) { const j = +k.slice(3) - 1; return { x: p.x + (j < 2 ? -p.w / 2 + 2 : p.w / 2 - 2), z: p.z - 6 + (j % 2) * 5, y: 9 }; }
     if (p.type === 'servo') return { x: p.x - p.w / 2 - 10 + i * 2.54, z: p.z - facing * 0, y: 2 };
-    return { x: p.x - (list.length - 1) * 1.27 + i * 2.54, z: p.z + facing * (p.l / 2 - 2), y: p.type === 'oled' || p.type === 'dht11' ? 3 : 4 }; };
+    return { x: p.x - (list.length - 1) * 1.27 + i * 2.54, z: p.z + facing * (p.l / 2 - 2), y: ['oled', 'dht11', 'joystick'].includes(p.type) ? 3 : 4 }; };
   // ---- wiring helpers
   let sigI = 0; const nextSig = () => WCOL.sig[sigI++ % WCOL.sig.length];
   const W = (a, b, color, net, label, kind) => wires.push({ a, b, color, net, label, kind: kind || 'MF', id: 'w' + wires.length });
@@ -242,6 +245,7 @@ function design(req, opts = {}) {
     sigs.forEach(r => { if (r.pin) W({ ...bpin(r.pin), part: 'board', pin: r.pin }, { ...mpin(p, r.pinKey), part: p.id, pin: r.pinKey }, nextSig(), 'sig', `${r.pin} → ${p.name} ${r.pinKey}`, 'FF'); });
     const nc = nearCol(p.x);
     if (p.type === 'oled') { W({ ...bpin(B.i2c.SCL), part: 'board', pin: B.i2c.SCL }, { ...mpin(p, 'SCL'), part: p.id, pin: 'SCL' }, '#1e88ff', 'sig', `${B.i2c.SCL} (SCL) → OLED SCL`, 'FF'); W({ ...bpin(B.i2c.SDA), part: 'board', pin: B.i2c.SDA }, { ...mpin(p, 'SDA'), part: p.id, pin: 'SDA' }, '#2ecc40', 'sig', `${B.i2c.SDA} (SDA) → OLED SDA`, 'FF'); }
+    if (p.type === 'joystick') { W({ ...mpin(p, '+5V'), part: p.id, pin: '+5V' }, { ...v3src(nc), part: 'bb', pin: '3V3' }, WCOL.v3, '3V3', `Joystick +5V pin → ${B.logic < 5 ? '3V3 (keeps the analog output inside the 3.3V range)' : '5V'}`, 'MF'); W({ ...mpin(p, 'GND'), part: p.id, pin: 'GND' }, { ...gndAt('top', nc), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'Joystick GND → GND', 'MF'); }
     if (['oled', 'dht11'].includes(p.type) || (p.type === 'custom' && p.cp && p.cp.v !== 5 && p.side === 'top')) { W({ ...mpin(p, p.type === 'custom' ? (p.pins.find(x => /vcc|3v|vin|\+/i.test(x)) || p.pins[0]) : 'VCC'), part: p.id, pin: 'VCC' }, { ...v3src(nc), part: 'bb', pin: '3V3' }, WCOL.v3, '3V3', `${p.name} VCC → 3V3`, 'MF'); W({ ...mpin(p, p.type === 'custom' ? (p.pins.find(x => /gnd|-/i.test(x)) || p.pins[1]) : 'GND'), part: p.id, pin: 'GND' }, { ...gndAt('top', nc), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', `${p.name} GND → GND`, 'MF'); }
     if (p.type === 'relay') { W({ ...mpin(p, 'DC+'), part: p.id, pin: 'VCC' }, { ...v5src(nc), part: 'bb', pin: '5V' }, WCOL.v5, '5V', 'Relay VCC (DC+) → 5V', 'MF'); W({ ...mpin(p, 'DC-'), part: p.id, pin: 'GND' }, { ...gndAt('bot', nc + 1), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'Relay GND (DC−) → GND', 'MF'); }
     if (p.type === 'uln2003') { W({ ...mpin(p, '+'), part: p.id, pin: '+' }, { ...v5src(nc), part: 'bb', pin: '5V' }, WCOL.v5, '5V', 'ULN2003 + → 5V', 'MF'); W({ ...mpin(p, '-'), part: p.id, pin: '−' }, { ...gndAt('bot', nc + 1), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'ULN2003 − → GND', 'MF'); }
@@ -282,7 +286,7 @@ function design(req, opts = {}) {
   const bom = {}; const addB = (k, n = 1) => { bom[k] = (bom[k] || 0) + n; };
   parts.forEach(p => { if (p.type === 'breadboard') addB(p.name); else if (p.type === 'led') { addB('LED'); addB(p.res + ' Ω resistor'); } else if (p.type !== 'board') addB(p.name.replace(/ \d+$/, '')); else addB(p.name); });
   const jt = { MF: 0, FF: 0, MM: 0 }; wires.forEach(w => { if (jt[w.kind] != null) jt[w.kind]++; }); Object.entries(jt).forEach(([k, n]) => { if (n) addB(`Jumper ${k[0]}-${k[1]}`, n); });
-  return { v: 1, board: req.board || 'esp8266', bread: bk, power, parts, wires, req: req2.map(r => ({ part: r.part.id, partName: r.part.name, pinKey: r.pinKey, role: r.role, label: r.label, pin: r.pin })), notes, warns, steps, bom, items: it, text: req.text || '' };
+  return { v: 1, q: q0, board: req.board || 'esp8266', bread: bk, power, parts, wires, req: req2.map(r => ({ part: r.part.id, partName: r.part.name, pinKey: r.pinKey, role: r.role, label: r.label, pin: r.pin })), notes, warns, steps, bom, items: it, text: req.text || '' };
 }
 
 // ---------------------------------------------------------------- STARTER CODE
@@ -302,6 +306,7 @@ function code(d) {
     if (p.type === 'uln2003') { inc.add('#include <Stepper.h>'); const ids = rs.map(r => def(r.label, r.pin)); if (ids.length === 4) { L.push(`Stepper stepper(2048, ${ids[0]}, ${ids[2]}, ${ids[1]}, ${ids[3]});   // IN1, IN3, IN2, IN4 order`); S.push('stepper.setSpeed(12);'); LOOP.push('stepper.step(512);   // quarter turn'); } }
     if (p.type === 'servo' && rs[0]) { inc.add(B === BOARDS.esp32 ? '#include <ESP32Servo.h>' : '#include <Servo.h>'); const id = def(rs[0].label, rs[0].pin); L.push('Servo servo;'); S.push(`servo.attach(${id});`); LOOP.push('servo.write((millis() / 20) % 180);'); }
     if (p.type === 'hcsr04') { const t = def('TRIG', rs.find(r => r.pinKey === 'TRIG').pin), e = def('ECHO', rs.find(r => r.pinKey === 'ECHO').pin); S.push(`pinMode(${t}, OUTPUT); pinMode(${e}, INPUT);`); LOOP.push(`digitalWrite(${t}, LOW); delayMicroseconds(2); digitalWrite(${t}, HIGH); delayMicroseconds(10); digitalWrite(${t}, LOW);`, `float cm = pulseIn(${e}, HIGH, 30000) / 58.0; Serial.println(cm);`); }
+    if (p.type === 'joystick') rs.forEach(r => { const id = def(r.label, r.pin); if (r.role === 'in') S.push(`pinMode(${id}, INPUT_PULLUP);`); else LOOP.push(`int ${id.toLowerCase()} = analogRead(${id});`); });
     if (p.type === 'dht11' && rs[0]) { inc.add('#include <DHT.h>'); const id = def('DHT_PIN', rs[0].pin); L.push(`DHT dht(${id}, DHT11);`); S.push('dht.begin();'); LOOP.push('Serial.printf("%.1f C  %.0f %%\\n", dht.readTemperature(), dht.readHumidity());'); }
     if (p.type === 'oled') { inc.add('#include <Wire.h>'); inc.add('#include <Adafruit_GFX.h>'); inc.add('#include <Adafruit_SSD1306.h>'); L.push('Adafruit_SSD1306 oled(128, 64, &Wire, -1);'); S.push('oled.begin(SSD1306_SWITCHCAPVCC, 0x3C); oled.clearDisplay(); oled.setTextColor(WHITE); oled.setCursor(0, 0); oled.println("CERBERUS ONLINE"); oled.display();'); }
     if (p.type === 'custom') rs.forEach(r => { const id = def(r.label, r.pin); S.push(`pinMode(${id}, ${r.role === 'in' ? 'INPUT' : 'OUTPUT'});`); });
@@ -310,8 +315,71 @@ function code(d) {
   if (motors.length) { L.push('', '// dir: 1 forward, -1 back, 0 stop · speed 0–255', 'void motor(int en, int a, int b, int dir, int speed) {', '  digitalWrite(a, dir > 0); digitalWrite(b, dir < 0);', '  if (en >= 0) analogWrite(en, speed);', '}');
     motors.forEach((m, i) => { const n = i + 1, en = d.req.find(r => r.label === `M${n} speed`), a = d.req.find(r => r.label === `M${n} dir A`), b = d.req.find(r => r.label === `M${n} dir B`); if (!a || !b) return; const A = a.label.toUpperCase().replace(/[^A-Z0-9]+/g, '_'), Bb = b.label.toUpperCase().replace(/[^A-Z0-9]+/g, '_'), E = en ? en.label.toUpperCase().replace(/[^A-Z0-9]+/g, '_') : '-1';
       S.push(`pinMode(${A}, OUTPUT); pinMode(${Bb}, OUTPUT);${en ? ` pinMode(${E}, OUTPUT);` : ''}`); LOOP.push(`motor(${E}, ${A}, ${Bb}, 1, 200);   // M${n} forward`); }); }
-  return [`// ${d.parts.find(p => p.type === 'board').name} · generated by CERBERUS circuit engine`, `// ${d.text || ''}`.trimEnd(), ...[...inc], '', ...defs, '', ...L, '', 'void setup() {', '  Serial.begin(115200);', ...S.map(x => '  ' + x), '}', '', 'void loop() {', ...LOOP.map(x => '  ' + x), '  delay(20);', '}', ''].join('\n');
+  return [`// ${d.parts.find(p => p.type === 'board').name} · generated by CERBERUS circuit engine`, `// ${d.text || ''}`.trimEnd(), ...[...inc], '', ...defs, '', ...L, '', 'void setup() {', '  Serial.begin(115200);', ...(d.board === 'esp8266' ? ['  analogWriteRange(255);   // same 0–255 PWM range on every core version'] : []), ...S.map(x => '  ' + x), '}', '', 'void loop() {', ...LOOP.map(x => '  ' + x), '  delay(20);', '}', ''].join('\n');
 }
 
-LW.circuit = { BOARDS, BREAD, PARTS, allParts, parse, design, code, WCOL, build: (text, opts = {}) => { const q = parse(text); const d = design(Object.assign({ board: q.board || opts.board || 'esp8266', bread: q.bread || opts.bread, items: Object.assign(q.items, opts.power ? { power: opts.power } : {}), text }), opts); return d; } };
+
+// ---------------------------------------------------------------- FOLLOW-UPS: change the design you already have
+// returns { q, said } (new request + what changed) or null when the sentence isn't an edit
+function edit(d, text) {
+  const t = ' ' + String(text).toLowerCase().replace(/[,.;!?]/g, ' ').replace(/\s+/g, ' ') + ' ', q = JSON.parse(JSON.stringify(d.q)), said = [];
+  const items = q.items, P2 = allParts(), found = parse(text).items;
+  const partWords = Object.keys(found).filter(k => P2[k]);
+  // power source
+  if (/(battery|batteries|18650|pack).*(power|run|feed|supply|drive)s?.*(nodemcu|board|esp|everything|all|both|it|whole)|(power|run|feed|supply).*(nodemcu|board|esp|everything|whole thing).*(battery|batteries|pack)|battery only|portable|no usb|untether/.test(t)) { items.power = 'battery'; if (!items.battery) items.battery = { n: 1, kind: '2×18650 (7.4V)' }; said.push('the battery now powers the board too'); }
+  else if (/\busb only\b|power (it )?from usb|no battery|remove the battery/.test(t)) { items.power = 'usb'; delete items.battery; said.push('USB power only'); }
+  else if (/usb (and|\+|plus) battery|battery for (the )?motors/.test(t)) { items.power = 'usb+bat'; said.push('USB for the board, battery for the motors'); }
+  // board / breadboard / speed
+  const nb = /(use|switch to|change to|swap to|instead|with an?|on an?)\b.*\b(esp32|esp 32)\b/.test(t) ? 'esp32' : /(use|switch to|change to|instead)\b.*\b(uno|arduino)\b/.test(t) ? 'uno' : /(use|switch to|change to|instead)\b.*\b(esp8266|nodemcu|8266)\b/.test(t) ? 'esp8266' : null;
+  if (nb && nb !== q.board) { q.board = nb; said.push('switched to ' + BOARDS[nb].name); }
+  const nbb = /(mini|small|tiny) breadboard/.test(t) ? 'mini' : /(half|medium) breadboard/.test(t) ? 'half' : /(full|big|large|long) breadboard/.test(t) ? 'full' : null;
+  if (nbb) { q.bread = nbb; said.push(BREAD[nbb].name); }
+  if (/full speed|no speed control|without speed/.test(t)) { items.nospeed = 1; said.push('motors at full speed (2 pins freed)'); }
+  if (/speed control|control (the )?speed|pwm speed/.test(t) && items.nospeed) { delete items.nospeed; said.push('speed control back on'); }
+  // remove
+  const rm = t.match(/\b(remove|delete|drop|without|no more|get rid of|take out|take off|minus)\b(.*)/);
+  if (rm) { const r = parse(rm[2]).items; Object.keys(r).filter(k => P2[k]).forEach(k => { const n = r[k].n, explicit = /\d/.test(rm[2]); if (items[k]) { if (explicit && items[k].n > n) { items[k].n -= n; said.push(`${n} fewer ${P2[k].name}`); } else { delete items[k]; said.push('removed ' + P2[k].name); } } }); }
+  // add (anything named that isn't being removed); "replace X with Y"
+  const rp = t.match(/\breplace (?:the )?(.+?) with (?:an? )?(.+)/);
+  if (rp) { const a = parse(rp[1]).items, b = parse(rp[2]).items; Object.keys(a).forEach(k => { delete items[k]; }); Object.entries(b).forEach(([k, v]) => { if (P2[k]) items[k] = v; }); said.push('replaced'); }
+  else if (!rm && partWords.length && /\b(add|also|plus|include|put|attach|with|and|another|more|extra|give it|needs?|want)\b/.test(t)) partWords.forEach(k => { const n = found[k].n || 1; if (k === 'battery' && items.battery) return; if (k === 'relay') { items.relay = Object.assign(items.relay || { n: 0 }, { chan: found.relay.chan || (items.relay && items.relay.chan) || 1 }); items.relay.n = Math.max(1, items.relay.n || 0); said.push(`${items.relay.chan}-channel relay`); return; } items[k] = { n: (/\bmore|another|extra|also|add\b/.test(t) && items[k] ? items[k].n : 0) + n }; if (k === 'battery') items[k].kind = found.battery.kind; said.push(`+${n} ${P2[k].name}`); });
+  if (!said.length) return null;
+  q.text = (d.q.text || '') + ' · ' + String(text).trim();
+  return { q, said };
+}
+const redesign = (q, opts) => design({ board: q.board, bread: q.bread, items: JSON.parse(JSON.stringify(q.items)), text: q.text }, opts || {});
+
+// ---------------------------------------------------------------- WIRELESS: turn any design into a remote-controlled system (ESP-NOW)
+function rc(carQ, wantJoy) {
+  const cq = JSON.parse(JSON.stringify(carQ || { board: 'esp8266', items: {} })); const it = cq.items;
+  if (!it.dcmotor && !it.stepper && !it.servo && !it.relay) it.dcmotor = { n: 2 };
+  if (it.dcmotor && !it.battery) it.battery = { n: 1, kind: '2×18650 (7.4V)' }; it.power = 'battery';
+  cq.text = (cq.text || 'rc car') + ' · wireless receiver';
+  const car = redesign(cq); car.role = 'car'; car.name = 'Receiver (' + (it.dcmotor ? 'car' : 'device') + ')';
+  const joy = wantJoy && cq.board === 'esp32';
+  const rq = { board: cq.board, bread: 'half', items: joy ? { joystick: { n: 1 }, led: { n: 1 }, battery: { n: 1, kind: '2×18650 (7.4V)' }, power: 'battery' } : { button: { n: 4 }, pot: { n: 1 }, led: { n: 1 }, battery: { n: 1, kind: '2×18650 (7.4V)' }, power: 'battery' }, text: 'wireless remote' };
+  const remote = redesign(rq); remote.role = 'remote'; remote.name = 'Remote (controller)';
+  const names = ['FWD', 'BACK', 'LEFT', 'RIGHT']; let bi = 0;
+  remote.req.forEach(r => { if (/^BTN/.test(r.label)) r.label = names[bi++] || r.label; if (/^LED/.test(r.label)) r.label = 'LINK LED'; if (r.label === 'POT') r.label = 'SPEED'; });
+  remote.wires.forEach(w => { let k = 0; w.label = w.label.replace(/button \(INPUT_PULLUP\)/, () => 'button'); });
+  remote.parts.filter(p => p.type === 'button').forEach((p, i) => { p.name = names[i] + ' button'; });
+  remote.notes.unshift('ESP-NOW: the two boards talk directly (no router, ~100 m outdoors, ~5 ms lag). Flash the car first, copy the MAC it prints, paste it into the remote sketch.');
+  if (wantJoy && !joy) remote.notes.unshift('Joystick needs 2 analog pins; the ESP8266 has one. Your remote uses 4 buttons + a speed knob instead (or switch the remote to an ESP32).');
+  car.notes.unshift('Failsafe built in: if the remote goes quiet for 300 ms, the car stops.');
+  return { system: 1, car, remote, board: cq.board, text: carQ && carQ.text ? carQ.text + ' · wireless' : 'wireless rc car' };
+}
+function rcCode(sys, which) {
+  const B = BOARDS[sys.car.board], esp32 = sys.car.board === 'esp32', id = l => l.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''), pin = p => /^A\d/.test(p) ? p : B.pinName(p);
+  const head = esp32 ? '#include <WiFi.h>\n#include <esp_now.h>' : '#include <ESP8266WiFi.h>\n#include <espnow.h>';
+  const struct = 'struct Cmd { int8_t x; int8_t y; uint8_t speed; uint8_t seq; };   // what the remote sends';
+  if (which === 'remote') {
+    const R = sys.remote.req.filter(r => r.pin), defs = R.map(r => `#define ${id(r.label).padEnd(10)} ${pin(r.pin)}   // ${r.pin}`).join('\n'), has = l => R.some(r => r.label === l);
+    return `// REMOTE · ${B.name} · generated by CERBERUS\n${head}\n\n${defs}\n\nuint8_t CAR_MAC[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };   // ← paste the MAC the car prints on boot\n${struct}\nCmd cmd;\n\nvoid setup() {\n  Serial.begin(115200);\n${['FWD', 'BACK', 'LEFT', 'RIGHT', 'JOY_BTN'].filter(has).map(l => `  pinMode(${l}, INPUT_PULLUP);`).join('\n')}\n${has('LINK LED') ? '  pinMode(LINK_LED, OUTPUT);\n' : ''}  WiFi.mode(WIFI_STA);\n${esp32 ? '  esp_now_init();\n  esp_now_peer_info_t peer = {}; memcpy(peer.peer_addr, CAR_MAC, 6); peer.channel = 0; peer.encrypt = false; esp_now_add_peer(&peer);' : '  esp_now_init();\n  esp_now_set_self_role(ESP_NOW_ROLE_CONTROLLER);\n  esp_now_add_peer(CAR_MAC, ESP_NOW_ROLE_SLAVE, 1, NULL, 0);'}\n}\n\nvoid loop() {\n${has('JOY X') ? '  cmd.x = map(analogRead(JOY_X), 0, 4095, -100, 100);\n  cmd.y = map(analogRead(JOY_Y), 0, 4095, 100, -100);\n' : '  cmd.y = !digitalRead(FWD) ? 100 : !digitalRead(BACK) ? -100 : 0;\n  cmd.x = !digitalRead(LEFT) ? -100 : !digitalRead(RIGHT) ? 100 : 0;\n'}  cmd.speed = ${has('SPEED') ? 'map(analogRead(SPEED), 0, 1023, 80, 255)' : '255'};\n  cmd.seq++;\n  esp_now_send(CAR_MAC, (uint8_t *)&cmd, sizeof(cmd));\n${has('LINK LED') ? '  digitalWrite(LINK_LED, (millis() / 250) % 2);   // blinks while sending\n' : ''}  delay(40);   // 25 commands per second\n}\n`;
+  }
+  const R = sys.car.req.filter(r => r.pin), defs = R.map(r => `#define ${id(r.label).padEnd(12)} ${pin(r.pin)}   // ${r.pin}`).join('\n'), M = n => ({ en: R.find(r => r.label === `M${n} speed`), a: R.find(r => r.label === `M${n} dir A`), b: R.find(r => r.label === `M${n} dir B`) });
+  const m1 = M(1), m2 = M(2), en = x => x ? id(x.label) : '-1';
+  return `// RECEIVER (car) · ${B.name} · generated by CERBERUS\n${head}\n\n${defs}\n\n${struct}\nvolatile Cmd cmd;\nvolatile unsigned long lastRx = 0;\n\n${esp32 ? 'void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {' : 'void onRecv(uint8_t *mac, uint8_t *data, uint8_t len) {'}\n  if (len == sizeof(Cmd)) { memcpy((void *)&cmd, data, sizeof(Cmd)); lastRx = millis(); }\n}\n\n// dir: speed -255..255\nvoid motor(int en, int a, int b, int s) {\n  digitalWrite(a, s > 0); digitalWrite(b, s < 0);\n  if (en >= 0) analogWrite(en, abs(s));\n}\n\nvoid setup() {\n  Serial.begin(115200);\n${esp32 ? '' : '  analogWriteRange(255);\n'}${R.map(r => `  pinMode(${id(r.label)}, OUTPUT);`).join('\n')}\n  WiFi.mode(WIFI_STA);\n  Serial.print("CAR MAC: "); Serial.println(WiFi.macAddress());   // copy this into the remote sketch\n  esp_now_init();\n${esp32 ? '' : '  esp_now_set_self_role(ESP_NOW_ROLE_SLAVE);\n'}  esp_now_register_recv_cb(onRecv);\n}\n\nvoid loop() {\n  if (millis() - lastRx > 300) {   // failsafe: lost the remote → stop\n${m1.a ? `    motor(${en(m1.en)}, ${id(m1.a.label)}, ${id(m1.b.label)}, 0);\n` : ''}${m2.a ? `    motor(${en(m2.en)}, ${id(m2.a.label)}, ${id(m2.b.label)}, 0);\n` : ''}    return;\n  }\n  int y = cmd.y, x = cmd.x, s = cmd.speed;\n  int left  = constrain((y + x) * s / 100, -255, 255);   // tank-style mixing\n  int right = constrain((y - x) * s / 100, -255, 255);\n${m1.a ? `  motor(${en(m1.en)}, ${id(m1.a.label)}, ${id(m1.b.label)}, left);    // M1 = left wheel\n` : ''}${m2.a ? `  motor(${en(m2.en)}, ${id(m2.a.label)}, ${id(m2.b.label)}, right);   // M2 = right wheel\n` : ''}}\n`;
+}
+
+LW.circuit = { BOARDS, BREAD, PARTS, allParts, parse, design, code, WCOL, edit, redesign, rc, rcCode, build: (text, opts = {}) => { const q = parse(text); const d = design(Object.assign({ board: q.board || opts.board || 'esp8266', bread: q.bread || opts.bread, items: Object.assign(q.items, opts.power ? { power: opts.power } : {}), text }), opts); return d; } };
 }

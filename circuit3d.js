@@ -74,8 +74,8 @@ function buildCustom(p) { const g = pcb(p, 0x5b2a86); hdrRow(g, p, Math.max(1, p
 const BUILD = { board: buildBoard, breadboard: buildBreadboard, led: buildLED, button: buildButton, buzzer: buildBuzzer, pot: buildPot, l298n: buildL298N, relay: buildRelay, uln2003: buildULN, servo: buildServo, hcsr04: buildSonar, dht11: buildDHT, oled: buildOLED, dcmotor: buildMotor, stepper: buildStepper, battery: buildBattery, custom: buildCustom };
 
 // ---------------------------------------------------------------- wires: arched jumpers, height staggered so they never clip each other
-function buildWire(w, i) {
-  const a = new THREE.Vector3(w.a.x, w.a.y || 8, w.a.z), b = new THREE.Vector3(w.b.x, w.b.y || 8, w.b.z), dist = a.distanceTo(b);
+function buildWire(w, i, da, db) {
+  const a = new THREE.Vector3(w.a.x + (da ? da.x : 0), w.a.y || 8, w.a.z + (da ? da.z : 0)), b = new THREE.Vector3(w.b.x + (db ? db.x : 0), w.b.y || 8, w.b.z + (db ? db.z : 0)), dist = a.distanceTo(b);
   const lift = w.kind === 'MM' && dist < 30 ? 3 + dist * .08 : 10 + Math.min(28, dist * .22) + (i % 6) * 1.6;
   const pts = [a, a.clone().add(new THREE.Vector3(0, lift * .55, 0)), a.clone().lerp(b, .5).add(new THREE.Vector3(0, lift, 0)), b.clone().add(new THREE.Vector3(0, lift * .55, 0)), b];
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), g = new THREE.Group();
@@ -118,12 +118,39 @@ export function mount(host, d, onPick) {
     root.children.forEach(c => c.traverse(o => { if (!o.isMesh || !o.material) return; if (o.userData.op0 == null) { o.userData.op0 = o.material.opacity; o.userData.tr0 = o.material.transparent; } const k = keep.has(c) || c.userData.part && c.userData.part.type === 'breadboard'; o.material = o.material.clone(); o.material.transparent = !k || o.userData.tr0; o.material.opacity = k ? o.userData.op0 : .12; }));
     onPick && onPick(P ? { kind: 'part', part: P, wires: d.wires.filter(x => x.a.part === P.id || x.b.part === P.id) } : { kind: 'wire', wire: Wd });
   }
-  let down = null;
-  renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
-  renderer.domElement.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return; const g = pickAt(e.clientX, e.clientY); focus(g && g !== sel && !(g.userData.part && g.userData.part.type === 'breadboard') ? g : null); });
+  // ---- smooth camera fly-to
+  let fly = null; const flyTo = (pt, dist) => { const dir = cam.position.clone().sub(controls.target).normalize(); fly = { t0: performance.now(), from: controls.target.clone(), to: pt.clone(), cFrom: cam.position.clone(), cTo: pt.clone().add(dir.multiplyScalar(dist)) }; };
+  const centerOf = g => new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3());
+  // ---- moving parts: drag a module / board / motor / battery; its wires follow
+  const MOVABLE = new Set(['board', 'l298n', 'relay', 'uln2003', 'servo', 'hcsr04', 'dht11', 'oled', 'joystick', 'dcmotor', 'stepper', 'battery', 'custom']);
+  const off = {}; const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
+  function rewire(pid) { wires.forEach((wg, i) => { const w = wg.userData.wire; if (w.a.part !== pid && w.b.part !== pid) return; const ng = buildWire(w, i, off[w.a.part], off[w.b.part]); const old = wg.userData.tube, nt = ng.userData.tube; old.geometry.dispose(); old.geometry = nt.geometry; const ends = wg.children.filter(c => c !== old); ends.forEach((c, k) => { const nc = ng.children.filter(c2 => c2 !== nt)[k]; if (nc) c.position.copy(nc.position); }); wg.userData.curve = ng.userData.curve; }); }
+  let drag = null, down = null;
+  renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; const g = pickAt(e.clientX, e.clientY), p = g && g.userData.part;
+    if (p && MOVABLE.has(p.type)) { const r = renderer.domElement.getBoundingClientRect(); mv.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mv, cam); ray.ray.intersectPlane(plane, hitP); drag = { g, p, start: hitP.clone(), base: g.position.clone(), moved: false, id: e.pointerId }; } });
+  renderer.domElement.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; if (!drag.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) return; if (!drag.moved) { drag.moved = true; controls.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); renderer.domElement.style.cursor = 'grabbing'; }
+    const r = renderer.domElement.getBoundingClientRect(); mv.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mv, cam); if (!ray.ray.intersectPlane(plane, hitP)) return;
+    const dx = hitP.x - drag.start.x, dz = hitP.z - drag.start.z; drag.g.position.x = drag.base.x + dx; drag.g.position.z = drag.base.z + dz; drag.g.userData.base.x = drag.g.position.x; drag.g.userData.base.z = drag.g.position.z;
+    off[drag.p.id] = { x: drag.g.position.x - (drag.p.x || 0), z: drag.g.position.z - (drag.p.z || 0) }; rewire(drag.p.id); });
+  const endDrag = () => { if (drag && drag.moved) { controls.enabled = true; renderer.domElement.style.cursor = ''; down = null; } const was = drag && drag.moved; drag = null; return was; };
+  renderer.domElement.addEventListener('pointercancel', endDrag);
+  renderer.domElement.addEventListener('pointerup', e => { if (endDrag()) return; if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return; const g = pickAt(e.clientX, e.clientY);
+    if (sim && g && g.userData.part && poke(g)) return; focus(g && g !== sel && !(g.userData.part && g.userData.part.type === 'breadboard') ? g : null); });
   renderer.domElement.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const g = pickAt(e.clientX, e.clientY); if (g === hover) return; if (hover && hover !== sel) tint(hover, false); hover = g && !(g.userData.part && g.userData.part.type === 'breadboard') ? g : null; if (hover && hover !== sel) tint(hover, true, 0x1e88ff); renderer.domElement.style.cursor = hover ? 'pointer' : 'grab'; });
   // ---- modes
-  let explode = 0, explodeT = 0, sim = false, bp = false; const edges = [];
+  let explode = 0, explodeT = 0, sim = false, bp = false, flowOn = false; const edges = [];
+  // tap things while simulating: button presses light the LEDs, LEDs toggle, relays click, motors reverse, the pot turns
+  const st = { pressed: false, ledOff: {}, relay: {}, dir: {}, pot: .5 };
+  function poke(g) { const p = g.userData.part, u = g.userData; let msg = '';
+    if (p.type === 'button') { st.pressed = !st.pressed; msg = st.pressed ? 'Pressed: the pin reads LOW' : 'Released: the pin reads HIGH (pull-up)'; }
+    else if (p.type === 'led') { st.ledOff[p.id] = !st.ledOff[p.id]; msg = st.ledOff[p.id] ? 'LED off: pin LOW' : 'LED on: pin HIGH / PWM'; }
+    else if (p.type === 'relay') { st.relay[p.id] = ((st.relay[p.id] || 0) + 1) % ((p.chan || 1) + 1); msg = st.relay[p.id] ? `Relay ${st.relay[p.id]} ON (IN${st.relay[p.id]} LOW): click, COM→NO closed` : 'All relays OFF'; }
+    else if (p.type === 'dcmotor') { st.dir[p.id] = -(st.dir[p.id] || 1); msg = st.dir[p.id] > 0 ? 'Forward: IN1 HIGH, IN2 LOW' : 'Reverse: IN1 LOW, IN2 HIGH'; }
+    else if (p.type === 'pot') { st.pot = (st.pot + .25) % 1.25; msg = `Wiper at ${Math.round(st.pot * 100)}%: analogRead ≈ ${Math.round(st.pot * 1023)}`; }
+    else return false;
+    onPick && onPick({ kind: 'part', part: p, state: msg, wires: d.wires.filter(x => x.a.part === p.id || x.b.part === p.id) }); return true; }
+  // ---- current flow: little sparks running along every wire (power red/orange, ground back, signals in their colour)
+  const sparks = []; function makeFlow() { if (sparks.length) return; wires.forEach((wg, i) => { const w = wg.userData.wire, n = Math.max(2, Math.round(wg.userData.curve.getLength() / 18)), m = new THREE.InstancedMesh(new THREE.SphereGeometry(.8, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(w.net === 'GND' ? '#7cff4f' : w.color) }), n); m.userData.w = wg; m.userData.n = n; m.userData.rev = w.net === 'GND'; m.userData.speed = w.net === 'sig' ? .35 : w.net === 'MOTOR' || w.net === 'VMOT' ? .6 : .25; m.visible = false; root.add(m); sparks.push(m); }); }
   function blueprint(on) { bp = on; scene.background = on ? BP : BG; grid.material.color && (grid.visible = !on);
     if (on && !edges.length) root.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry && !o.userData.isEdge) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 30), new THREE.LineBasicMaterial({ color: 0xcfe6ff, transparent: true, opacity: .85 })); e.userData.isEdge = 1; o.add(e); edges.push(e); } });
     edges.forEach(e => e.visible = on);
@@ -136,13 +163,20 @@ export function mount(host, d, onPick) {
     if (!alive) return; raf = requestAnimationFrame(tick); const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
     explodeT += (explode - explodeT) * Math.min(1, dt * 6);
     Object.values(parts).forEach(g => { const p = g.userData.part, tier = p.type === 'board' || p.type === 'breadboard' ? 0 : p.side ? 1.6 : 1; g.position.y = (g.userData.base ? g.userData.base.y : 0) + explodeT * 26 * tier; });
-    if (sim) { Object.values(parts).forEach(g => { const u = g.userData; if (u.glow) { const k = .6 + .4 * Math.sin(t * 3); u.glow.material.emissiveIntensity = 1.2 * k; } if (u.spin) u.spin.rotation.x += dt * 9; if (u.spinY) u.spinY.rotation.y += dt * 1.5; if (u.horn) u.horn.rotation.y = Math.sin(t * 1.6) * 1.4; if (u.leds) u.leds.forEach((l, i) => { l.material.emissiveIntensity = (Math.floor(t * 2) + i) % 2 ? 2 : 0; }); if (u.screen) u.screen.material.emissiveIntensity = .7; if (u.press) u.press.position.y = 12.9 - (Math.sin(t * 4) > .6 ? .8 : 0); if (u.knob) u.knob.rotation.y = t; }); }
+    if (sim) { Object.values(parts).forEach(g => { const u = g.userData, p = u.part;  if (u.spinY) u.spinY.rotation.y += dt * 1.5; if (u.horn) u.horn.rotation.y = Math.sin(t * 1.6) * 1.4; if (u.leds && p.type !== 'relay') u.leds.forEach((l, i) => { l.material.emissiveIntensity = (Math.floor(t * 2) + i) % 2 ? 2 : 0; }); if (u.screen) u.screen.material.emissiveIntensity = .7;  }); }
+    if (flowOn) { const m4 = new THREE.Matrix4(); sparks.forEach(m => { const c = m.userData.w.userData.curve, n = m.userData.n; for (let i = 0; i < n; i++) { let k = (t * m.userData.speed + i / n) % 1; if (m.userData.rev) k = 1 - k; const p = c.getPointAt(k); m4.makeTranslation(p.x, p.y + explodeT * 0, p.z); m.setMatrixAt(i, m4); } m.instanceMatrix.needsUpdate = true; }); }
+    if (sim) Object.values(parts).forEach(g => { const p = g.userData.part, u = g.userData; if (u.glow) u.glow.material.emissiveIntensity = st.ledOff[p.id] ? 0 : st.pressed ? 2.2 : 1.2 * (.6 + .4 * Math.sin(t * 3)); if (u.spin) u.spin.rotation.x += dt * 9 * (st.dir[p.id] || 1); if (u.leds && p.type === 'relay') u.leds.forEach((l, i) => { l.material.emissiveIntensity = st.relay[p.id] === i + 1 ? 2.5 : 0; }); if (u.knob) u.knob.rotation.y = st.pot * Math.PI * 1.6; if (u.press) u.press.position.y = st.pressed ? 12.1 : 12.9; });
+    if (fly) { const k = Math.min(1, (performance.now() - fly.t0) / 650), e = 1 - Math.pow(1 - k, 3); controls.target.lerpVectors(fly.from, fly.to, e); cam.position.lerpVectors(fly.cFrom, fly.cTo, e); if (k >= 1) fly = null; }
     controls.update(); renderer.render(scene, cam);
   }
   tick();
   const ro = new ResizeObserver(() => { renderer.setSize(W0(), H0()); cam.aspect = W0() / Math.max(1, H0()); cam.updateProjectionMatrix(); }); ro.observe(host);
   return {
-    focusPart: id => focus(parts[id] || null), focusWire: i => focus(wires[i] || null), clear: () => focus(null),
+    focusPart: id => { focus(parts[id] || null); if (parts[id]) flyTo(centerOf(parts[id]), Math.max(110, size * .45)); },
+    focusWire: (i, go) => { const w = wires[i]; focus(w || null); if (w && go) { const c = w.userData.curve, mid = c.getPointAt(.5), len = c.getLength(); flyTo(mid, Math.max(90, len * 1.6)); } },
+    clear: () => focus(null),
+    flow: on => { makeFlow(); flowOn = on; sparks.forEach(m => { m.visible = on; }); },
+    resetLayout: () => { Object.keys(off).forEach(id => { const g = parts[id], p = g.userData.part; g.position.x = p.x || 0; g.position.z = p.z || 0; g.userData.base.x = g.position.x; g.userData.base.z = g.position.z; delete off[id]; rewire(id); }); sparks.forEach(m => { m.userData.w = m.userData.w; }); },
     blueprint: on => blueprint(on), explode: on => { explode = on ? 1 : 0; }, simulate: on => { sim = on; if (!on) Object.values(parts).forEach(g => { if (g.userData.glow) g.userData.glow.material.emissiveIntensity = .08; if (g.userData.leds) g.userData.leds.forEach(l => l.material.emissiveIntensity = 0); if (g.userData.screen) g.userData.screen.material.emissiveIntensity = 0; }); },
     labels: on => labels.forEach(s => { s.visible = on; }),
     view: k => { const s2 = size; if (k === 'top') { cam.position.set(ctr.x, s2 * 1.25, ctr.z + .01); } else if (k === 'front') { cam.position.set(ctr.x, s2 * .35, ctr.z + s2 * 1.05); } else cam.position.set(ctr.x - s2 * .08, ctr.y + s2 * .95, ctr.z + s2 * .9); controls.target.copy(ctr); controls.update(); },

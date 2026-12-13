@@ -263,9 +263,12 @@ async function syncNow(loud) {
   syncing = true; syncLabel('Syncing…');
   try {
     const c = await client();
-    const { data: u } = await c.auth.getUser();
-    if (!u || !u.user) { local.set('lw-sb-on', ''); throw new Error('session expired, sign in again'); }
-    const uid = u.user.id;
+    // use the saved session (works offline-first); refresh it if it's old. Only a REAL auth failure signs you out,
+    // never a flaky network (that used to log devices out and force a new sign-in).
+    let { data: ss } = await c.auth.getSession(), sess = ss && ss.session;
+    if (!sess || (sess.expires_at && sess.expires_at * 1000 < Date.now() + 60e3)) { const r = await c.auth.refreshSession(); if (r.data && r.data.session) sess = r.data.session; else if (r.error && /invalid|expired|not found|revoked|refresh token/i.test(r.error.message || '') && !sess) { local.set('lw-sb-on', ''); throw new Error('session expired, sign in again'); } }
+    if (!sess) throw new Error('offline or Supabase unreachable, will retry');
+    const uid = sess.user.id;
     const { data, error } = await c.from('lonewolf_vault').select('state,vault').eq('user_id', uid).maybeSingle();
     if (error) throw error;
     let state = LW.S, vault = LW.VAULT;
