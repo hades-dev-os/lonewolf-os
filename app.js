@@ -13,7 +13,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '5.3.0';
+const APP_VERSION = '5.3.2';
 // this device's id (shared by the browser and the installed app on the same device)
 const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
@@ -185,6 +185,7 @@ function go(v) {
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   if (viewHooks[v]) viewHooks[v]();
+  if (window.LWNAV && v !== 'op') setTimeout(window.LWNAV, 0);
   if (v === 'home') { renderHome(); return; }
   if (!MOD) return;
   if (v === 'blackbook' && dEd) setTimeout(() => dEd.refresh(), 30);
@@ -193,7 +194,7 @@ function go(v) {
   if (v === 'burner') renderBurner();
 }
 $$('.tab').forEach(t => t.addEventListener('click', () => go(t.dataset.v)));
-addEventListener('hashchange', () => { if (!location.hash.startsWith('#link-')) go(location.hash.slice(1)); });
+addEventListener('hashchange', () => { if (Date.now() - (window.LWBACKING || 0) < 600) return; if (!location.hash.startsWith('#link-')) go(location.hash.slice(1)); });
 
 // ============ code rendering ============
 const CM_MODES = { php: 'application/x-httpd-php', sql: 'text/x-sql', python: 'text/x-python', java: 'text/x-java', csharp: 'text/x-csharp', javascript: 'text/javascript', js: 'text/javascript', html: 'text/html', css: 'text/css', c: 'text/x-csrc', cpp: 'text/x-c++src' };

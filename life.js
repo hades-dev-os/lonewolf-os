@@ -258,7 +258,8 @@ document.addEventListener('change', async e => {
 // ---------- the reader (v4: paper book: drag the page, real page stack, chapters, bookmarks, quotes) ----------
 const Reader = (() => {
   let R = null;
-  const spread = () => { const l = local.get('lw-rd-lay') || 'auto'; return l === '2' ? innerWidth >= 600 : l === '1' ? false : innerWidth >= 900 && innerWidth > innerHeight * 1.15; };
+  const ZOOMS = [1, 1.25, 1.5, 1.75, 2], ZM = () => { const z = +local.get('lw-rd-zoom'); return ZOOMS.includes(z) ? z : 1; };
+  const spread = () => { if (ZM() > 1) return false; const l = local.get('lw-rd-lay') || 'auto'; return l === '2' ? innerWidth >= 600 : l === '1' ? false : innerWidth >= 900 && innerWidth > innerHeight * 1.15; };
   const first = p => !spread() ? p : p <= 1 ? 1 : (p % 2 === 0 ? p : p - 1);   // spreads: [1], [2,3], [4,5]…
   const pagesAt = s => !spread() ? [s] : s === 1 ? [null, 1] : [s, s + 1 <= R.doc.numPages ? s + 1 : null];
   const nextS = d => { const step = spread() ? (R.s === 1 && d > 0 ? 1 : 2) : 1; return d > 0 ? R.s + step : (spread() && R.s === 2 ? 1 : R.s - step); };
@@ -279,7 +280,7 @@ const Reader = (() => {
     if (!R) return; const p = await R.doc.getPage(n), host = canvas.parentElement, v = p.getViewport({ scale: 1 });
     const bx = local.get('lw-rd-crop') === '0' ? null : await bbox(p, n, v);
     const W = bx ? bx[2] - bx[0] : v.width, H = bx ? bx[3] - bx[1] : v.height;
-    const sc = Math.min((host.clientWidth - 8) / W, (host.clientHeight - 8) / H), dpr = Math.min(3, (devicePixelRatio || 1) * 1.25);
+    const sc = Math.min((host.clientWidth - 8) / W, (host.clientHeight - 8) / H) * (host.classList.contains('leaf') ? ZM() : 1), dpr = Math.min(3, (devicePixelRatio || 1) * 1.25);
     const vp = p.getViewport(bx ? { scale: sc * dpr, offsetX: -bx[0] * sc * dpr, offsetY: -bx[1] * sc * dpr } : { scale: sc * dpr });
     if (bx) { vp.width = W * sc * dpr; vp.height = H * sc * dpr; }
     canvas.width = vp.width; canvas.height = vp.height; canvas.style.width = vp.width / dpr + 'px'; canvas.style.height = vp.height / dpr + 'px';
@@ -325,10 +326,29 @@ const Reader = (() => {
   async function show(s, dir) {
     if (R.busy) return; R.busy = true;
     s = Math.max(1, Math.min(R.doc.numPages, first(s)));
-    if (dir && !document.documentElement.classList.contains('rm')) { const T = await prepare(s, dir); if (!T) return; pose(T, 0); void T.fl.offsetWidth; await settle(T, true, 560); }
-    else { const pg = pagesAt(s), leaves = $$('.reader .leaf canvas'); for (let i = 0; i < pg.length; i++) { if (!R) return; await draw(leaves[i], pg[i]); } R.s = s; if (dir) sfx('flip'); after(); }
+    if (dir && ZM() === 1 && !document.documentElement.classList.contains('rm')) { const T = await prepare(s, dir); if (!T) return; pose(T, 0); void T.fl.offsetWidth; await settle(T, true, 560); }
+    else { const pg = pagesAt(s), leaves = $$('.reader .leaf canvas'); for (let i = 0; i < pg.length; i++) { if (!R) return; await draw(leaves[i], pg[i]); } R.s = s; if (ZM() > 1) pan(dir < 0 ? 'end' : 'start'); if (dir) sfx('flip'); after(); }
     if (R) R.busy = false;
   }
+  // zoomed page: move it around inside the leaf. x/y = offset from centre, clamped so no empty space shows
+  function pan(to, dx = 0, dy = 0) {
+    if (!R) return; const c = R.el.querySelector('.leaf.l canvas'), lf = c && c.parentElement; if (!lf) return;
+    const mx = Math.max(0, (parseFloat(c.style.width) - lf.clientWidth) / 2), my = Math.max(0, (parseFloat(c.style.height) - lf.clientHeight) / 2);
+    R.pan ||= { x: 0, y: 0 };
+    if (to === 'start') R.pan = { x: mx, y: my }; else if (to === 'end') R.pan = { x: mx, y: -my };
+    else { R.pan.x += dx; R.pan.y += dy; }
+    R.pan.x = Math.max(-mx, Math.min(mx, R.pan.x)); R.pan.y = Math.max(-my, Math.min(my, R.pan.y));
+    c.style.transform = ZM() > 1 ? `translate(calc(-50% + ${R.pan.x}px),calc(-50% + ${R.pan.y}px))` : '';
+    return { mx, my };
+  }
+  // tap right/left while zoomed: read down the page first, then turn
+  function step(d) {
+    if (ZM() === 1) return turn(d); const lf = R.el.querySelector('.leaf.l'), m = pan(), h = lf.clientHeight * 0.85;
+    if (d > 0 && R.pan.y > -m.my + 1) { pan(null, 0, -h); return; }
+    if (d < 0 && R.pan.y < m.my - 1) { pan(null, 0, h); return; }
+    turn(d);
+  }
+  function setZoom(z) { local.set('lw-rd-zoom', String(z)); if (!R) return; const id = R.id, wasSpread = !!R.el.querySelector('.leaf.r'); R.el.classList.toggle('zoomed', z > 1); R.pan = { x: 0, y: 0 }; if (z === 1) R.el.querySelectorAll('.leaf canvas').forEach(c => { c.style.transform = ''; }); if (wasSpread !== spread()) { close(); open(id); } else { R.busy = false; show(R.s, 0); } LW.toast(z === 1 ? 'Zoom: fit page' : `Zoom: ${Math.round(z * 100)}%`); }
   function after() { learn(); const b = X().books[R.id]; b.page = R.s; b.t = Date.now(); LW.save(); hud(); armCredit(); }
   function visiblePages() { return pagesAt(R.s).filter(Boolean); }
   function armCredit() {
@@ -378,9 +398,10 @@ const Reader = (() => {
     if (kind === 'toc') m.innerHTML = `<h4>CHAPTERS</h4>${(R.toc || []).map(t => `<button data-go="${t.page}" style="padding-left:${10 + t.lvl * 14}px" class="${chapterAt(R.s) === t ? 'on' : ''}"><span>${esc(t.title)}</span><small>${t.page}</small></button>`).join('') || '<p class="mut">This PDF has no chapter list inside it. Use bookmarks instead.</p>'}`;
     if (kind === 'marks') m.innerHTML = `<h4>BOOKMARKS</h4>${Object.entries(b.marks || {}).sort((a, z) => +a[0] - +z[0]).map(([p, v]) => `<button data-go="${p}"><span>Page ${p}${v.note ? ' · ' + esc(clip(v.note, 40)) : ''}</span><small>${new Date(v.t).toLocaleDateString()}</small></button>`).join('') || '<p class="mut">No bookmarks yet. Tap 🔖 Mark on a page.</p>'}`;
     if (kind === 'find') { m.innerHTML = `<h4>SEARCH THE BOOK</h4><input class="inp" id="rdQ" placeholder="A word or a line…" style="margin:0 0 8px"><div id="rdQr"></div>`; const q = m.querySelector('#rdQ'); setTimeout(() => q.focus(), 30); q.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') find(q.value.trim()); }; }
-    if (kind === 'look') m.innerHTML = `<h4>PAPER</h4><div class="chips" id="rdTh" style="margin:0 0 10px">${['paper', 'sepia', 'night', 'ink'].map(t => `<button class="chip${R.el.classList.contains('t-' + t) ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div><label>Brightness<input type="range" id="rdBr" min="35" max="100" value="${local.get('lw-rd-br') || 100}"></label><label class="row2"><input type="checkbox" id="rdCrop" ${local.get('lw-rd-crop') === '0' ? '' : 'checked'}> Crop page margins (bigger text)</label><h4>PAGES</h4><div class="chips" id="rdLay" style="margin:0 0 10px">${[['auto', 'Auto'], ['1', 'One page'], ['2', 'Two pages']].map(([k, l]) => `<button class="chip${(local.get('lw-rd-lay') || 'auto') === k ? ' on' : ''}" data-lay="${k}">${l}</button>`).join('')}</div><label>Warmth<input type="range" id="rdWm" min="0" max="60" value="${local.get('lw-rd-wm') || 0}"></label>`;
+    if (kind === 'look') m.innerHTML = `<h4>PAPER</h4><div class="chips" id="rdTh" style="margin:0 0 10px">${['paper', 'sepia', 'night', 'ink'].map(t => `<button class="chip${R.el.classList.contains('t-' + t) ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div><label>Brightness<input type="range" id="rdBr" min="35" max="100" value="${local.get('lw-rd-br') || 100}"></label><label class="row2"><input type="checkbox" id="rdCrop" ${local.get('lw-rd-crop') === '0' ? '' : 'checked'}> Crop page margins (bigger text)</label><h4>ZOOM</h4><div class="chips" id="rdZm" style="margin:0 0 10px">${ZOOMS.map(z => `<button class="chip${ZM() === z ? ' on' : ''}" data-zm="${z}">${z === 1 ? 'Fit' : Math.round(z * 100) + '%'}</button>`).join('')}</div><h4>PAGES</h4><div class="chips" id="rdLay" style="margin:0 0 10px">${[['auto', 'Auto'], ['1', 'One page'], ['2', 'Two pages']].map(([k, l]) => `<button class="chip${(local.get('lw-rd-lay') || 'auto') === k ? ' on' : ''}" data-lay="${k}">${l}</button>`).join('')}</div><label>Warmth<input type="range" id="rdWm" min="0" max="60" value="${local.get('lw-rd-wm') || 0}"></label>`;
     m.onclick = e => { const g = e.target.closest('[data-go]'); if (g) { m.hidden = true; show(+g.dataset.go, 0); return; } const t = e.target.closest('[data-th]'); if (t) { local.set('lw-rd-theme', t.dataset.th); R.el.className = R.el.className.replace(/\bt-\w+/, 't-' + t.dataset.th); m.querySelectorAll('[data-th]').forEach(c => c.classList.toggle('on', c === t)); } };
     const cr = m.querySelector('#rdCrop'); if (cr) cr.onchange = () => { local.set('lw-rd-crop', cr.checked ? '1' : '0'); R.bb = {}; show(R.s, 0); };
+    const zm = m.querySelector('#rdZm'); if (zm) zm.onclick = e => { const b2 = e.target.closest('[data-zm]'); if (!b2) return; zm.querySelectorAll('[data-zm]').forEach(c => c.classList.toggle('on', c === b2)); m.hidden = true; setZoom(+b2.dataset.zm); };
     const ly = m.querySelector('#rdLay'); if (ly) ly.onclick = e => { const b2 = e.target.closest('[data-lay]'); if (!b2) return; local.set('lw-rd-lay', b2.dataset.lay); const id = R.id; close(); open(id); };
     const br = m.querySelector('#rdBr'); if (br) { br.oninput = () => { local.set('lw-rd-br', br.value); light(); }; m.querySelector('#rdWm').oninput = e => { local.set('lw-rd-wm', e.target.value); light(); } }
   }
@@ -403,7 +424,7 @@ const Reader = (() => {
     el.innerHTML = `<div class="rtop"><button class="btn sm" id="rdX">✕</button><b class="rtt">${esc(clip(b.title, 60))}</b><span id="rdPg" class="mut"></span><span id="rdPct" class="mut"></span><span class="sp"></span><button class="btn sm" data-rm="toc">☰ Chapters</button><button class="btn sm" data-rm="marks">🔖 List</button><button class="btn sm" id="rdMark">🔖 Mark</button><button class="btn sm" id="rdQuote">❝ Quote</button><button class="btn sm" data-rm="find">🔍</button><button class="btn sm" data-rm="look">Aa</button></div>
       <div class="rmenu" hidden></div>
       <div class="desk"><div class="bookv${spread() ? '' : ' single'}"><div class="leaf l"><canvas></canvas><i class="grain"></i><i class="curve"></i></div>${spread() ? '<div class="leaf r"><canvas></canvas><i class="grain"></i><i class="curve"></i><i class="ribbon"></i></div>' : ''}<div class="spine"></div><div class="flip" hidden><div class="ff"></div><div class="fb"></div></div><button class="tz tl" aria-label="Previous page"></button><button class="tz tm" aria-label="Show controls"></button><button class="tz tr" aria-label="Next page"></button></div><i class="rdim"></i></div><button class="rpill" id="rdHud" aria-label="Show controls">☰</button><div class="rfoot"></div>
-      <div class="rbot"><button class="btn sm" id="rdP">◀</button><div class="rsl"><small id="rdCh"></small><input type="range" id="rdSl" min="1" max="${doc.numPages}" value="1"></div><button class="btn sm" id="rdN">▶</button><button class="btn sm go" id="rdAhead" hidden title="Pages ahead of your progress don't earn XP">I've read up to here</button></div>`;
+      <div class="rbot"><button class="btn sm" id="rdP">◀</button><div class="rsl"><small id="rdCh"></small><input type="range" id="rdSl" min="1" max="${doc.numPages}" value="1"></div><button class="btn sm" id="rdN">▶</button><button class="btn sm" id="rdZ" title="Zoom: Fit → 125% → 150% → 175% → 200%">🔍</button><button class="btn sm go" id="rdAhead" hidden title="Pages ahead of your progress don't earn XP">I've read up to here</button></div>`;
     if (!spread()) el.querySelector('.leaf.l').insertAdjacentHTML('beforeend', '<i class="ribbon"></i>');
     document.body.append(el);
     R = { id, doc, s: 1, busy: false, gained: 0, t0: Date.now(), act: Date.now(), el, toc: [] };
@@ -411,8 +432,11 @@ const Reader = (() => {
     try { R.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     el.querySelector('#rdX').onclick = close;
     el.querySelector('#rdHud').onclick = e => { e.stopPropagation(); el.classList.toggle('calm'); if (!el.classList.contains('calm')) poke(); };
-    el.querySelector('.tl').onclick = () => turn(-1);
-    el.querySelector('.tr').onclick = () => turn(1);
+    el.querySelector('.tl').onclick = () => { if (Date.now() - (R.panned || 0) < 350) return; step(-1); };
+    el.querySelector('.tr').onclick = () => { if (Date.now() - (R.panned || 0) < 350) return; step(1); };
+    el.querySelector('.tm').addEventListener('click', e => { if (Date.now() - (R.panned || 0) < 350) e.stopImmediatePropagation(); }, true);
+    el.querySelector('#rdZ').onclick = () => { const i = ZOOMS.indexOf(ZM()); setZoom(ZOOMS[(i + 1) % ZOOMS.length]); };
+    el.classList.toggle('zoomed', ZM() > 1);
     el.querySelector('.tm').onclick = () => { el.classList.toggle('calm'); if (!el.classList.contains('calm')) poke(); };
     el.querySelector('#rdP').onclick = () => turn(-1);
     el.querySelector('#rdN').onclick = () => turn(1);
@@ -424,11 +448,11 @@ const Reader = (() => {
     el.querySelectorAll('[data-rm]').forEach(x => x.onclick = () => menu(x.dataset.rm));
     // drag the page with your finger (or mouse): it follows, then finishes or falls back
     const desk = el.querySelector('.desk'); let D = null;
-    desk.addEventListener('pointerdown', e => { if (e.target.closest('.tm') || R.busy || e.button > 0) return; try { desk.setPointerCapture(e.pointerId); } catch (er) {} D = { x: e.clientX, y: e.clientY, t: performance.now(), T: null, dir: 0, w: el.querySelector('.bookv').clientWidth / (spread() ? 2 : 1) }; });
-    desk.addEventListener('pointermove', async e => { if (!D || !R) return; const dx = e.clientX - D.x;
+    desk.addEventListener('pointerdown', e => { if (ZM() > 1 && e.button === 0) { try { desk.setPointerCapture(e.pointerId); } catch (er) {} R.pd = { x: e.clientX, y: e.clientY, moved: false }; return; } if (e.target.closest('.tm') || R.busy || e.button > 0) return; try { desk.setPointerCapture(e.pointerId); } catch (er) {} D = { x: e.clientX, y: e.clientY, t: performance.now(), T: null, dir: 0, w: el.querySelector('.bookv').clientWidth / (spread() ? 2 : 1) }; });
+    desk.addEventListener('pointermove', async e => { if (R && R.pd) { const dx = e.clientX - R.pd.x, dy = e.clientY - R.pd.y; if (!R.pd.moved && Math.hypot(dx, dy) > 8) R.pd.moved = true; if (R.pd.moved) { pan(null, dx, dy); R.pd.x = e.clientX; R.pd.y = e.clientY; R.panned = Date.now(); } return; } if (!D || !R) return; const dx = e.clientX - D.x;
       if (!D.dir && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(e.clientY - D.y)) { const dir = dx < 0 ? 1 : -1, ns = nextS(dir); if (ns < 1 || ns > R.doc.numPages || R.busy) { D = null; return; } D.dir = dir; R.busy = true; const me = D, T = await prepare(ns, dir); me.T = T; if (!T) { if (R) R.busy = false; return; } if (D !== me) { T.cancel(); if (R) R.busy = false; return; } pose(T, 0); }
       if (D && D.T) { pose(D.T, Math.abs(dx) / (D.w * 1.05)); D.last = dx; } }, { passive: true });
-    const up = async e => { if (!D) return; const d = D; D = null; if (!d.T) return; const dx = (e.clientX ?? d.x + (d.last || 0)) - d.x, v = Math.abs(dx) / (performance.now() - d.t), p = Math.abs(dx) / (d.w * 1.05); await settle(d.T, p > 0.33 || v > 0.6, 300); if (R) R.busy = false; poke(); };
+    const up = async e => { if (R && R.pd) { if (R.pd.moved) R.panned = Date.now(); R.pd = null; return; } if (!D) return; const d = D; D = null; if (!d.T) return; const dx = (e.clientX ?? d.x + (d.last || 0)) - d.x, v = Math.abs(dx) / (performance.now() - d.t), p = Math.abs(dx) / (d.w * 1.05); await settle(d.T, p > 0.33 || v > 0.6, 300); if (R) R.busy = false; poke(); };
     desk.addEventListener('pointerup', up); desk.addEventListener('pointercancel', up); desk.addEventListener('lostpointercapture', up);
     R.tick = setInterval(() => { if (!R || document.hidden || Date.now() - R.act > 120e3) return; addMinutesRead(R.id, 10); }, 10000);
     el.addEventListener('pointermove', e => { if (!R) return; R.act = Date.now(); if (e.pointerType === 'mouse' && !R.busy) { const now = performance.now(); if (now - (R.mv || 0) > 120) { R.mv = now; poke(); } } }, { passive: true });
@@ -437,7 +461,7 @@ const Reader = (() => {
   }
   function turn(d) { if (!R || R.busy) return; R.act = Date.now(); const ns = nextS(d); if (ns < 1 || ns > R.doc.numPages) return; show(ns, d); }
   function close() { if (!R) return; clearTimeout(R.ct); clearTimeout(R.calm); clearInterval(R.tick); try { R.wake && R.wake.release(); } catch (e) {} try { R.doc.destroy(); } catch (e) {} R.el.remove(); const g = R.gained; R = null; LW.reader = { state: null }; LW.save(); if (g) LW.toast(`READ +${g} XP · ${g} new pages`); if (O.onOp('library')) PAGES().library.r($('#opBody')); }
-  addEventListener('keydown', e => { if (!R || (e.target.matches && e.target.matches('input,textarea,select'))) return; R.act = Date.now(); if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); } if (e.key === 'Escape') { if (R.el.querySelector('.rmenu:not([hidden])')) R.el.querySelector('.rmenu').hidden = true; else close(); } if (e.key === 'h' || e.key === 'H' || e.key === 'Enter') { e.preventDefault(); R.el.classList.toggle('calm'); if (!R.el.classList.contains('calm')) poke(); } }, true);
+  addEventListener('keydown', e => { if (!R || (e.target.matches && e.target.matches('input,textarea,select'))) return; R.act = Date.now(); if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); } if (e.key === 'ArrowDown' && ZM() > 1) { e.preventDefault(); pan(null, 0, -80); } if (e.key === 'ArrowUp' && ZM() > 1) { e.preventDefault(); pan(null, 0, 80); } if (e.key === '+' || e.key === '=') { const i = ZOOMS.indexOf(ZM()); if (i < ZOOMS.length - 1) setZoom(ZOOMS[i + 1]); } if (e.key === '-') { const i = ZOOMS.indexOf(ZM()); if (i > 0) setZoom(ZOOMS[i - 1]); } if (e.key === 'Escape') { if (R.el.querySelector('.rmenu:not([hidden])')) R.el.querySelector('.rmenu').hidden = true; else close(); } if (e.key === 'h' || e.key === 'H' || e.key === 'Enter') { e.preventDefault(); R.el.classList.toggle('calm'); if (!R.el.classList.contains('calm')) poke(); } }, true);
   addEventListener('resize', () => { if (R && !R.busy) { const el = R.el; const want = spread(); if (!!el.querySelector('.leaf.r') !== want) { const id = R.id; close(); open(id); } else show(R.s, 0); } });
   return { open, get on() { return !!R; } };
 })();

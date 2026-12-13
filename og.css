@@ -605,3 +605,8 @@ html.og #ogDen .hubleg .lgi{background:#0d2b1c}
 .ogtt[data-ogedit]{cursor:pointer}.ogtt[data-ogedit]:hover b{text-decoration:underline dotted;text-underline-offset:3px}
 .tked{max-width:520px;width:100%;display:grid;gap:8px}.tked .row2{gap:8px;flex-wrap:wrap}
 .tkl{display:grid;gap:4px;flex:1;min-width:140px;font-size:12px;color:#9fb39a}.tkl .inp,.tkl .sel{margin:0}
+/* reader zoom */
+.reader.zoomed .desk{touch-action:none;cursor:grab}
+.reader.zoomed .leaf{overflow:hidden}
+.reader.zoomed .leaf canvas{position:absolute;left:50%;top:50%;max-width:none;max-height:none;transform:translate(-50%,-50%);transition:transform .18s ease-out}
+.reader.zoomed .desk:active .leaf canvas{transition:none}

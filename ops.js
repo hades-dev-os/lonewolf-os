@@ -355,6 +355,7 @@ document.addEventListener('click', e => {
   const n = e.target.closest('svg [data-n]'); if (n) return zoomTo(+n.dataset.b, +n.dataset.n);
   if (ZOOM && e.target.closest('.hubz')) zoomOut();             // tap empty space on the zoomed wheel = back
 });
+(window.LWBACK ||= []).push(() => { if (!ZOOM || !$('#v-net').classList.contains('on')) return false; zoomOut(); return true; });
 document.addEventListener('keydown', e => {
   if (!$('#v-net').classList.contains('on')) return;
   if (e.target.matches('input,textarea,select')) return;
@@ -384,6 +385,7 @@ function showOp() {
   const b = document.createElement('div'); host.append(b);   // a fresh container per visit, so slow pages can't overwrite the next one
   p.r(b, CUR.arg);
   $('#v-op').scrollTop = 0;
+  if (window.LWNAV) setTimeout(window.LWNAV, 0);
 }
 LW.onView('op', showOp);
 new MutationObserver(() => { if (!$('#v-op').classList.contains('on')) audioStop(); }).observe($('#v-op'), { attributes: true, attributeFilter: ['class'] });

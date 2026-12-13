@@ -153,6 +153,7 @@ document.addEventListener('click', e => {
   const n = e.target.closest('svg [data-n]'); if (n) return zoomTo(+n.dataset.b, +n.dataset.n);
   if (ZOOM && e.target.closest('.hubz')) zoomOut();
 });
+(window.LWBACK ||= []).push(() => { if (!ZOOM || !(LW.ops.CUR && LW.ops.CUR.id === 'oghome' && document.querySelector('#v-op.on'))) return false; zoomOut(); return true; });
 document.addEventListener('keydown', e => {
   if (!$('#ogDen') || !O.onOp('oghome') || e.target.matches('input,textarea,select') || document.querySelector('.lkmodal,.ogsheet,.ogbrief,.sprint,.reader,.ddsheet')) return;
   if (e.key === 'Escape' && ZOOM) { e.preventDefault(); return zoomOut(); }
