@@ -600,3 +600,5 @@ html.og #ogDen .hubleg .lgi{background:#0d2b1c}
 .cvpurl b{color:#fff;font-size:13px}.cvpurl span{font-size:12px;color:#b9c9b4;line-height:1.4}
 .cvpurl button:hover{border-color:#39ff14}
 .bpcirc{display:flex;flex-wrap:wrap;gap:6px}
+.ogstop{white-space:nowrap;color:#ffd28a;border-color:#4a3a1a}
+.qaun{gap:8px;align-items:center}
