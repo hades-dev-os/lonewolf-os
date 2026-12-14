@@ -76,11 +76,36 @@ function buildFan(p) { const outer = new THREE.Group(), g = new THREE.Group(), d
   const st = new THREE.Mesh(new THREE.CircleGeometry(3.6, 18), mat(0xe0b45c)); st.position.x = 3.1; st.rotation.y = Math.PI / 2; sh.add(st);
   for (let i = 0; i < 7; i++) { const bl = box(1, 9, 4.5, mat(0x3a3a40)); bl.position.y = 7.5; const arm = new THREE.Group(); arm.add(bl); bl.rotation.y = .5; arm.rotation.x = i / 7 * Math.PI * 2; sh.add(arm); }
   sh.position.y = 16; g.add(sh); outer.userData.spin = sh; return outer; }
+// 113 kHz atomizer: small driver PCB + leads to a piezo disc sitting on a wicked glass vial. Fog rises in Simulate when the relay is ON.
+function buildAtomizer(p) { const g = new THREE.Group();
+  const pcbM = box(p.w, 1.6, p.l, mat(0x14532d)); pcbM.position.y = 1; g.add(pcbM);
+  const coil = cyl(3.2, 3.2, 4, mat(0x2a2a2a), 16); coil.position.set(-6, 3.8, 2); g.add(coil);
+  const ic = box(5, 1.2, 4, mat(0x111111)); ic.position.set(4, 2.4, 3); g.add(ic);
+  const cap = cyl(2.4, 2.4, 5, mat(0x2140a0), 14); cap.position.set(9, 4.3, -4); g.add(cap);
+  const term = box(7, 5, 5, mat(0x1f6fe0)); term.position.set(-p.w / 2 + 5, 3.5, -p.l / 2 + 4); g.add(term);
+  // the vial with wick + disc, beside the board
+  const vial = new THREE.Group(); vial.position.set(p.w / 2 + 16, 0, 0); g.add(vial);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 26, 28, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xbfe6ff, transparent: true, opacity: .28, roughness: .05, metalness: 0, side: THREE.DoubleSide })); glass.position.y = 13; vial.add(glass);
+  const water = cyl(7.6, 7.6, 15, new THREE.MeshStandardMaterial({ color: 0x6fc3ff, transparent: true, opacity: .45 }), 24); water.position.y = 7.6; vial.add(water);
+  const wick = cyl(2.2, 2.2, 24, mat(0xf3efe6, { roughness: 1 }), 12); wick.position.y = 13; vial.add(wick);
+  const ring = cyl(9.6, 9.6, 1.2, mat(0xc9a14e, { metalness: .8, roughness: .3 }), 32); ring.position.y = 26.6; vial.add(ring);
+  const disc = cyl(7.4, 7.4, 1.3, mat(0xd7dbe0, { metalness: .9, roughness: .25 }), 32); disc.position.y = 27.2; vial.add(disc);
+  const mesh = cyl(2.6, 2.6, 1.4, mat(0x888888, { metalness: .6 }), 18); mesh.position.y = 27.4; vial.add(mesh);
+  [-1, 1].forEach(sd => { const pts = [new THREE.Vector3(-p.w / 2 - 16 + p.w - 4, 2, sd * 3), new THREE.Vector3(-10, 14, sd * 3), new THREE.Vector3(-8, 27, sd * 3)]; const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, .5, 6), mat(sd < 0 ? 0xdd2222 : 0x222222)); vial.add(tube); });
+  // fog: soft particles above the disc
+  const fogG = new THREE.Group(); fogG.position.y = 28; fogG.visible = false;
+  for (let i = 0; i < 36; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(1.2 + Math.random() * 2.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .4, depthWrite: false })); m.position.set((Math.random() - .5) * 4, Math.random() * 40, (Math.random() - .5) * 4); fogG.add(m); }
+  vial.add(fogG); g.userData.mist = fogG;
+  if (p.press) { const btn = box(6, 2.4, 6, mat(0xdddddd)); btn.position.set(8, 2.8, 4); g.add(btn); const capb = cyl(1.8, 1.8, 1.2, mat(0x222222), 14); capb.position.set(8, 4.4, 4); g.add(capb);
+    const usb = box(6, 3, 8, mat(0xb8bcc2, { metalness: .8, roughness: .3 })); usb.position.set(-4, 3, p.l / 2 + 2); g.add(usb);
+    const cab = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-4, 3, p.l / 2 + 6), new THREE.Vector3(-2, 2, p.l / 2 + 22), new THREE.Vector3(8, 1.5, p.l / 2 + 40)]), 20, 1.3, 8), mat(0x111111)); g.add(cab);
+    const plug = box(12, 4, 8, mat(0x1a1a1a)); plug.position.set(14, 2.5, p.l / 2 + 44); g.add(plug); }
+  return g; }
 function buildMotor(p) { if (p.fan) return buildFan(p); const g = new THREE.Group(); const gb = box(22, 18, 37, mat(0xf2c200)); gb.position.y = 10; g.add(gb); const m = cyl(10, 10, 26, mat(0xc9ced4, { metalness: .8 }), 24); m.rotation.x = Math.PI / 2; m.position.set(0, 12, -27); g.add(m); const sh = new THREE.Group(); const wheel = cyl(16, 16, 7, mat(0x1a1a1a), 30); wheel.rotation.z = Math.PI / 2; sh.add(wheel); const hub = cyl(5, 5, 7.4, mat(0xf2c200), 14); hub.rotation.z = Math.PI / 2; sh.add(hub); for (let i = 0; i < 6; i++) { const sp = box(7.6, 1.5, 24, mat(0x333333)); sp.rotation.x = i * Math.PI / 6; sh.add(sp); } sh.position.set(p.x < 0 ? -16 : 16, 12, 6); g.add(sh); g.userData.spin = sh; return g; }
 function buildStepper(p) { const g = new THREE.Group(); const b = cyl(14, 14, 19, mat(0xc9ced4, { metalness: .75 }), 32); b.position.y = 10; g.add(b); const cap = cyl(14.2, 14.2, 2, mat(0x2e57c7), 32); cap.position.y = 20.5; g.add(cap); const sh = new THREE.Group(); const s1 = cyl(2.5, 2.5, 9, mat(0xdddddd)); s1.position.y = 4.5; sh.add(s1); const f = box(5, 7, 1.5, mat(0xdddddd)); f.position.y = 8; sh.add(f); sh.position.set(0, 21, 7); g.add(sh); const ears = box(42, 1, 7, mat(0xc9ced4, { metalness: .8 })); ears.position.y = 20; g.add(ears); g.userData.spinY = sh; return g; }
 function buildBattery(p) { const g = new THREE.Group(); const h = box(p.w, 12, p.l, mat(0x111111)); h.position.y = 6; g.add(h); [-9.5, 9.5].forEach(z => { if (Math.abs(z) > p.l / 2) return; }); for (let i = 0; i < 2; i++) { const c = cyl(9, 9, 34, mat(i ? 0x2e57c7 : 0x1f8a4c), 24); c.rotation.z = Math.PI / 2; c.position.set(0, 12, -5 + i * 10); c.scale.set(1, 1, .55); g.add(c); } const s = label(p.kind.replace(/ \(.*/, ''), { size: 3 }); s.position.set(0, 24, 0); g.add(s); return g; }
 function buildCustom(p) { const g = pcb(p, 0x5b2a86); hdrRow(g, p, Math.max(1, p.pins.length), p.side === 'top' ? 1 : -1); const s = label(p.name, { size: 2.8 }); s.position.set(0, 9, 0); g.add(s); return g; }
-const BUILD = { board: buildBoard, breadboard: buildBreadboard, led: buildLED, button: buildButton, buzzer: buildBuzzer, pot: buildPot, l298n: buildL298N, relay: buildRelay, uln2003: buildULN, servo: buildServo, hcsr04: buildSonar, dht11: buildDHT, oled: buildOLED, dcmotor: buildMotor, stepper: buildStepper, battery: buildBattery, custom: buildCustom };
+const BUILD = { atomizer: buildAtomizer, board: buildBoard, breadboard: buildBreadboard, led: buildLED, button: buildButton, buzzer: buildBuzzer, pot: buildPot, l298n: buildL298N, relay: buildRelay, uln2003: buildULN, servo: buildServo, hcsr04: buildSonar, dht11: buildDHT, oled: buildOLED, dcmotor: buildMotor, stepper: buildStepper, battery: buildBattery, custom: buildCustom };
 
 // ---------------------------------------------------------------- wires: arched jumpers, height staggered so they never clip each other
 function buildWire(w, i, da, db) {
@@ -131,7 +156,7 @@ export function mount(host, d, onPick) {
   let fly = null; const flyTo = (pt, dist) => { const dir = cam.position.clone().sub(controls.target).normalize(); fly = { t0: performance.now(), from: controls.target.clone(), to: pt.clone(), cFrom: cam.position.clone(), cTo: pt.clone().add(dir.multiplyScalar(dist)) }; };
   const centerOf = g => new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3());
   // ---- moving parts: drag a module / board / motor / battery; its wires follow
-  const MOVABLE = new Set(['board', 'l298n', 'relay', 'uln2003', 'servo', 'hcsr04', 'dht11', 'oled', 'joystick', 'dcmotor', 'stepper', 'battery', 'custom']);
+  const MOVABLE = new Set(['atomizer', 'board', 'l298n', 'relay', 'uln2003', 'servo', 'hcsr04', 'dht11', 'oled', 'joystick', 'dcmotor', 'stepper', 'battery', 'custom']);
   const off = {}; const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
   function rewire(pid) { wires.forEach((wg, i) => { const w = wg.userData.wire; if (w.a.part !== pid && w.b.part !== pid) return; const ng = buildWire(w, i, off[w.a.part], off[w.b.part]); const old = wg.userData.tube, nt = ng.userData.tube; old.geometry.dispose(); old.geometry = nt.geometry; const ends = wg.children.filter(c => c !== old); ends.forEach((c, k) => { const nc = ng.children.filter(c2 => c2 !== nt)[k]; if (nc) c.position.copy(nc.position); }); wg.userData.curve = ng.userData.curve; }); }
   let drag = null, down = null;
@@ -153,6 +178,7 @@ export function mount(host, d, onPick) {
   function poke(g) { const p = g.userData.part, u = g.userData; let msg = '';
     if (p.type === 'button') { st.pressed = !st.pressed; msg = st.pressed ? 'Pressed: the pin reads LOW' : 'Released: the pin reads HIGH (pull-up)'; }
     else if (p.type === 'led') { st.ledOff[p.id] = !st.ledOff[p.id]; msg = st.ledOff[p.id] ? 'LED off: pin LOW' : 'LED on: pin HIGH / PWM'; }
+    else if (p.type === 'atomizer') { st.fog = !st.fog; msg = st.fog ? 'Fog ON: the disc shakes 113,000×/s and throws droplets off the wet wick (in the real build, the relay switches this)' : 'Fog OFF'; }
     else if (p.type === 'relay') { st.relay[p.id] = ((st.relay[p.id] || 0) + 1) % ((p.chan || 1) + 1); msg = st.relay[p.id] ? `Relay ${st.relay[p.id]} ON (IN${st.relay[p.id]} LOW): click, COM→NO closed` : 'All relays OFF'; }
     else if (p.type === 'dcmotor') { st.dir[p.id] = -(st.dir[p.id] || 1); msg = p.fan ? (st.dir[p.id] > 0 ? 'Fan blowing toward you: IN1 HIGH, IN2 LOW (the puff)' : 'Fan reversed: IN1 LOW, IN2 HIGH (pulls air away)') : st.dir[p.id] > 0 ? 'Forward: IN1 HIGH, IN2 LOW' : 'Reverse: IN1 LOW, IN2 HIGH'; }
     else if (p.type === 'pot') { st.pot = (st.pot + .25) % 1.25; msg = `Wiper at ${Math.round(st.pot * 100)}%: analogRead ≈ ${Math.round(st.pot * 1023)}`; }
@@ -174,7 +200,7 @@ export function mount(host, d, onPick) {
     Object.values(parts).forEach(g => { const p = g.userData.part, tier = p.type === 'board' || p.type === 'breadboard' ? 0 : p.side ? 1.6 : 1; g.position.y = (g.userData.base ? g.userData.base.y : 0) + explodeT * 26 * tier; });
     if (sim) { Object.values(parts).forEach(g => { const u = g.userData, p = u.part;  if (u.spinY) u.spinY.rotation.y += dt * 1.5; if (u.horn) u.horn.rotation.y = Math.sin(t * 1.6) * 1.4; if (u.leds && p.type !== 'relay') u.leds.forEach((l, i) => { l.material.emissiveIntensity = (Math.floor(t * 2) + i) % 2 ? 2 : 0; }); if (u.screen) u.screen.material.emissiveIntensity = .7;  }); }
     if (flowOn) { const m4 = new THREE.Matrix4(); sparks.forEach(m => { const c = m.userData.w.userData.curve, n = m.userData.n; for (let i = 0; i < n; i++) { let k = (t * m.userData.speed + i / n) % 1; if (m.userData.rev) k = 1 - k; const p = c.getPointAt(k); m4.makeTranslation(p.x, p.y + explodeT * 0, p.z); m.setMatrixAt(i, m4); } m.instanceMatrix.needsUpdate = true; }); }
-    if (sim) Object.values(parts).forEach(g => { const p = g.userData.part, u = g.userData; if (u.glow) u.glow.material.emissiveIntensity = st.ledOff[p.id] ? 0 : st.pressed ? 2.2 : 1.2 * (.6 + .4 * Math.sin(t * 3)); if (u.spin) u.spin.rotation.x += dt * 9 * (st.dir[p.id] || 1); if (u.leds && p.type === 'relay') u.leds.forEach((l, i) => { l.material.emissiveIntensity = st.relay[p.id] === i + 1 ? 2.5 : 0; }); if (u.knob) u.knob.rotation.y = st.pot * Math.PI * 1.6; if (u.press) u.press.position.y = st.pressed ? 12.1 : 12.9; });
+    if (sim) Object.values(parts).forEach(g => { const p = g.userData.part, u = g.userData; if (u.glow) u.glow.material.emissiveIntensity = st.ledOff[p.id] ? 0 : st.pressed ? 2.2 : 1.2 * (.6 + .4 * Math.sin(t * 3)); if (u.spin) u.spin.rotation.x += dt * 9 * (st.dir[p.id] || 1); if (u.mist) { const on = !!st.fog || Object.values(st.relay || {}).some(Boolean); u.mist.visible = on; if (on) u.mist.children.forEach((m, i) => { m.position.y += dt * (10 + (i % 5) * 3); m.position.x += Math.sin(t * 1.7 + i) * dt * 4; m.position.z += Math.cos(t * 1.3 + i) * dt * 3; const s2 = 1 + m.position.y / 18; m.scale.setScalar(s2); if (m.position.y > 44) { m.position.set((Math.random() - .5) * 4, 0, (Math.random() - .5) * 4); } m.material.opacity = .45 * (1 - m.position.y / 44); }); } if (u.leds && p.type === 'relay') u.leds.forEach((l, i) => { l.material.emissiveIntensity = st.relay[p.id] === i + 1 ? 2.5 : 0; }); if (u.knob) u.knob.rotation.y = st.pot * Math.PI * 1.6; if (u.press) u.press.position.y = st.pressed ? 12.1 : 12.9; });
     if (fly) { const k = Math.min(1, (performance.now() - fly.t0) / 650), e = 1 - Math.pow(1 - k, 3); controls.target.lerpVectors(fly.from, fly.to, e); cam.position.lerpVectors(fly.cFrom, fly.cTo, e); if (k >= 1) fly = null; }
     controls.update(); renderer.render(scene, cam);
   }

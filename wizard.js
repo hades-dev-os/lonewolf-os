@@ -134,12 +134,13 @@ const R_SEED = {
     ward: 'Sugar: keep it a treat.' },
   'seed-aegis': { name: 'Aegis Mist (anti-fear)', kind: 'device', status: 'idea',
     lore: 'Your Red Hood-style tactical countermeasure: a pocket cold-fog module that calms the wearer in high-stress moments. Documented in SIC PARVIS MAGNA.',
-    real: 'The enhanced, safe version keeps the look and the calm, in three layers:\n1. BREATH RUNE: an LED that pulses a slow breathing rhythm (in 4 s, hold 4 s, out 6 s). Long exhales really do slow the heart rate; this is the real anti-fear core.\n2. SCENT CHARM: one drop of peppermint or rosemary oil on a felt pad in a vented capsule outside the mask; a tiny fan puffs the smell on a button press. Smelled, never breathed as mist.\n3. COLD FOG (optional, looks only): the 113 kHz piezo with DISTILLED WATER ONLY, aimed away from the face.\nThe herbs move to a ritual tea you drink beforehand (tulsi + rosemary) and the ashwagandha capsule is swallowed as the label says.',
-    purpose: 'Staying calm under pressure: breath control, scent cue, ritual.',
-    ings: [['1–2 drops', 'Peppermint essential oil', 'on the felt pad only'], ['1', 'Felt pad / cotton pad', ''], ['1 vial', 'Distilled water', 'fog only, fresh each time'], ['2 tsp', 'Tulsi (holy basil)', 'ritual tea'], ['1 sprig', 'Rosemary', 'ritual tea'], ['as label', 'Ashwagandha capsules', 'swallowed, never in the mist']],
-    tools: ['ESP8266', 'LED (breath rune) + 220 Ω resistor', 'Push button', 'Small 5V fan', 'L298N (prototype fan driver)', '2×18650 battery pack (7.4 V, not 4×AA)', '113 kHz piezo atomizer (optional)', 'Vented capsule / pill case'],
-    steps: [['Ritual tea: steep tulsi and rosemary in hot water, then strain and drink it calmly.', 300, '95 °C'], ['Build the breath rune + fan with Cerberus (Artificer → Design with Cerberus).', 0, ''], ['Make the scent charm: 1 drop of oil on the felt pad, seal it in the vented capsule.', 0, ''], ['Optional fog: fill the vial with fresh distilled water only.', 0, ''], ['Test: press the button, follow 5 slow breaths with the light.', 60, '']],
-    ward: 'Nothing but distilled water ever goes in the atomizer: no oils, no tea, no extract (oil mist and fine powder inflame the lungs, and tea grows bacteria). Empty and dry it after every use. Keep the scent capsule outside the mask. Ask a doctor first if you have asthma. Ashwagandha: follow the label; not with thyroid, sedative or blood-pressure medicine, or with liver problems.',
+    real: 'Keeps the look and the calm, in three layers:\n1. BREATH RUNE: an LED pulses a slow breathing rhythm (in 4 s, hold 4 s, out 6 s). Long exhales really do slow the heart rate; this is the real anti-fear core.\n2. COLD FOG: your desk-diffuser module (113 kHz piezo disc on a wet cotton wick, own micro-USB power) shakes DISTILLED WATER into a cold mist (tiny droplets, not a gas). A relay soldered across its button \"presses\" it for the ESP: a burst at the start and a puff on every breath out, aimed away from your face.\n3. SCENT CHARM (optional): one drop of peppermint oil on felt in a vented capsule on your collar, away from the fog. Smelled, never misted.\nThe herbs move to a ritual tea you drink beforehand (tulsi + rosemary); the ashwagandha capsule is swallowed as the label says.',
+    purpose: 'Staying calm under pressure: breath control, cold-fog cue, ritual.',
+    ings: [['1 vial', 'Distilled water', 'the ONLY thing in the atomizer, fresh each time'], ['1', 'Felt pad / cotton pad', 'scent charm (optional)'], ['1 drop', 'Peppermint essential oil', 'on the felt only'], ['2 tsp', 'Tulsi (holy basil)', 'ritual tea'], ['1 sprig', 'Rosemary', 'ritual tea'], ['as label', 'Ashwagandha capsules', 'swallowed, never in the mist']],
+    tools: ['ESP8266 NodeMCU', 'LED (breath rune) + 150–220 Ω resistor', 'Push button', '1-channel 5V relay (optocoupler)', 'Desk-diffuser module (113 kHz disc + board, micro-USB)', 'Vial + 100% cotton wick', '2 thin wires + soldering iron', '2-port USB power bank'],
+    steps: [['Ritual tea: steep tulsi and rosemary in hot water, strain, drink it calmly.', 300, '95 °C'], ['Open the diffuser case. Find its button and the two pads it bridges (a multimeter in continuity mode beeps when the button is pressed).', 0, ''], ['Solder a thin wire to each pad. Lead them out of the case.', 0, ''], ['Breadboard (Cerberus ⚡ chip): LED D6 → resistor → LED → GND, button D7 → GND, relay IN → D5, relay VCC → VIN rail, relay GND → GND.', 0, ''], ['Screw the two diffuser wires into the relay: one in COM, one in NO (either way round).', 0, ''], ['Power bank port 1 → NodeMCU. Port 2 → diffuser micro-USB. Diffuser light OFF.', 0, ''], ['Fill the vial with fresh distilled water and let the wick soak.', 120, ''], ['Upload the Aegis code (Code tab). Press the Aegis button: 1 click = fog on, 2 clicks = fog off.', 0, ''], ['Test 5 slow breaths with the light and the fog.', 90, ''], ['Afterwards: empty the vial, let the wick and disc dry.', 0, '']],
+
+    ward: 'Only distilled water ever goes in the vial: no oils, tea or extracts (oil mist and fine powder inflame the lungs, and tea grows bacteria that the mist carries straight in). Fog aimed away from your face. Never run the disc dry (it overheats and cracks). Empty and dry after every use. Ask a doctor first if you have asthma. Ashwagandha: follow the label; not with thyroid, sedative or blood-pressure medicine, or with liver problems.',
     query: 'aegis mist' }
 };
 function seed() {
@@ -148,10 +149,20 @@ function seed() {
   if (W.seeded >= 1 && (W.v || 0) < 2) { const a = X().wrec['seed-aegis'];
     if (a && !a.del) { a.query = 'aegis mist'; a.t = now; a.tools = R_SEED['seed-aegis'].tools.slice(); if (a.dev) Object.values(X().circuits || {}).forEach(c => { if (c && !c.del && c.build === a.dev && !(c.q && c.q.preset)) { const q = LW.circuit.parse('aegis mist'); Object.assign(c, { q: Object.assign(q, { text: 'aegis mist' }), text: 'aegis mist', name: 'Aegis Mist circuit', board: 'esp8266', bread: 'half', power: 'battery', system: 0, t: now }); } }); }
     W.v = 2; W.t = now; LW.save(); }
+  // v3: Aegis Mist moves from fan to piezo atomizer (+ relay). Refresh the card's build parts, and every saved Aegis circuit.
+  if (W.seeded >= 1 && (W.v || 0) < 3) { const a = X().wrec['seed-aegis'], S = R_SEED['seed-aegis'];
+    if (a && !a.del) { Object.assign(a, { real: S.real, purpose: S.purpose, tools: S.tools.slice(), ward: S.ward, ings: S.ings.map(([q, n, note]) => ({ q, n, note })), steps: S.steps.map(([x, sec, temp]) => ({ x, sec, temp })), t: now }); }
+    Object.values(X().circuits || {}).forEach(c => { if (c && !c.del && c.q && c.q.preset === 'aegis') { c.q = Object.assign(LW.circuit.parse('aegis mist'), { text: 'aegis mist' }); c.power = 'usb'; c.t = now; } });
+    W.v = 3; W.t = now; LW.save(); }
+  // v4: Aegis uses your desk-diffuser module, pressed by the relay (button pads), on its own micro-USB power
+  if (W.seeded >= 1 && (W.v || 0) < 4) { const a = X().wrec['seed-aegis'], S = R_SEED['seed-aegis'];
+    if (a && !a.del) { Object.assign(a, { real: S.real, tools: S.tools.slice(), steps: S.steps.map(([x, sec, temp]) => ({ x, sec, temp })), t: now }); (a.notes ||= []).push({ t: now, text: '**Desk-diffuser version:** the relay is soldered across the diffuser\'s own button (1 click = on, 2 clicks = off). The diffuser keeps its micro-USB power.' }); }
+    Object.values(X().circuits || {}).forEach(c => { if (c && !c.del && c.q && c.q.preset === 'aegis') { c.q = Object.assign(LW.circuit.parse('aegis mist'), { text: 'aegis mist' }); c.power = 'usb'; c.t = now; } });
+    W.v = 4; W.t = now; LW.save(); }
   if (W.seeded >= 1) return;
   ING_SEED.forEach(([id, name, cat, purpose, where]) => { const k = 'seed-' + id; if (!X().wing[k]) X().wing[k] = { name, cat, purpose, where, stock: 'unk', t: now }; });
   Object.entries(R_SEED).forEach(([id, r]) => { if (X().wrec[id]) return; X().wrec[id] = Object.assign({}, r, { ings: r.ings.map(([q, n, note]) => ({ q, n, note })), steps: r.steps.map(([x, sec, temp]) => ({ x, sec, temp })), notes: [], made: now, t: now }); });
-  W.seeded = 1; W.v = 2; W.t = now; LW.save();
+  W.seeded = 1; W.v = 4; W.t = now; LW.save();
 }
 LW.on('ready', () => setTimeout(seed, 2500));
 addEventListener('lw-synced', () => setTimeout(seed, 300));

@@ -66,6 +66,7 @@ const PARTS = {
   relay: { name: 'Relay module', aliases: ['relay', 'relays', 'relay module', 'channel relay', 'ch relay'], where: 'bot', color: 0x0b4a8c, chan: 1 },
   uln2003: { name: 'ULN2003 driver', aliases: ['uln2003', 'uln 2003', 'stepper driver'], where: 'bot', w: 35, l: 32, color: 0x1d6b2f },
   stepper: { name: '28BYJ-48 stepper', aliases: ['stepper', 'steppers', 'stepper motor', 'stepper motors', '28byj', '28byj-48'], where: 'motor' },
+  atomizer: { name: 'Piezo atomizer (113 kHz)', aliases: ['atomizer', 'atomiser', 'atomizers', 'mist maker', 'piezo disc', 'piezo atomizer', 'ultrasonic transducer', 'ultrasonic mist', 'mist module', 'fogger', 'fog module'], where: 'bot', w: 30, l: 22 },
   fan: { name: 'Mini 5V fan', aliases: ['fan', 'fans', 'mini fan', 'blower', 'cooling fan', '5v fan'], where: 'motor' },
   dcmotor: { name: 'DC motor (TT gear)', aliases: ['dc motor', 'dc motors', 'motor', 'motors', 'tt motor', 'gear motor', 'wheel', 'wheels'], where: 'motor' },
   servo: { name: 'SG90 servo', aliases: ['servo', 'servos', 'sg90', 'servo motor'], where: 'bot', w: 23, l: 12.5, color: 0x1f5fbf, sig: [{ k: 'S', role: 'pwm' }] },
@@ -83,7 +84,7 @@ const NUM = { one: 1, a: 1, an: 1, single: 1, two: 2, pair: 2, couple: 2, three:
 function parse(text) {
   const t = ' ' + String(text).toLowerCase().replace(/[,;+&]/g, ' , ').replace(/\s+/g, ' ') + ' ', items = {}, warn = [];
   // presets: whole builds with fixed pins and their own sketch
-  if (/\baegis\b|anti[- ]?fear|breath (light|rune)/.test(t)) return { board: /esp32/.test(t) ? 'esp32' : 'esp8266', bread: 'half', preset: 'aegis', items: { led: { n: 1 }, button: { n: 1 }, fan: { n: 1 }, battery: { n: 1, kind: '2×18650 (7.4V)' }, power: 'battery' }, pins: /esp32/.test(t) ? null : AEGIS_PINS };
+  if (/\baegis\b|anti[- ]?fear|breath (light|rune)/.test(t)) return { board: /esp32/.test(t) ? 'esp32' : 'esp8266', bread: 'half', preset: 'aegis', items: { led: { n: 1 }, button: { n: 1 }, atomizer: { n: 1, press: 1 }, relay: { n: 1, chan: 1 }, power: 'usb' }, pins: /esp32/.test(t) ? null : AEGIS_PINS };
   let board = null; for (const [k, B] of Object.entries(BOARDS)) if (B.aliases.some(a => t.includes(' ' + a + ' ') || t.includes(' ' + a + ','))) { board = k; break; }
   let bread = null; for (const [k, b] of Object.entries(BREAD)) if (b.aliases.slice(0, -1).some(a => t.includes(a))) { bread = k; break; }
   const P2 = allParts(), taken = [];
@@ -101,28 +102,49 @@ function parse(text) {
 }
 
 // Aegis Mist: same pins as the sketch in the Grimoire (LED D6 · button D7 · fan ENA D5, IN1 D1, IN2 D2)
-const AEGIS_PINS = { LED: 'D6', BTN: 'D7', 'FAN speed': 'D5', 'FAN dir A': 'D1', 'FAN dir B': 'D2' };
-const AEGIS_CODE = `// AEGIS MIST v1 · breath rune + scent puff  (made by Cerberus for LONEWOLF OS)
-// Press the button: the fan puffs scent, then the LED guides 5 slow breaths.
-// Press again at any time to stop.
+const AEGIS_PINS = { LED: 'D6', BTN: 'D7', RELAY1: 'D5' };
+const AEGIS_CODE = `// AEGIS MIST v3 · breath rune + desk-diffuser fog  (made by Cerberus for LONEWOLF OS)
+// The relay's COM/NO are soldered across the diffuser's own button: a short click = one press.
+// Your diffuser: press 1 = fog ON, press 2 = colour mode, press 3 = OFF  →  on = 1 press, off = 2 presses.
+// Press the Aegis button: fog burst, then the LED guides 5 slow breaths with a fog puff on every breath out.
+// Press again at any time to stop. FOG = DISTILLED WATER ONLY. Start with the diffuser OFF.
 
-const int LED_PIN = D6;   // breath light (resistor in series)
-const int BTN_PIN = D7;   // push button to GND
-const int ENA_PIN = D5;   // L298N ENA: fan strength (PWM)
-const int IN1_PIN = D1;   // L298N IN1: fan direction
-const int IN2_PIN = D2;   // L298N IN2: fan direction
+const int LED_PIN   = D6;   // breath light (resistor in series)
+const int BTN_PIN   = D7;   // Aegis button to GND
+const int RELAY_PIN = D5;   // relay IN: LOW = contacts closed (active-LOW module)
 
 const int BREATHS  = 5;      // breaths per session
 const int IN_MS    = 4000;   // breathe in  (light grows)
 const int HOLD_MS  = 4000;   // hold        (light stays on)
 const int OUT_MS   = 6000;   // breathe out (light fades; longer out = calmer)
-const int PUFF_MS  = 2000;   // how long the fan blows the scent
+const int START_FOG_MS = 3000;   // fog burst at the start
+const bool PUFF_EACH_BREATH = true;   // false = one fog burst only (fewer clicks)
+const int OUT_FOG_MS   = 2000;   // fog during the first part of each breath out
+
+const int PRESSES_ON  = 1;   // off → on
+const int PRESSES_OFF = 2;   // on → colour → off
+const int CLICK_MS    = 200; // how long the "finger" holds the button
+const int GAP_MS      = 350; // pause between two presses
 
 bool stopRequested = false;
+bool fogOn = false;          // what the code believes the diffuser is doing
 
 bool pressed() { return digitalRead(BTN_PIN) == LOW; }   // INPUT_PULLUP: pressed = LOW
 
-// wait, but give up early if the button is pressed again
+// one press of the diffuser's button through the relay
+void tapDiffuser() {
+  digitalWrite(RELAY_PIN, LOW);  delay(CLICK_MS);   // contacts closed = button held
+  digitalWrite(RELAY_PIN, HIGH); delay(GAP_MS);    // released
+}
+
+void fog(bool on) {
+  if (on == fogOn) return;                       // already there
+  int n = on ? PRESSES_ON : PRESSES_OFF;
+  for (int i = 0; i < n; i++) tapDiffuser();
+  fogOn = on;
+}
+
+// wait, but give up early if the Aegis button is pressed again
 bool waitOrStop(unsigned long ms) {
   unsigned long start = millis();
   while (millis() - start < ms) {
@@ -134,29 +156,26 @@ bool waitOrStop(unsigned long ms) {
 }
 
 // fade the LED between two brightness levels over 'ms' milliseconds
-bool fade(int from, int to, unsigned long ms) {
+// fogMs > 0: fog on for the first fogMs of the fade
+bool fade(int from, int to, unsigned long ms, unsigned long fogMs) {
   const int steps = 100;
+  unsigned long start = millis();
+  if (fogMs) fog(true);
   for (int i = 0; i <= steps; i++) {
     analogWrite(LED_PIN, from + (to - from) * i / steps);
-    if (!waitOrStop(ms / steps)) return false;
+    if (fogMs && fogOn && millis() - start >= fogMs) fog(false);
+    if (!waitOrStop(ms / steps)) { fog(false); return false; }
   }
+  fog(false);
   return true;
 }
 
-void fan(bool on) {
-  digitalWrite(IN1_PIN, on ? HIGH : LOW);
-  digitalWrite(IN2_PIN, LOW);
-  analogWrite(ENA_PIN, on ? 220 : 0);   // 220/255 = strong, not full speed
-}
-
 void setup() {
+  digitalWrite(RELAY_PIN, HIGH);        // relay open before the pin becomes an output (no press at boot)
+  pinMode(RELAY_PIN, OUTPUT);
   analogWriteRange(255);                // ESP8266: PWM 0..255
   pinMode(LED_PIN, OUTPUT);
   pinMode(BTN_PIN, INPUT_PULLUP);
-  pinMode(ENA_PIN, OUTPUT);
-  pinMode(IN1_PIN, OUTPUT);
-  pinMode(IN2_PIN, OUTPUT);
-  fan(false);
   analogWrite(LED_PIN, 0);
 }
 
@@ -166,17 +185,17 @@ void loop() {
   while (pressed()) delay(10);          // wait until released
   stopRequested = false;
 
-  fan(true);                            // 1. scent puff
-  waitOrStop(PUFF_MS);
-  fan(false);
+  fog(true);                            // 1. fog burst
+  waitOrStop(START_FOG_MS);
+  fog(false);
 
-  for (int b = 0; b < BREATHS && !stopRequested; b++) {   // 2. guided breathing
-    if (!fade(0, 255, IN_MS)) break;
-    if (!waitOrStop(HOLD_MS)) break;
-    if (!fade(255, 0, OUT_MS)) break;
+  for (int b = 0; b < BREATHS && !stopRequested; b++) {          // 2. guided breathing
+    if (!fade(0, 255, IN_MS, 0)) break;                          // in
+    if (!waitOrStop(HOLD_MS)) break;                             // hold
+    if (!fade(255, 0, OUT_MS, PUFF_EACH_BREATH ? OUT_FOG_MS : 0)) break;   // out (+ puff)
   }
 
-  fan(false);                           // 3. everything off
+  fog(false);                           // 3. everything off
   analogWrite(LED_PIN, 0);
   while (pressed()) delay(10);
   delay(300);
@@ -193,6 +212,7 @@ function design(req, opts = {}) {
   const motors = it.dcmotor ? it.dcmotor.n : 0, steppers = it.stepper ? it.stepper.n : 0;
   const isFan = k => k >= motors - fanN, mlab = k => isFan(k) ? (fanN > 1 ? 'FAN' + (k - (motors - fanN) + 1) : 'FAN') : 'M' + (k + 1);
   if (motors && !it.l298n) { it.l298n = { n: Math.ceil(motors / 2), auto: 1 }; notes.push(`Added ${it.l298n.n > 1 ? it.l298n.n + ' L298N drivers' : 'an L298N driver'}: a GPIO pin can only give ~12 mA, a TT motor needs 150–250 mA.`); }
+  if (it.atomizer && !it.relay) { it.relay = { n: 1, chan: Math.min(8, it.atomizer.n), auto: 1 }; notes.push('Added a relay: the atomizer driver draws ~300 mA at 5 V, a GPIO pin gives ~12 mA.'); }
   if (steppers && !it.uln2003) { it.uln2003 = { n: steppers, auto: 1 }; notes.push('Added a ULN2003 per stepper: the 28BYJ-48 is sold with it and needs 4 driven coils.'); }
   if (it.uln2003 && !steppers) { it.stepper = { n: it.uln2003.n, auto: 1 }; }
   const heavy = motors; // only DC motors get the battery pack (through the L298N). Other heavy loads get a 5V-supply tip instead.
@@ -242,6 +262,7 @@ function design(req, opts = {}) {
     if (mm >= 2) { add(p, 'IN3', 'out', mlab(i * 2 + 1) + ' dir A'); add(p, 'IN4', 'out', mlab(i * 2 + 1) + ' dir B'); if (!nospeed) add(p, 'ENB', 'pwm', mlab(i * 2 + 1) + ' speed'); } }
   if (it.uln2003) for (let i = 0; i < it.uln2003.n; i++) { const p = P({ id: 'uln' + i, type: 'uln2003', name: P2.uln2003.name + (it.uln2003.n > 1 ? ' ' + (i + 1) : ''), side: 'bot', w: 35, l: 32, pins: ['IN1', 'IN2', 'IN3', 'IN4'] }); ['IN1', 'IN2', 'IN3', 'IN4'].forEach(k => add(p, k, 'out', 'STEP' + (it.uln2003.n > 1 ? i + 1 : '') + ' ' + k)); }
   if (it.relay) { const ch = Math.min(8, it.relay.chan || 1); for (let i = 0; i < it.relay.n; i++) { const p = P({ id: 'relay' + i, type: 'relay', chan: ch, name: `${ch}-channel relay`, side: 'bot', w: ch <= 2 ? 26 + ch * 13 : 14 + ch * 14, l: 50, pins: Array.from({ length: ch }, (_, j) => 'IN' + (j + 1)) }); for (let j = 0; j < ch; j++) add(p, 'IN' + (j + 1), 'out', 'RELAY' + (j + 1)); } }
+  if (it.atomizer) for (let i = 0; i < it.atomizer.n; i++) P({ id: 'mist' + i, type: 'atomizer', press: it.atomizer.press ? 1 : 0, name: (it.atomizer.press ? 'Desk diffuser module (micro-USB)' : 'Piezo atomizer (113 kHz)') + (it.atomizer.n > 1 ? ' ' + (i + 1) : ''), side: 'bot', w: 30, l: 22, pins: ['VCC', 'GND'] });
   if (it.servo) for (let i = 0; i < it.servo.n; i++) { const p = P({ id: 'servo' + i, type: 'servo', name: P2.servo.name, side: 'bot', w: 23, l: 12.5 }); add(p, 'S', 'pwm', 'SERVO' + (it.servo.n > 1 ? i + 1 : '')); }
   if (it.hcsr04) for (let i = 0; i < it.hcsr04.n; i++) { const p = P({ id: 'sonar' + i, type: 'hcsr04', name: P2.hcsr04.name, side: 'bot', w: 45, l: 20, pins: ['VCC', 'TRIG', 'ECHO', 'GND'] }); add(p, 'TRIG', 'out', 'TRIG'); add(p, 'ECHO', 'in', 'ECHO'); if (B.logic < 5) warns.push('HC-SR04 ECHO is 5V: put a 1k/2k divider on it, or buy the HC-SR04P (3.3V) version.'); }
   Object.entries(P2).filter(([k, p]) => p.custom && it[k] && p.where === 'bot').forEach(([k, cp]) => { for (let i = 0; i < it[k].n; i++) { const p = P({ id: k + i, type: 'custom', name: cp.name, side: 'bot', w: cp.w || 24, l: cp.l || 18, pins: (cp.pins || []).map(x => x.n), cp }); (cp.pins || []).filter(x => /out|in|pwm|ana/.test(x.r)).forEach(x => add(p, x.n, x.r, cp.name + ' ' + x.n)); } });
@@ -274,7 +295,7 @@ function design(req, opts = {}) {
   const bpin = name => { let i = B.right.indexOf(name), side = 1; if (i < 0) { i = B.left.indexOf(name); side = -1; } const n = side > 0 ? B.right.length : B.left.length; return { x: board.x + side * (B.w / 2 - 1.6), z: board.z - (n - 1) * pitch / 2 + i * pitch, y: 4.2 }; };
   board.bpin = bpin; board.used = {};
   // module pin positions: a header along the edge that faces the breadboard
-  const mpin = (p, k) => { const list = p.type === 'l298n' ? ['ENA', 'IN1', 'IN2', 'IN3', 'IN4', 'ENB'] : p.type === 'uln2003' ? ['IN1', 'IN2', 'IN3', 'IN4', '-', '+'] : p.type === 'relay' ? ['DC+', 'DC-', ...Array.from({ length: p.chan }, (_, j) => 'IN' + (j + 1))] : p.type === 'servo' ? ['S', '+', '-'] : p.type === 'hcsr04' ? ['VCC', 'TRIG', 'ECHO', 'GND'] : p.type === 'oled' ? ['GND', 'VCC', 'SCL', 'SDA'] : p.type === 'joystick' ? ['GND', '+5V', 'VRX', 'VRY', 'SW'] : p.type === 'dht11' ? ['VCC', 'DATA', 'GND'] : p.type === 'custom' ? p.pins : [];
+  const mpin = (p, k) => { const list = p.type === 'l298n' ? ['ENA', 'IN1', 'IN2', 'IN3', 'IN4', 'ENB'] : p.type === 'uln2003' ? ['IN1', 'IN2', 'IN3', 'IN4', '-', '+'] : p.type === 'relay' ? ['DC+', 'DC-', ...Array.from({ length: p.chan }, (_, j) => 'IN' + (j + 1))] : p.type === 'servo' ? ['S', '+', '-'] : p.type === 'hcsr04' ? ['VCC', 'TRIG', 'ECHO', 'GND'] : p.type === 'oled' ? ['GND', 'VCC', 'SCL', 'SDA'] : p.type === 'joystick' ? ['GND', '+5V', 'VRX', 'VRY', 'SW'] : p.type === 'dht11' ? ['VCC', 'DATA', 'GND'] : p.type === 'atomizer' ? ['VCC', 'GND'] : p.type === 'custom' ? p.pins : [];
     const i = Math.max(0, list.indexOf(k)), facing = p.side === 'top' ? 1 : -1;
     if (p.type === 'l298n' && ['12V', 'GND', '5V'].includes(k)) { const j = ['12V', 'GND', '5V'].indexOf(k); return { x: p.x - 8 + j * 5, z: p.z + p.l / 2 - 3, y: 9 }; }
     if (p.type === 'l298n' && /OUT/.test(k)) { const j = +k.slice(3) - 1; return { x: p.x + (j < 2 ? -p.w / 2 + 2 : p.w / 2 - 2), z: p.z - 6 + (j % 2) * 5, y: 9 }; }
@@ -337,6 +358,14 @@ function design(req, opts = {}) {
     if (p.type === 'joystick') { W({ ...mpin(p, '+5V'), part: p.id, pin: '+5V' }, { ...v3src(nc), part: 'bb', pin: '3V3' }, WCOL.v3, '3V3', `Joystick +5V pin → ${B.logic < 5 ? '3V3 (keeps the analog output inside the 3.3V range)' : '5V'}`, 'MF'); W({ ...mpin(p, 'GND'), part: p.id, pin: 'GND' }, { ...gndAt('top', nc), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'Joystick GND → GND', 'MF'); }
     if (['oled', 'dht11'].includes(p.type) || (p.type === 'custom' && p.cp && p.cp.v !== 5 && p.side === 'top')) { W({ ...mpin(p, p.type === 'custom' ? (p.pins.find(x => /vcc|3v|vin|\+/i.test(x)) || p.pins[0]) : 'VCC'), part: p.id, pin: 'VCC' }, { ...v3src(nc), part: 'bb', pin: '3V3' }, WCOL.v3, '3V3', `${p.name} VCC → 3V3`, 'MF'); W({ ...mpin(p, p.type === 'custom' ? (p.pins.find(x => /gnd|-/i.test(x)) || p.pins[1]) : 'GND'), part: p.id, pin: 'GND' }, { ...gndAt('top', nc), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', `${p.name} GND → GND`, 'MF'); }
     if (p.type === 'relay') { W({ ...mpin(p, 'DC+'), part: p.id, pin: 'VCC' }, { ...v5src(nc), part: 'bb', pin: '5V' }, WCOL.v5, '5V', 'Relay VCC (DC+) → 5V', 'MF'); W({ ...mpin(p, 'DC-'), part: p.id, pin: 'GND' }, { ...gndAt('bot', nc + 1), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'Relay GND (DC−) → GND', 'MF'); }
+    if (p.type === 'atomizer') { const rl = parts.find(q => q.type === 'relay'), k = +p.id.slice(4) || 0;
+      if (rl && p.press) { const ch = Math.min(k, rl.chan - 1), cx = rl.x - rl.w / 2 + 12 + ch * ((rl.w - 14) / Math.max(1, rl.chan)), cz = rl.z - rl.l / 2 + 3;
+        W({ x: cx - 3, z: cz, y: 9, part: rl.id, pin: 'COM' + (ch + 1) }, { x: p.x + 6, z: p.z + 4, y: 4, part: p.id, pin: 'BTN pad 1' }, '#ff3d7f', 'press', `Relay COM${rl.chan > 1 ? ch + 1 : ''} → diffuser button pad 1 (thin wire, soldered)`, 'lead');
+        W({ x: cx + 3, z: cz, y: 9, part: rl.id, pin: 'NO' + (ch + 1) }, { x: p.x + 10, z: p.z + 4, y: 4, part: p.id, pin: 'BTN pad 2' }, '#ffb3cf', 'press', `Relay NO${rl.chan > 1 ? ch + 1 : ''} → diffuser button pad 2 (thin wire, soldered)`, 'lead'); }
+      else if (rl) { const ch = Math.min(k, rl.chan - 1), cx = rl.x - rl.w / 2 + 12 + ch * ((rl.w - 14) / Math.max(1, rl.chan)), cz = rl.z - rl.l / 2 + 3;
+        W({ ...v5src(nc), part: 'bb', pin: '5V' }, { x: cx - 3, z: cz, y: 9, part: rl.id, pin: 'COM' + (ch + 1) }, WCOL.v5, '5V', `5V → relay COM${rl.chan > 1 ? ch + 1 : ''} (the switched supply)`, 'MF');
+        W({ x: cx + 3, z: cz, y: 9, part: rl.id, pin: 'NO' + (ch + 1) }, { ...mpin(p, 'VCC'), part: p.id, pin: 'VCC' }, '#ff3d7f', 'mist', `Relay NO${rl.chan > 1 ? ch + 1 : ''} → atomizer driver VCC (on when the relay clicks)`, 'lead'); }
+      if (!p.press) W({ ...mpin(p, 'GND'), part: p.id, pin: 'GND' }, { ...gndAt('bot', nc + 2), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'Atomizer driver GND → GND', 'MF'); }
     if (p.type === 'uln2003') { W({ ...mpin(p, '+'), part: p.id, pin: '+' }, { ...v5src(nc), part: 'bb', pin: '5V' }, WCOL.v5, '5V', 'ULN2003 + → 5V', 'MF'); W({ ...mpin(p, '-'), part: p.id, pin: '−' }, { ...gndAt('bot', nc + 1), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'ULN2003 − → GND', 'MF'); }
     if (p.type === 'servo') { W({ ...mpin(p, '+'), part: p.id, pin: '+' }, { ...v5src(nc), part: 'bb', pin: '5V' }, WCOL.v5, '5V', 'Servo + (red) → 5V', 'MM'); W({ ...mpin(p, '-'), part: p.id, pin: '−' }, { ...gndAt('bot', nc + 1), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'Servo − (brown) → GND', 'MM'); }
     if (p.type === 'hcsr04') { W({ ...mpin(p, 'VCC'), part: p.id, pin: 'VCC' }, { ...v5src(nc), part: 'bb', pin: '5V' }, WCOL.v5, '5V', 'HC-SR04 VCC → 5V', 'FF'); W({ ...mpin(p, 'GND'), part: p.id, pin: 'GND' }, { ...gndAt('bot', nc + 1), part: 'bb', pin: 'GND' }, WCOL.gnd, 'GND', 'HC-SR04 GND → GND', 'FF'); }
@@ -396,21 +425,25 @@ function design(req, opts = {}) {
       oled: `Small screen on I2C (${B.i2c.SCL}/${B.i2c.SDA}): show status, speed, sensor values.`,
       joystick: 'Two-axis stick: X and Y as analog values, plus a click button. Natural steering/throttle.',
       battery: `Power source (${p.kind}): ${power === 'battery' ? 'runs the whole build without USB' : 'feeds the motors so USB only has to power the board'}.`,
+      atomizer: 'Turns water into cold fog: the disc shakes 113,000 times a second and throws tiny droplets off the wet wick. Distilled water only, never run it dry.',
       custom: (p.cp && p.cp.purpose) || `${p.name}: your own part from the Parts bay${at}.`
     })[p.type] || '';
   });
   if (req.preset === 'aegis') {
     const pp = t => parts.find(p => p.type === t), set = (t, x) => { const p = pp(t); if (p) p.purpose = x; };
-    set('board', 'The brain: runs the breathing pattern (in 4 s · hold 4 s · out 6 s) and the scent puff.');
+    set('board', 'The brain: runs the breathing pattern (in 4 s · hold 4 s · out 6 s) and presses the diffuser\'s button through the relay.');
     set('led', 'Breath rune (D6): brightens for 4 s = breathe in, stays on 4 s = hold, fades for 6 s = breathe out. Long exhales slow your heart rate.');
-    set('button', 'Start / stop (D7): press once for a session (scent puff + 5 slow breaths), press again to stop it.');
-    set('l298n', 'Fan driver: the board\'s pins are too weak for a fan, so the L298N switches battery power into it. D5 = puff strength, D1/D2 = direction. Prototype only: the pocket version uses one small transistor instead.');
-    set('dcmotor', 'Scent puff fan: blows the smell from the felt pad (1 drop of peppermint oil, in a vented capsule OUTSIDE the mask) toward you for 2 s.');
-    set('battery', '2×18650 (7.4 V): powers the fan through the L298N, and the board through the L298N\'s 5V pin → VIN. No USB cable. Not 4×AA: the L298N\'s 5V regulator needs about 7 V in, so 6 V would make the board reset.');
-    set('breadboard', 'Holds the breath LED, its resistor and the button.');
-    notes.unshift('Aegis Mist preset: pins match the sketch in your Grimoire (LED D6 · button D7 · fan D5/D1/D2), so the Code tab is the real Aegis code.');
-    notes.push('Scent charm: 1 drop of peppermint or rosemary oil on felt, in a pill case with holes, in front of the fan, OUTSIDE the mask. Never oil in a mist.');
-    notes.push('Cold fog (optional) is a separate 113 kHz atomizer module with its own power: distilled water only, aimed away from the face, emptied and dried after use.');
+    set('button', 'Start / stop (D7): press once for a session (fog burst + 5 slow breaths), press again to stop it.');
+    set('relay', 'The robot finger (D5, active-LOW): its COM/NO contacts are soldered across the diffuser\'s own button, so a 0.2 s click = one press. The contacts are isolated, so the two circuits never touch electrically.');
+    set('atomizer', 'Your desk-diffuser module: driver board + 113 kHz disc on a wet wick, on its own micro-USB power. 1 press = fog on, 2 more presses (colour mode, then off) = fog off. DISTILLED WATER ONLY.');
+    set('breadboard', 'Holds the breath LED, its resistor and the button; the bottom + rail carries 5 V for the relay and the fog.');
+    for (let i = warns.length - 1; i >= 0; i--) if (/Mains/.test(warns[i])) warns.splice(i, 1);   // only 5 V here
+    notes.unshift('Aegis Mist preset: pins match the Aegis code (LED D6 · button D7 · relay D5), so the Code tab is the real Aegis code.');
+    notes.push('Power: a 2-port USB power bank. Port 1 → NodeMCU (micro-USB). Port 2 → the diffuser\'s own micro-USB cable. No shared ground needed: the relay contacts are isolated.');
+    notes.push('Start every session with the diffuser OFF (its light off). The code counts presses: on = 1, off = 2. If it ever gets out of step, unplug the diffuser for 2 s and plug it back.');
+    notes.push('Fog = distilled water only, fresh each time: no oils, tea or extracts (oil mist and powder inflame the lungs; tea grows bacteria). Aim it away from your face; empty and dry the vial after use.');
+    notes.push('Never run the disc dry: the wick must be wet, or the piezo overheats and cracks. Most diffusers also switch off by themselves when the water is gone.');
+    notes.push('Scent (optional): a passive charm, 1 drop of peppermint oil on felt in a vented capsule on your collar, away from the fog stream.');
   }
   return { v: 1, q: q0, board: req.board || 'esp8266', bread: bk, power, parts, wires, req: req2.map(r => ({ part: r.part.id, partName: r.part.name, pinKey: r.pinKey, role: r.role, label: r.label, pin: r.pin })), notes, warns, steps, bom, items: it, text: req.text || '' };
 }
