@@ -9,8 +9,12 @@ const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n
 const today = () => LW.today(), live = k => O.live(X()[k] || {}).map(([id, v]) => Object.assign({ id }, v));
 const local = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
-// ---------------------------------------------------------------- active project: the Workshop build Cerberus is working on (this device)
-const projId = () => { const id = local.get('lw-cb-proj'), p = id && X().shop && X().shop[id]; return p && !p.del && !p.archived ? id : null; };
+// ---------------------------------------------------------------- two worlds: UNI and OFF-GRID each have their own console, circuits and queue (the parts bay is shared: one physical box)
+const world = () => (LW.og && LW.og.side() === 'og' ? 'og' : 'uni');
+const inWorld = c => (c.world || 'og') === world();
+
+// ---------------------------------------------------------------- active project: the Workshop build Cerberus is working on (this device, OFF-GRID only)
+const projId = () => { if (world() !== 'og') return null; const id = local.get('lw-cb-proj'), p = id && X().shop && X().shop[id]; return p && !p.del && !p.archived ? id : null; };
 const projName = id => (X().shop[id] || {}).name || 'build';
 function project(id, announce) {
   local.set('lw-cb-proj', id || '');
@@ -23,7 +27,7 @@ function paintHead() { const c = context(); document.querySelectorAll('.cbctx').
 // link a design to its build, and count the work as a build day
 function linkBuild(d, auto) {
   if (!d) return; let bid = d.build && X().shop[d.build] && !X().shop[d.build].del ? d.build : projId();
-  if (!bid && auto) { bid = LW.shop.make(d.name || 'New build'); project(bid); LW.toast('New Workshop build: ' + (d.name || 'New build')); }
+  if (!bid && auto && world() === 'og') { bid = LW.shop.make(d.name || 'New build'); project(bid); LW.toast('New Workshop build: ' + (d.name || 'New build')); }
   if (!bid) return; d.build = bid; if (d.id && X().circuits[d.id]) X().circuits[d.id].build = bid; LW.shop.touch(bid);
 }
 
@@ -39,9 +43,9 @@ function context() {
 const ctxLine = c => (c.side === 'og' ? `${document.documentElement.classList.contains('wiz') ? '🜍 WIZARD' : '☣ OFF-GRID'}${c.title ? ' · ' + c.title : ''}` : `🟣 UNI${c.module ? ' · ' + c.module.code : ''}${c.title && c.title !== c.view ? ' · ' + c.title : ''}`) + (c.build ? ' · 🔧 ' + c.build.name : '');
 
 // ---------------------------------------------------------------- the log (this device; the queue syncs)
-const LOG = []; let logHost = null;
-function say(html, cls = 'cb') { LOG.push({ html, cls, t: Date.now() }); if (LOG.length > 120) LOG.shift(); paintLog(); }
-function paintLog() { document.querySelectorAll('.cblog').forEach(h => { h.innerHTML = LOG.map(l => `<div class="${l.cls}">${l.html}</div>`).join(''); h.scrollTop = h.scrollHeight; }); }
+const LOGS = { og: [], uni: [] }, LG = () => LOGS[world()]; let logHost = null;
+function say(html, cls = 'cb') { LG().push({ html, cls, t: Date.now() }); if (LG().length > 120) LG().shift(); paintLog(); }
+function paintLog() { document.querySelectorAll('.cblog').forEach(h => { h.innerHTML = LG().map(l => `<div class="${l.cls}">${l.html}</div>`).join(''); h.scrollTop = h.scrollHeight; }); }
 const HELP = `<b>I understand:</b>
 <span class="cbk">design</span> esp8266 + 2 dc motors + l298n + 4 channel relay <i>(any mix, any board: esp8266, esp32, uno)</i>
 <span class="cbk">parts</span> open the parts bay · <span class="cbk">add part</span> PIR sensor
@@ -54,7 +58,7 @@ Anything else is queued for my core on your laptop (phase 2).
 <b>🜍 Wizard:</b> <span class="cbk">brew</span> black blood · <span class="cbk">recipe</span> silverbane · <span class="cbk">stock</span> · <span class="cbk">out of</span> ginger · <span class="cbk">got</span> ginger · <span class="cbk">flora</span> your question · <span class="cbk">rank</span>`;
 
 // ---------------------------------------------------------------- the router: your own rules, no outside AI
-const PAGES = { plan: 'plan', habits: 'oghabits', habit: 'oghabits', gym: 'body', body: 'body', read: 'library', library: 'library', books: 'library', write: 'novel', writing: 'novel', novel: 'novel', workshop: 'shop', shop: 'shop', builds: 'shop', drop: 'drop', drops: 'drop', 'dead drop': 'drop', base: 'oghome', home: 'oghome', wrapped: 'ogwrap', notifications: 'ognotify', radio: 'radio', grimoire: 'grimoire', recipes: 'grimoire', apothecary: 'apoth', shelf: 'apoth', ingredients: 'apoth', journal: 'journal', 'field journal': 'journal', artificer: 'artificer', devices: 'artificer', bench: 'artificer', flora: 'flora', hollow: 'flora', hall: 'wizhome', wizard: 'wizhome' };
+const PAGES = { plan: 'plan', habits: 'oghabits', habit: 'oghabits', gym: 'body', body: 'body', read: 'library', library: 'library', books: 'library', write: 'novel', writing: 'novel', novel: 'novel', workshop: 'shop', shop: 'shop', builds: 'shop', drop: 'drop', drops: 'drop', 'dead drop': 'drop', base: 'oghome', home: 'oghome', wrapped: 'ogwrap', notifications: 'ognotify', radio: 'radio', grimoire: 'grimoire', recipes: 'grimoire', apothecary: 'apoth', shelf: 'apoth', ingredients: 'apoth', journal: 'journal', 'field journal': 'journal', flora: 'wizhome', hollow: 'wizhome', hall: 'wizhome', wizard: 'wizhome', cerberus: 'cerberus', console: 'cerberus' };
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 function whenOf(s) { const T = today(), og = LW.og; let m;
   if (/\btoday|tonight\b/.test(s)) return T; if (/\btomorrow\b/.test(s)) return og.addDays(T, 1);
@@ -69,7 +73,7 @@ async function run(raw, from) {
   local.set('lw-cb-last', s);
   let m;
   if (!low || /^(help|\?|commands|what can you do)/.test(low)) return say(HELP.replace(/\n/g, '<br>'));
-  if (/^clear$/.test(low)) { LOG.length = 0; return paintLog(); }
+  if (/^clear$/.test(low)) { LG().length = 0; return paintLog(); }
   if (/^(stop|close|leave|exit|no) project$/.test(low)) return project(null, true);
   { const w = LW.cbWiz && LW.cbWiz(s, low); if (w) return typeof w === 'string' ? say(w) : undefined; }   // wizard realm commands (wizard.js)
   const pm = low.match(/^(?:work on|project|open project|continue)\s+(?:the\s+|my\s+)?(.+)$/);
@@ -105,7 +109,7 @@ async function run(raw, from) {
   if (/^(status|what'?s left|left|today|report)/.test(low)) return status();
   if ((m = low.match(/^(?:open|go to|goto|show me)\s+(.+)/)) && PAGES[m[1].trim()]) { const pg = PAGES[m[1].trim()]; if (!['radio'].includes(pg) && LW.og.side() !== 'og' && /^og|plan|body|novel|shop|drop/.test(pg)) LW.og.setSide('og', false); close(); O.open(pg); return; }
   // anything else: queued for the laptop core (phase 2), with the context
-  const id = O.uid(); X().cq[id] = { text: s, ctx, st: 'queued', t: Date.now() }; LW.save();
+  const id = O.uid(); X().cq[id] = { text: s, ctx, world: world(), st: 'queued', t: Date.now() }; LW.save();
   say(`⏳ Queued for my core on your laptop: I'll do it there when it's online (phase 2). <span class="mut">For now I handle: design, parts, task, tick, gym, drop, status, open.</span>`, 'cw');
 }
 function status() {
@@ -149,14 +153,14 @@ function rcCmd(s, ctx) {
 }
 function designCmd(s, ctx) {
   if (CUR) HIST.push(CUR);
-  const d = LW.circuit.build(s.replace(/^(design|circuit|wire|build|connect|make|draw|show)( me)?( a| an)?\s*/i, ''), { board: local.get('lw-cb-board') || undefined });
+  const d = LW.circuit.build(s.replace(/^(design|circuit|wire|build|connect|make|draw|show)( me)?( an?(?=\s))?\s*/i, ''), { board: local.get('lw-cb-board') || undefined });
   const nParts = d.parts.length - 2;
   if (!nParts) return say('Tell me what to connect, e.g. <span class="cbk">design esp8266 + led + button</span>. Parts I know: ' + Object.values(LW.circuit.allParts()).map(p => esc(p.name)).join(', ') + '. Missing one? <span class="cbk">add part</span> …', 'cw');
   if (ctx.build) { d.build = ctx.build.id; d.name = projName(d.build); saveDesign(d); linkBuild(d); }
   CUR = d; say(`⚡ Designed${d.build ? ` for <b>${esc(projName(d.build))}</b>` : ''}: <b>${esc(LW.circuit.BOARDS[d.board].short)}</b> + ${d.parts.filter(p => !['board', 'breadboard'].includes(p.type)).map(p => esc(p.name)).join(', ')} · ${d.wires.length} wires${d.warns.length ? ` · <span class="cbwarn">${d.warns.length} warning${d.warns.length > 1 ? 's' : ''}</span>` : ''} <button class="btn sm go" data-cbview>▶ Open in 3D</button>`);
   view(d);
 }
-function saveDesign(d, name) { const id = d.id || O.uid(); d.id = id; if (name) d.name = name; const base = d.system ? d.car : d; X().circuits[id] = { name: d.name || clip(base.text || d.text || 'Circuit', 60), text: base.q ? base.q.text : d.text, q: base.q, system: d.system ? 1 : 0, joy: d.joy ? 1 : 0, remoteQ: d.system ? d.remote.q : null, board: base.board, bread: base.bread, power: base.power, build: d.build || null, t: Date.now() }; LW.save(); return id; }
+function saveDesign(d, name) { const id = d.id || O.uid(); d.id = id; if (name) d.name = name; const base = d.system ? d.car : d; X().circuits[id] = { name: d.name || clip(base.text || d.text || 'Circuit', 60), text: base.q ? base.q.text : d.text, q: base.q, system: d.system ? 1 : 0, joy: d.joy ? 1 : 0, remoteQ: d.system ? d.remote.q : null, board: base.board, bread: base.bread, power: base.power, build: d.build || null, world: (X().circuits[id] && X().circuits[id].world) || world(), t: Date.now() }; LW.save(); return id; }
 function rebuild(c) {
   if (c.system && c.q) { const sys = LW.circuit.rc(c.q, c.joy); if (c.remoteQ) { const r = LW.circuit.redesign(c.remoteQ); r.role = 'remote'; r.name = sys.remote.name; sys.remote = LW.circuit.dressRemote(r); } sys.id = c.id; sys.name = c.name; sys.build = c.build; sys.joy = c.joy; return sys; }
   const d = c.q ? LW.circuit.redesign(c.q) : LW.circuit.build(c.text, { board: c.board, bread: c.bread, power: c.power }); d.id = c.id; d.name = c.name; d.build = c.build; return d; }
@@ -202,7 +206,7 @@ async function view(x, sub) {
     else { const nd = LW.circuit.redesign(q); nd.id = x.id; nd.name = x.name; nd.build = x.build; if (nd.id) saveDesign(nd); view(nd); } };
   ['#cvBoard', '#cvBread', '#cvPow'].forEach(q => el.querySelector(q).onchange = redo);
   // talk to it right here
-  const ask = el.querySelector('#cvAsk'); ask.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && ask.value.trim()) { const v = ask.value; ask.value = ''; run(v, 'view'); const last = LOG[LOG.length - 1]; if (last && !$('.cview .cvask')) return; if (last) LW.toast(last.html.replace(/<[^>]+>/g, '').slice(0, 140)); } };
+  const ask = el.querySelector('#cvAsk'); ask.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && ask.value.trim()) { const v = ask.value; ask.value = ''; run(v, 'view'); const last = LG()[LG().length - 1]; if (last && !$('.cview .cvask')) return; if (last) LW.toast(last.html.replace(/<[^>]+>/g, '').slice(0, 140)); } };
   // build-along: one wire at a time, camera follows
   const stepBox = el.querySelector('#cvStep');
   const step = i => { BUILD = Math.max(0, Math.min(d.wires.length - 1, i)); const w = d.wires[BUILD]; V && V.focusWire(BUILD, true); stepBox.hidden = false;
@@ -228,7 +232,7 @@ async function view(x, sub) {
 }
 function askName(v) { return new Promise(res => { const m = document.createElement('div'); m.className = 'lkmodal'; m.style.zIndex = 140; m.innerHTML = `<div class="lkbox" style="max-width:420px;width:100%"><h3>NAME THIS CIRCUIT</h3><input class="inp" id="anN" value="${esc(v)}"><div class="row2"><span class="sp"></span><button class="btn" id="anNo">Cancel</button><button class="btn go" id="anOk">Save</button></div></div>`; document.body.append(m); const i = m.querySelector('#anN'); setTimeout(() => { i.focus(); i.select(); }, 30); const done = x => { m.remove(); res(x); }; m.querySelector('#anNo').onclick = () => done(null); m.querySelector('#anOk').onclick = () => done(i.value); i.onkeydown = e => { if (e.key === 'Enter') done(i.value); if (e.key === 'Escape') done(null); }; }); }
 function closeView() { if (V) { try { V.dispose(); } catch (e) {} V = null; } const el = $('.cview'); if (el) el.remove(); }
-document.addEventListener('click', e => { const pj = e.target.closest('[data-cbproj]'); if (pj) project(pj.dataset.cbproj, true); if (e.target.closest('[data-cbview]') && CUR) view(CUR); const o = e.target.closest('[data-cbopen]'); if (o) { const c = X().circuits[o.dataset.cbopen]; if (c) { const r = rebuild(Object.assign({ id: o.dataset.cbopen }, c)); HIST = []; view(r, 'car'); } } });
+document.addEventListener('click', e => { const pj = e.target.closest('[data-cbproj]'); if (pj) { project(pj.dataset.cbproj, !O.onOp('cerberus')); if (O.onOp('cerberus')) paintFull(); } if (e.target.closest('[data-cbview]') && CUR) view(CUR); const o = e.target.closest('[data-cbopen]'); if (o) { const c = X().circuits[o.dataset.cbopen]; if (c) { const r = rebuild(Object.assign({ id: o.dataset.cbopen }, c)); HIST = []; view(r, 'car'); } } });
 
 // ---------------------------------------------------------------- parts bay: your parts, editable any time (synced)
 const ROLES = { vcc: 'power +', gnd: 'ground', out: 'digital out', in: 'digital in', pwm: 'PWM', ana: 'analog in', sda: 'I2C SDA', scl: 'I2C SCL', nc: 'not connected' };
@@ -260,6 +264,7 @@ function partEdit(id, name) {
 // ---------------------------------------------------------------- QUICK console (over any page) + FULL page
 let MODE = null, TAB = 'console';
 function open(mode = 'quick') {
+  if (document.documentElement.classList.contains('wiz')) { if (LW.wiz) return LW.wiz.toHack(() => open(mode)); }
   if (mode === 'full') { close(); MODE = 'full'; O.open('cerberus'); return; }
   if ($('.cbquick')) { $('.cbquick input').focus(); return; }
   MODE = 'quick'; const ctx = context(), el = document.createElement('div'); el.className = 'cbquick';
@@ -272,23 +277,27 @@ function open(mode = 'quick') {
   el.querySelector('form').onsubmit = e => { e.preventDefault(); const v = inp.value; inp.value = ''; run(v, 'quick'); };
   el.querySelector('#cbX').onclick = close; el.querySelector('#cbFull').onclick = () => open('full');
   el.onclick = e => { if (e.target === el) close(); const s = e.target.closest('[data-cbs]'); if (s) { run(s.dataset.cbs, 'quick'); } };
-  if (!LOG.length) say(`Online. ${esc(ctxLine(ctx))}. Type <span class="cbk">help</span> for what I can do.`);
+  if (!LG().length) say(`Online. ${esc(ctxLine(ctx))}. Type <span class="cbk">help</span> for what I can do.`);
 }
 function close() { const el = $('.cbquick'); if (el) el.remove(); }
-function hist(inp) { let i = -1; inp.addEventListener('keydown', e => { const H = LOG.filter(l => l.cls === 'cu').map(l => l.html.replace(/<[^>]+>/g, '').replace(/^cerby&gt;\s*|^cerby>\s*/, '').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trim()).reverse();
+function hist(inp) { let i = -1; inp.addEventListener('keydown', e => { const H = LG().filter(l => l.cls === 'cu').map(l => l.html.replace(/<[^>]+>/g, '').replace(/^cerby&gt;\s*|^cerby>\s*/, '').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trim()).reverse();
   if (e.key === 'ArrowUp') { i = Math.min(H.length - 1, i + 1); if (H[i] != null) { inp.value = H[i]; e.preventDefault(); } } if (e.key === 'ArrowDown') { i = Math.max(-1, i - 1); inp.value = i < 0 ? '' : H[i]; e.preventDefault(); } if (e.key === 'Escape') close(); }); }
 // the full page
 O.page('cerberus', 'CERBERUS', 'Your own assistant. Typed, not spoken. It designs circuits, manages your day, and (next phase) drives your laptop with a model that runs on your own machine.', body => paintFull(body));
 function paintFull(body) {
   body = body || (O.onOp('cerberus') ? $('#opBody') : null); if (!body) return;
-  const ctx = context(), designs = live('circuits').sort((a, b) => b.t - a.t), parts = live('cparts').sort((a, b) => a.name.localeCompare(b.name)), q = live('cq').filter(x => x.st === 'queued');
+  const ctx = context(), designs = live('circuits').filter(inWorld).sort((a, b) => b.t - a.t), parts = live('cparts').sort((a, b) => a.name.localeCompare(b.name)), q = live('cq').filter(x => x.st === 'queued' && (x.world || (x.ctx && x.ctx.side) || 'og') === world()), og = world() === 'og', builds = og && LW.shop ? LW.shop.builds().sort((a, b) => (b.u || b.t) - (a.u || a.t)) : [];
+  if (!og && TAB === 'projects') TAB = 'console';
   body.innerHTML = `<div class="cbhead"><canvas id="cbWolf"></canvas><div><small class="cbctx">${esc(ctxLine(ctx))}</small><h2>CERBERUS</h2><p class="mut">Head 1 · circuits &amp; your day: <b class="cbon">ONLINE</b> (in this app)<br>Head 2 · laptop core (local model + Word, apps, Spotify, WhatsApp): <b class="cboff">PHASE 2</b>${q.length ? ` · ${q.length} queued` : ''}</p></div></div>
-    <div class="chips cbtabs">${[['console', '⌨ Console'], ['designs', `⚡ Designs · ${designs.length}`], ['parts', `🧩 Parts bay · ${Object.keys(LW.circuit.PARTS).length + parts.length}`]].concat(q.length ? [['queue', `⏳ Queue · ${q.length}`]] : []).map(([k, l]) => `<button class="chip${TAB === k ? ' on' : ''}" data-cbt="${k}">${l}</button>`).join('')}</div><div id="cbBody"></div>`;
+    <div class="chips cbtabs">${[['console', '⌨ Console'], ...(og ? [['projects', `🔧 Projects · ${builds.length}`]] : []), ['designs', `⚡ Circuits · ${designs.length}`], ['parts', `🧩 Parts bay · ${Object.keys(LW.circuit.PARTS).length + parts.length}`]].concat(q.length ? [['queue', `⏳ Queue · ${q.length}`]] : []).map(([k, l]) => `<button class="chip${TAB === k ? ' on' : ''}" data-cbt="${k}">${l}</button>`).join('')}</div><div id="cbBody"></div>`;
   setTimeout(() => { const c = $('#cbWolf'); if (c && LW.og) LW.og.binaryWolf(c, { scale: .8, traces: 6 }); }, 30);
   const B = $('#cbBody');
   if (TAB === 'console') { B.innerHTML = `<div class="cbfull"><div class="cblog"></div><form class="cbin"><span class="cbp">cerby&gt;</span><input autocomplete="off" spellcheck="false" placeholder="design nodemcu + 4 channel relay + 2 leds · help" enterkeyhint="send"></form><div class="cbsug">${['help', 'status', 'design esp8266 + 2 dc motors + l298n + battery', 'design esp8266 + stepper + oled', 'design esp8266 + 4 channel relay + led + button', 'parts'].map(s => `<button class="chip" data-cbs="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
-    paintLog(); const inp = B.querySelector('input'); hist(inp); B.querySelector('form').onsubmit = e => { e.preventDefault(); const v = inp.value; inp.value = ''; run(v, 'full'); }; B.onclick = e => { const s = e.target.closest('[data-cbs]'); if (s) run(s.dataset.cbs, 'full'); }; if (!LOG.length) say('Online. Type <span class="cbk">help</span>.'); setTimeout(() => inp.focus(), 40); }
-  if (TAB === 'designs') B.innerHTML = `<div class="cbdesigns">${designs.map(d => `<button class="cbd" data-cbopen="${d.id}"><b>${esc(d.name)}</b><small>${esc(LW.circuit.BOARDS[d.board] ? LW.circuit.BOARDS[d.board].short : d.board)} · ${LW.og ? LW.og.nice(O.dkey(new Date(d.t))) : ''}${d.build && X().shop[d.build] ? ' · 🔧 ' + esc(X().shop[d.build].name) : ''}</small><p>${esc(clip(d.text, 120))}</p></button>`).join('') || '<p class="mut">No saved circuits yet. Design one in the console, then 💾 Save.</p>'}</div>`;
+    paintLog(); const inp = B.querySelector('input'); hist(inp); B.querySelector('form').onsubmit = e => { e.preventDefault(); const v = inp.value; inp.value = ''; run(v, 'full'); }; B.onclick = e => { const s = e.target.closest('[data-cbs]'); if (s) run(s.dataset.cbs, 'full'); }; if (!LG().length) say('Online. Type <span class="cbk">help</span>.'); setTimeout(() => inp.focus(), 40); }
+  if (TAB === 'projects') { const pid = projId(), cof = id => designs.filter(c => c.build === id);
+    B.innerHTML = `<p class="mut">Your Workshop builds. The active one gets everything you design. ${pid ? `Active: <b>${esc(projName(pid))}</b> · <button class="btn sm" data-cbs="stop project">stop project</button>` : 'None active.'}</p><div class="cbprojs">${builds.map(b => { const cs = cof(b.id), rp = LW.wiz && LW.wiz.recipeOf ? LW.wiz.recipeOf(b.id) : null; return `<div class="cbproj${b.id === pid ? ' on' : ''}"><div><b>${esc(b.name)}</b> <small>${esc(b.stage || '')}${b.next ? ' · next: ' + esc(b.next) : ''}${rp ? ' · 🜍 ' + esc(rp.name) : ''}</small><div class="chips">${cs.map(c => `<button class="chip" data-cbopen="${c.id}">⚡ ${esc(c.name)}</button>`).join('') || '<span class="mut">no circuit yet</span>'}</div></div><div class="row2"><button class="btn sm${b.id === pid ? '' : ' go'}" data-cbproj="${b.id}">${b.id === pid ? '● active' : 'work on'}</button><button class="btn sm" data-cbbuild="${b.id}">open build</button></div></div>`; }).join('') || '<p class="mut">No builds yet. Say <span class="cbk">work on</span> name.</p>'}</div>`;
+    B.onclick = e => { const s2 = e.target.closest('[data-cbs]'); if (s2) { run(s2.dataset.cbs, 'full'); paintFull(); return; } const ob = e.target.closest('[data-cbbuild]'); if (ob) LW.shop.open(ob.dataset.cbbuild); }; }
+  if (TAB === 'designs') B.innerHTML = `<div class="cbdesigns">${designs.map(d => `<button class="cbd" data-cbopen="${d.id}"><b>${esc(d.name)}</b><small>${esc(LW.circuit.BOARDS[d.board] ? LW.circuit.BOARDS[d.board].short : d.board)} · ${LW.og ? LW.og.nice(O.dkey(new Date(d.t))) : ''}${d.build && X().shop[d.build] ? ' · 🔧 ' + esc(X().shop[d.build].name) : ''}</small><p>${esc(clip(d.text, 120))}</p></button>`).join('') || '<p class="mut">No saved circuits in this world yet. Design one in the console, then 💾 Save.</p>'}</div>`;
   if (TAB === 'parts') { const BP = LW.circuit.PARTS;
     B.innerHTML = `<div class="row2" style="margin-bottom:10px"><button class="btn go" id="cbNewPart">＋ New part</button><span class="mut">Your parts sync to every device. Type their name in any design.</span></div>
       <h4 class="cbh4">YOUR PARTS</h4><div class="cbparts">${parts.map(p => `<button class="cbpc own" data-cbpe="${p.id}"><b>${esc(p.name)}</b><small>${p.v === 5 ? '5V' : '3.3V'} · ${(p.pins || []).map(x => esc(x.n)).join(' · ')}</small><em>aka ${esc((p.aliases || []).slice(1).join(', ') || '…')}</em></button>`).join('') || '<p class="mut">None yet.</p>'}</div>
@@ -307,7 +316,20 @@ function paintBtn() {
   b.onclick = () => { const now = Date.now(); if (now - t < 350) { open('full'); t = 0; return; } t = now; setTimeout(() => { if (t && Date.now() - t >= 340) { t = 0; $('.cbquick') ? close() : open('quick'); } }, 360); };
 }
 setInterval(paintBtn, 1500); LW.on('ready', () => setTimeout(paintBtn, 300));
-addEventListener('keydown', e => { if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); $('.cbquick') ? close() : open('quick'); } if (e.key === 'Escape' && $('.cview') && !$('.cbquick')) closeView(); });
+// a Cerberus tab in both menus (UNI rail and OFF-GRID rail); its content follows the world you're in
+const WOLF_ICO = '<svg viewBox="0 0 200 200" style="stroke-width:12"><use href="#wolf"/></svg>';
+function tabs() { const r = $('.rail'); if (!r) return; const anchor = r.querySelector('.tab[data-v="rig"]'); if (!anchor) return;
+  if (!r.querySelector('.cbtab.u')) anchor.insertAdjacentHTML('beforebegin', `<button class="tab cbtab u" data-cbpage>${WOLF_ICO}<span>Cerberus<small>console · circuits</small></span></button>`);
+  if (!r.querySelector('.cbtab.o') && r.querySelector('.ogt')) { const last = [...r.querySelectorAll('.ogt')].pop(); last.insertAdjacentHTML('afterend', `<button class="tab ogt cbtab o" data-cbpage>${WOLF_ICO}<span>Cerberus<small>console · circuits · projects</small></span></button>`); }
+  const on = O.onOp('cerberus'); r.querySelectorAll('.cbtab').forEach(b => b.classList.toggle('on', on)); }
+setInterval(tabs, 1500); LW.on('ready', () => setTimeout(tabs, 400));
+document.addEventListener('click', e => { if (e.target.closest('[data-cbpage]')) { close(); O.open('cerberus'); sfx('click'); setTimeout(tabs, 40); } });
+LW.on('ready', () => { const ob = $('#opBody'); if (ob) new MutationObserver(() => setTimeout(tabs, 30)).observe(ob, { childList: true }); });
+// when you switch worlds, the quick console closes and the page (if open) repaints for the new world
+let lastWorld = null; setInterval(() => { const w = world(); if (lastWorld && w !== lastWorld) { close(); CUR = null; HIST = []; if (O.onOp('cerberus')) paintFull(); paintHead(); } lastWorld = w; }, 800);
+addEventListener('keydown', e => { if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); if (document.documentElement.classList.contains('wiz')) { if (LW.wiz) LW.wiz.flora(); return; } $('.cbquick') ? close() : open('quick'); } if (e.key === 'Escape' && $('.cview') && !$('.cbquick')) closeView(); });
 
-LW.cerberus = { open, close, run, view, closeView, partEdit, context, log: () => LOG, project };
+LW.cerberus = { open, close, run, view, closeView, partEdit, context, log: () => LG(), project, world,
+  openCircuit: id => { const c = X().circuits[id]; if (!c) return false; const r = rebuild(Object.assign({ id }, c)); HIST = []; view(r, 'car'); return true; },
+  viewCurrent: () => { if (CUR) view(CUR); } };
 }

@@ -160,3 +160,26 @@ html.og.wiz .brand b,html.og.wiz .brand strong{color:#f0c96a}
 .fquick{display:flex;gap:6px;flex-wrap:wrap}
 .fform{display:flex;gap:8px}.fform .inp{flex:1;margin:0;resize:none}.fform .btn{align-self:stretch}
 @media(max-width:700px){.wzact{position:static}}
+
+/* ---------- v6.1: Flora is home · Cerberus has its own page ---------- */
+.florabtn{display:none;align-items:center;gap:8px;height:34px;padding:0 12px;margin-left:6px;border:1px solid #8a6a2c;background:linear-gradient(180deg,#2a1c0f,#170f08);color:#f0c96a;border-radius:3px;cursor:pointer;font:700 12px 'Cinzel',serif;letter-spacing:.12em;box-shadow:0 0 14px rgba(224,180,92,.25)}
+.florabtn svg{width:18px;height:18px;fill:none;stroke:#f0c96a;stroke-width:1.8}
+html.og.wiz .florabtn{display:inline-flex}
+html.og.wiz #cbBtn{display:none}
+@media(max-width:600px){.florabtn b{display:none}.florabtn{padding:0 8px;margin-left:4px}}
+.fhall{display:grid;grid-template-columns:minmax(180px,300px) 1fr;gap:12px;align-items:center;margin-bottom:12px;border:1px solid var(--line);border-radius:10px;background:radial-gradient(70% 90% at 20% 70%,rgba(224,140,60,.12),transparent),#160e07;overflow:hidden}
+.fhall canvas{width:100%;height:190px;display:block}
+.fhall-t{padding:12px 14px;display:grid;gap:8px}.fhall-t > small{font-family:'Caveat',cursive;font-size:20px;color:#cdb68a}
+.fhall .wzrank{margin:0}.fhall .chips{gap:6px}.fhall .row2{gap:6px;flex-wrap:wrap}
+.chip.fire{border-color:#c47a2c;color:#ffcf8a}
+.fmsg.greet p{font-family:'Caveat',cursive;font-size:22px;line-height:1.25}
+@media(max-width:700px){.fhall{grid-template-columns:96px 1fr;gap:4px;align-items:start}.fhall canvas{height:120px}.fhall-t{padding:8px 10px 10px 0;gap:6px}.fhall-t > small{display:none}.fhall .wzrank{padding:8px 10px}.fhall .wzrank b{font-size:15px}.fhall .btn.sm{font-size:11px;padding:0 8px}}
+.wzlink{border-color:#8a6a2c!important;background:linear-gradient(160deg,rgba(224,180,92,.08),transparent),var(--p1)!important}
+.wzlink h3{color:#e0b45c!important}
+.wztag{color:#e0b45c;font-size:.9em}
+/* Cerberus page: projects */
+.cbprojs{display:grid;gap:10px}
+.cbproj{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:4px;background:var(--p1)}
+.cbproj.on{border-color:var(--go);box-shadow:inset 3px 0 0 var(--go)}
+.cbproj b{color:#fff}.cbproj small{color:var(--dim)}.cbproj .chips{margin-top:6px;gap:6px}.cbproj .row2{gap:6px;flex-shrink:0}
+@media(max-width:600px){.cbproj{flex-direction:column;align-items:stretch}}

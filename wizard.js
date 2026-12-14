@@ -18,9 +18,9 @@ const realm = () => local.get('lw-realm') === 'wiz' ? 'wiz' : 'hack';
 const inOG = () => !!(LW.og && LW.og.side() === 'og');
 LW.ogHome = () => realm() === 'wiz' ? 'wizhome' : 'oghome';
 function applyRealm() { document.documentElement.classList.toggle('wiz', inOG() && realm() === 'wiz'); paintRealm(); tabs(); }
-function setRealm(r, fx) {
-  local.set('lw-realm', r);
-  const go = () => { applyRealm(); O.open(LW.ogHome()); };
+function setRealm(r, fx, then) {
+  local.set('lw-realm', r); if (r === 'wiz' && LW.cerberus) { LW.cerberus.close(); LW.cerberus.closeView(); }
+  const go = () => { applyRealm(); if (then) then(); else O.open(LW.ogHome()); };
   if (fx && !rm()) spell(r, go); else go();
 }
 // the switch animation: a golden rune circle (to wizard) or green static (back to hacker)
@@ -45,6 +45,7 @@ function spell(r, mid) {
   })(t0);
 }
 function paintRealm() {
+  if (!$('#floraBtn') && $('#sideBtn')) { $('#sideBtn').insertAdjacentHTML('afterend', '<button class="florabtn" id="floraBtn" title="Flora (Ctrl+Space)"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg><b>FLORA</b></button>'); $('#floraBtn').onclick = () => flora(); }
   let b = $('#realmBtn'); const sw = $('#sideBtn');
   if (!b && sw) { sw.insertAdjacentHTML('afterend', '<button class="realmsw" id="realmBtn" title="Switch realm: ☣ Hacker ⇄ 🜍 Wizard"><i class="h">☣</i><i class="w">🜍</i></button>'); b = $('#realmBtn'); b.onclick = () => setRealm(realm() === 'wiz' ? 'hack' : 'wiz', true); }
   if (b) b.classList.toggle('wiz', realm() === 'wiz');
@@ -58,9 +59,9 @@ const ICON = {
   moon: '<svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/><path d="M16 4l.5 1.5L18 6l-1.5.5L16 8l-.5-1.5L14 6l1.5-.5z"/></svg>',
   plan: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>'
 };
-const WZTABS = [['wizhome', ICON.hall, 'Hall', 'sic parvis magna'], ['grimoire', ICON.book, 'Grimoire', 'recipes · lore'], ['apoth', ICON.jar, 'Apothecary', 'ingredient shelf'],
-  ['artificer', ICON.gear, 'Artificer', 'devices · Cerberus'], ['journal', ICON.quill, 'Journal', 'batches · ratings'], ['flora', ICON.moon, 'Flora', 'her hollow · your familiar'], ['plan', ICON.plan, 'Plan', 'shared to-do']];
-const TABOF = { wrec: 'grimoire' };
+const WZTABS = [['wizhome', ICON.moon, 'Flora', 'her hollow · home'], ['grimoire', ICON.book, 'Grimoire', 'recipes · lore'], ['apoth', ICON.jar, 'Apothecary', 'ingredient shelf'],
+  ['journal', ICON.quill, 'Journal', 'batches · ratings'], ['plan', ICON.plan, 'Plan', 'shared to-do']];
+const TABOF = { wrec: 'grimoire', flora: 'wizhome' };
 function tabs() {
   const r = $('.rail'); if (!r) return;
   if (!r.querySelector('.wzt')) { const anchor = r.querySelector('.tab[data-v="rig"]') || r.lastElementChild; anchor.insertAdjacentHTML('beforebegin', WZTABS.map(([k, ic, n, s]) => `<button class="tab wzt" data-wz="${k}">${ic}<span>${n}<small>${s}</small></span></button>`).join('')); }
@@ -190,27 +191,9 @@ const fmt = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60),
 const stars = n => '★★★★★'.slice(0, n) + '<i>' + '★★★★★'.slice(0, 5 - n) + '</i>';
 
 // =====================================================================
-// 3. HALL (home)
+// 3. FLORA'S HOLLOW is the home of the Wizard (see section 9). Shared bits:
 // =====================================================================
 const SAYINGS = ['Small beginnings, great things.', 'Measure twice, brew once.', 'Write down what you changed, or you changed nothing.', 'The best potions are the ones you can make again.', 'Respect the dose. Respect the flame.', 'Every master was an apprentice who kept a journal.'];
-O.page('wizhome', 'Sic Parvis Magna', 'Greatness from small beginnings. Your workshop of potions, elixirs and devices.', body => {
-  const R = rank(), fire = live('wrec').filter(r => r.status === 'brewing').sort((a, b) => b.t - a.t), all = live('wrec');
-  const short = live('wing').filter(i => i.stock === 'out' || i.stock === 'low'), last = live('wbat').sort((a, b) => (b.made || b.t) - (a.made || a.t))[0];
-  const main = fire[0] || all.sort((a, b) => b.t - a.t)[0];
-  body.innerHTML = `<div class="wzhall">
-    <div class="wzhero"><canvas id="wzCaul"></canvas><div class="wzhero-t"><small>${esc(SAYINGS[new Date().getDate() % SAYINGS.length])}</small>
-      ${main ? `<h2>${KINDS[main.kind] || '✦'} ${esc(main.name)}</h2><p>${esc(STAT[main.status] || '')}${batchesOf(main.id).length ? ' · batch ' + batchesOf(main.id).length : ''}</p><div class="row2"><button class="btn go" data-wzbrew="${main.id}">🜂 Brew it</button><button class="btn" data-wzrec="${main.id}">📜 Open</button></div>` : '<h2>The cauldron is cold</h2><p>Write your first recipe in the Grimoire.</p>'}</div></div>
-    <div class="wzrank"><b>${esc(R.name)}</b><div class="wzbar"><i style="width:${Math.round(R.pct * 100)}%"></i></div><small>${R.n} batches · ${R.perf} perfected${R.next ? ` · ${R.need} more to <b>${esc(R.next)}</b>` : ' · the highest rank'}</small></div>
-    <div class="wzgrid">
-      <div class="box"><h3>ON THE FIRE</h3>${fire.length ? fire.map(r => `<button class="wzline" data-wzrec="${r.id}">${KINDS[r.kind] || '✦'} ${esc(r.name)}<small>${batchesOf(r.id).length} batches</small></button>`).join('') : '<p class="mut">Nothing brewing. Mark a recipe "On the fire".</p>'}<button class="btn sm" data-wzgo="grimoire">Grimoire →</button></div>
-      <div class="box"><h3>THE SHELF</h3>${short.length ? short.slice(0, 6).map(i => `<div class="wzline">${i.stock === 'out' ? '🔴' : '🟠'} ${esc(i.name)}<small>${STOCK[i.stock]}</small></div>`).join('') : '<p class="mut">Nothing marked low or out.</p>'}<button class="btn sm" data-wzgo="apoth">Apothecary →</button></div>
-      <div class="box"><h3>LAST BATCH</h3>${last && rec(last.rec) ? `<button class="wzline" data-wzrec="${last.rec}">${esc(rec(last.rec).name)} #${last.n || 1}<small class="wzst">${stars(last.rating || 0)}</small></button><p class="mut">${esc(clip(last.result || last.changed || '', 120))}</p>` : '<p class="mut">No batches yet.</p>'}<button class="btn sm" data-wzgo="journal">Field journal →</button></div>
-      <div class="box"><h3>FLORA</h3><p class="wzflora">"Come closer, my child. What shall we make today?"</p><button class="btn sm" data-wzgo="flora">Flora's Hollow →</button></div>
-    </div>
-    <div class="row2" style="margin-top:12px;flex-wrap:wrap"><button class="btn go" id="wzNew">＋ New recipe</button><button class="btn" data-wzgo="artificer">⚙ Artificer</button><button class="btn" data-wzgo="plan">📅 Plan</button></div></div>`;
-  body.querySelector('#wzNew').onclick = () => newRecipe();
-  cauldron(body.querySelector('#wzCaul'), main);
-});
 // a bubbling cauldron with rising sparks (stops when you leave the page)
 function cauldron(c, r) {
   if (!c) return; const x = c.getContext('2d'); let W, H; const fit = () => { const b = c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = b.width; H = b.height; c.width = W * d; c.height = H * d; x.setTransform(d, 0, 0, d, 0, 0); }; fit();
@@ -275,7 +258,7 @@ O.page('wrec', 'Recipe', '', (body, id) => {
     </div>
     <div class="wzsec"><h4>METHOD</h4>${(r.steps || []).length ? `<ol class="wzsteps">${r.steps.map(s => `<li>${esc(s.x)}${s.sec ? ` <span class="wztm">⏱ ${fmt(s.sec)}</span>` : ''}${s.temp ? ` <span class="wztp">🌡 ${esc(s.temp)}</span>` : ''}</li>`).join('')}</ol>` : '<p class="mut">No steps yet.</p>'}</div>
     ${r.ward ? `<div class="wzward"><h4>⚠ SAFETY WARD</h4><p>${esc(r.ward)}</p></div>` : ''}
-    ${r.kind === 'device' || dev ? `<div class="wzsec wzdev"><h4>⚙ THE DEVICE</h4>${dev ? `<p><b>${esc(dev.name)}</b> · ${esc(dev.stage || '')}${dev.next ? ' · next: ' + esc(dev.next) : ''}</p>${circs.length ? `<div class="chips">${circs.map(([cid, c]) => `<button class="chip" data-cbopen="${cid}">⚡ ${esc(c.name)}</button>`).join('')}</div>` : '<p class="mut">No circuit yet.</p>'}<div class="row2"><button class="btn sm go" id="wzCb">🐺 Design with Cerberus</button><button class="btn sm" id="wzDevO">Open build</button></div>` : `<p class="mut">Make it a device on the Artificer's bench, then Cerberus designs the electronics.</p><button class="btn sm go" id="wzMkDev">⚙ Put on the bench</button>`}</div>` : ''}
+    ${r.kind === 'device' || dev ? `<div class="wzsec wzdev"><h4>⚙ HARDWARE · OFF-GRID WORKSHOP</h4>${dev ? `<p>The electronics live in your Workshop build <b>${esc(dev.name)}</b> · ${esc(dev.stage || '')}${dev.next ? ' · next: ' + esc(dev.next) : ''} · ${circs.length} circuit${circs.length === 1 ? '' : 's'}.</p><div class="row2"><button class="btn sm go" id="wzCb">🐺 Design with Cerberus ☣</button><button class="btn sm" id="wzDevO">☣ Go to the build</button></div>` : `<p class="mut">The potion lives here; the hardware is built in the OFF-GRID Workshop, where Cerberus designs it.</p><button class="btn sm go" id="wzMkDev">⚙ Start the hardware build ☣</button>`}</div>` : ''}
     ${(r.notes || []).length ? `<div class="wzsec"><h4>FLORA'S NOTES</h4>${r.notes.slice().reverse().map((n, i) => `<div class="wznote"><small>${new Date(n.t).toLocaleDateString()}</small>${md(n.text)}<button class="btn sm" data-nrm="${r.notes.length - 1 - i}" title="Remove">✕</button></div>`).join('')}</div>` : ''}
     <div class="wzsec"><h4>BATCHES · ${bs.length}</h4>${bs.length ? bs.map(b => `<div class="wzbat"><b>#${b.n || 1}</b> <span class="wzst">${stars(b.rating || 0)}</span> <small>${esc(b.d || '')}</small>${b.perfect ? ' <em>✓ perfected</em>' : ''}${b.changed ? `<p>Changed: ${esc(b.changed)}</p>` : ''}${b.result ? `<p>${esc(b.result)}</p>` : ''}</div>`).join('') : '<p class="mut">Brew it once and the batch appears here.</p>'}</div>
     <div class="wzact"><button class="btn go" data-wzbrew="${id}">🜂 Begin ${r.kind === 'device' ? 'forging' : 'brewing'}</button><button class="btn" id="wzAsk">🌙 Ask Flora</button><button class="btn" id="wzPlan">📅 Plan a brew</button><button class="btn" id="wzEd">✎ Edit</button><button class="btn" id="wzDel">🗑</button></div></div>`;
@@ -287,10 +270,30 @@ O.page('wrec', 'Recipe', '', (body, id) => {
   q('#wzAsk').onclick = () => O.open('flora', id);
   q('#wzPlan').onclick = () => { LW.og.addTask({ title: (r.kind === 'device' ? 'Forge: ' : 'Brew: ') + r.name, side: 'og', tr: 'life', due: LW.og.addDays(today(), 1) }); LW.toast('📅 On tomorrow\'s Plan'); };
   q('#wzDel').onclick = () => { if (q('#wzDel').dataset.arm !== '1') { q('#wzDel').dataset.arm = '1'; q('#wzDel').textContent = 'Delete?'; return; } X().wrec[id] = { del: 1, t: Date.now() }; LW.save(); LW.toast('Recipe deleted'); O.open('grimoire'); };
-  if (q('#wzMkDev')) q('#wzMkDev').onclick = () => { r.dev = makeDevice(r.name); touch(r); O.PAGES.wrec.r(body, id); };
-  if (q('#wzCb')) q('#wzCb').onclick = () => { LW.cerberus.project(dev.id, true); if (r.query && !circs.length) setTimeout(() => LW.cerberus.run('design ' + r.query), 300); };
-  if (q('#wzDevO')) q('#wzDevO').onclick = () => LW.shop.open(dev.id);
+  if (q('#wzMkDev')) q('#wzMkDev').onclick = () => { r.dev = makeDevice(r.name); touch(r); toHack(() => LW.shop.open(r.dev)); };
+  if (q('#wzCb')) q('#wzCb').onclick = () => designHardware(r);
+  if (q('#wzDevO')) q('#wzDevO').onclick = () => toHack(() => LW.shop.open(dev.id));
 });
+// ---- crossing between the realms: potion (Wizard) ⇄ hardware (OFF-GRID Workshop + Cerberus)
+function toHack(then) { if (realm() === 'hack') return then && then(); setRealm('hack', true, then); }
+function toWiz(then) { if (!inOG()) LW.og.setSide('og'); if (realm() === 'wiz') return then && then(); setRealm('wiz', true, then); }
+function designHardware(r) {
+  toHack(() => {
+    LW.shop.open(r.dev); LW.cerberus.project(r.dev);
+    const cs = Object.entries(X().circuits || {}).filter(([, c]) => c && !c.del && c.build === r.dev).sort((a, b) => b[1].t - a[1].t);
+    setTimeout(() => { if (cs.length) LW.cerberus.openCircuit(cs[0][0]); else if (r.query) { LW.cerberus.run('design ' + r.query); setTimeout(() => LW.cerberus.viewCurrent(), 200); } }, 450);
+  });
+}
+const recipeOf = bid => live('wrec').find(r => r.dev === bid) || null;
+// the box on a Workshop build page that links back to its potion
+function buildBox(bid) {
+  const r = recipeOf(bid); if (!r) return '';
+  const bs = batchesOf(r.id);
+  return `<div class="box wzlink"><h3>🜍 POTION · WIZARD</h3><p><b>${esc(r.name)}</b> · ${esc(STAT[r.status] || '')}${bs.length ? ` · ${bs.length} batch${bs.length > 1 ? 'es' : ''}` : ''}</p><p class="mut">${esc(clip(r.purpose || r.real || '', 120))}</p><button class="btn sm" data-wzgoto="${r.id}">🜍 Open the recipe in the Wizard</button></div>`;
+}
+document.addEventListener('click', e => { const g = e.target.closest('[data-wzgoto]'); if (g) toWiz(() => O.open('wrec', g.dataset.wzgoto)); });
+function flora() { toWiz(() => { O.open('wizhome'); setTimeout(() => { const i = $('#fI'); if (i) i.focus(); }, 120); }); }
+
 // tiny markdown for Flora's text: **bold**, bullets, line breaks
 function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,3} (.+)$/gm, '<b>$1</b>').replace(/^\s*[-*•] (.+)$/gm, '• $1').replace(/\n/g, '<br>'); }
 function makeDevice(name) { const id = LW.shop.make(name); X().shop[id].wiz = 1; X().shop[id].next = 'Design the electronics with Cerberus'; LW.save(); return id; }
@@ -433,21 +436,6 @@ function editIng(id) {
 }
 
 // =====================================================================
-// 7. ARTIFICER (devices = Workshop builds marked 🜍; Cerberus designs the electronics)
-// =====================================================================
-O.page('artificer', "Artificer's bench", 'Devices and gadgets. Each one is a Workshop build; Cerberus designs and wires its electronics in 3D.', body => {
-  const devs = LW.shop.builds().filter(b => b.wiz).sort((a, b) => (b.u || b.t) - (a.u || a.t));
-  const circ = id => Object.values(X().circuits || {}).filter(c => c && !c.del && c.build === id).length;
-  const recOf = id => live('wrec').find(r => r.dev === id);
-  body.innerHTML = `<div class="row2" style="gap:8px;flex-wrap:wrap"><button class="btn go" id="arN">＋ New device</button><button class="btn" id="arCb">🐺 Open Cerberus</button></div>
-    <div class="wzcards" style="margin-top:12px">${devs.length ? devs.map(d => { const r = recOf(d.id); return `<div class="wzcard dev"><span class="wzsig">⚙</span><b>${esc(d.name)}</b><small>${esc(d.stage || '')}${d.next ? ' · next: ' + esc(d.next) : ''}</small><em>${circ(d.id)} circuit${circ(d.id) === 1 ? '' : 's'}${r ? ' · recipe: ' + esc(r.name) : ''}</em>
-      <div class="row2"><button class="btn sm go" data-arcb="${d.id}">🐺 Design</button><button class="btn sm" data-aro="${d.id}">Open build</button>${r ? `<button class="btn sm" data-wzrec="${r.id}">📜 Recipe</button>` : ''}</div></div>`; }).join('') : '<p class="mut">No device yet. Your Aegis Mist recipe has a "Put on the bench" button, or make one here.</p>'}</div>`;
-  body.querySelector('#arN').onclick = async () => { const n = prompt('Name of the device?', 'New device'); if (!n) return; makeDevice(n.trim()); O.PAGES.artificer.r(body); };
-  body.querySelector('#arCb').onclick = () => LW.cerberus.open('quick');
-  body.onclick = e => { const c = e.target.closest('[data-arcb]'); if (c) return LW.cerberus.project(c.dataset.arcb, true); const o = e.target.closest('[data-aro]'); if (o) LW.shop.open(o.dataset.aro); };
-});
-
-// =====================================================================
 // 8. FIELD JOURNAL (every batch, newest first)
 // =====================================================================
 let JF = 'all';
@@ -478,14 +466,32 @@ const FKEY = 'lw-flora';
 const fload = () => { try { return JSON.parse(local.get(FKEY) || '[]'); } catch (e) { return []; } };
 const fsave = a => local.set(FKEY, JSON.stringify(a.slice(-40)));
 let FCTX = '';
-O.page('flora', "Flora's Hollow", 'Flora, the witch from your story, is your guide. She knows the recipe you pick and your shelf.', (body, arg) => {
+// what Flora says when you walk in (no AI needed): she reacts to your shelf, your brews and the hour
+function floraGreets() {
+  const h = new Date().getHours(), fire = live('wrec').filter(r => r.status === 'brewing').sort((a, b) => b.t - a.t), out = live('wing').filter(i => i.stock === 'out'),
+    bats = live('wbat').sort((a, b) => (b.made || b.t) - (a.made || a.t)), last = bats[0], lr = last && rec(last.rec), R = rank(), unk = live('wing').filter(i => i.stock === 'unk').length;
+  if (h >= 23 || h < 5) return 'The moon is high, my child. Potions can wait for the sun; you cannot brew well without sleep.';
+  if (last && lr && (last.rating || 0) <= 2 && last.d === today()) return `Batch #${last.n || 1} of ${lr.name} didn't please you. Change one thing, only one, and we'll try again.`;
+  if (last && lr && (last.rating || 0) >= 4 && last.d === today()) return `${lr.name}, batch #${last.n || 1}: ${last.rating} stars! Write down what made it good before you forget.`;
+  if (out.length) return `Your shelf is missing ${out.slice(0, 3).map(i => i.name.toLowerCase()).join(', ')}${out.length > 3 ? '…' : ''}. Even a witch can't brew from thin air.`;
+  if (fire.length) { const r = fire[0], n = batchesOf(r.id).length; return `${r.name} is on the fire${n ? `, ${n} batch${n > 1 ? 'es' : ''} so far` : ''}. Shall we try batch #${n + 1}?`; }
+  if (unk > 5) return `Come, tell me what's on your shelf: ${unk} jars still say "?" in the Apothecary.`;
+  if (R.next && R.need <= 2) return `${R.need} more brew${R.need > 1 ? 's' : ''} and you'll be called ${R.next}. I can feel it in my old bones.`;
+  return ['Come closer, my child. What shall we make today?', 'A story potion, or a real one? Tell me, and we\'ll find its true form.', 'The kettle is warm. What\'s on your mind?'][new Date().getDate() % 3];
+}
+function floraPage(body, arg) {
   if (arg && rec(arg)) FCTX = arg; if (FCTX && !rec(FCTX)) FCTX = '';
-  const msgs = fload(), has = !!(LW.gemini && LW.gemini.key());
-  body.innerHTML = `<div class="flora">
+  const msgs = fload(), has = !!(LW.gemini && LW.gemini.key()), R = rank(), fire = live('wrec').filter(r => r.status === 'brewing').sort((a, b) => b.t - a.t), short = live('wing').filter(i => i.stock === 'out' || i.stock === 'low');
+  const main = fire[0] || live('wrec').sort((a, b) => b.t - a.t)[0];
+  body.innerHTML = `<div class="fhall"><canvas id="wzCaul"></canvas><div class="fhall-t"><small>${esc(SAYINGS[new Date().getDate() % SAYINGS.length])}</small>
+      <div class="wzrank"><b>${esc(R.name)}</b><div class="wzbar"><i style="width:${Math.round(R.pct * 100)}%"></i></div><small>${R.n} batches · ${R.perf} perfected${R.next ? ` · ${R.need} more to <b>${esc(R.next)}</b>` : ''}</small></div>
+      <div class="chips">${fire.map(r => `<button class="chip fire" data-wzrec="${r.id}">🔥 ${esc(r.name)}</button>`).join('')}${short.length ? `<button class="chip" data-wzgo="apoth">🫙 ${short.length} low/out</button>` : ''}</div>
+      <div class="row2">${main ? `<button class="btn go sm" data-wzbrew="${main.id}">🜂 Brew ${esc(clip(main.name, 22))}</button>` : ''}<button class="btn sm" data-wzgo="grimoire">📜 Grimoire</button><button class="btn sm" id="wzNew">＋ New recipe</button></div></div></div>
+    <div class="flora">
     <div class="fhead"><svg viewBox="0 0 64 64" class="fsig"><circle cx="32" cy="32" r="29"/><path d="M32 8c6 10 6 18 0 24-6-6-6-14 0-24zM14 44c10-4 26-4 36 0M20 52c8-3 16-3 24 0"/><circle cx="32" cy="32" r="3"/></svg>
       <div><b>Flora</b><small>${has ? 'Telepath · herbalist · keeper of the hollow' : 'Asleep: she needs your Gemini key (Rig → AI key)'}</small></div></div>
     <label class="fctx">About: <select class="sel" id="fC"><option value="">anything</option>${live('wrec').sort((a, b) => a.name.localeCompare(b.name)).map(r => `<option value="${r.id}"${FCTX === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
-    <div class="flog" id="fL">${msgs.length ? msgs.map((m, i) => bubble(m, i)).join('') : `<div class="fmsg f"><p>Come closer, my child. Tell me the potion from your story, or the device in your head, and we'll find its real form together.</p></div>`}</div>
+    <div class="flog" id="fL"><div class="fmsg f greet"><p>${esc(floraGreets())}</p></div>${msgs.map((m, i) => bubble(m, i)).join('')}</div>
     <div class="fquick">${['Make this recipe safer', 'Turn a story potion into a real one', 'What can I brew with my shelf?', 'Improve my device'].map(q => `<button class="chip" data-fq="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <form class="fform" id="fF"><textarea class="inp" id="fI" rows="2" placeholder="Ask Flora…"></textarea><button class="btn go">Ask</button></form>
     ${msgs.length ? '<button class="btn sm" id="fClr" style="margin-top:6px">Clear the conversation</button>' : ''}</div>`;
@@ -494,13 +500,17 @@ O.page('flora', "Flora's Hollow", 'Flora, the witch from your story, is your gui
   body.querySelector('#fF').onsubmit = e => { e.preventDefault(); const v = body.querySelector('#fI').value.trim(); if (v) askFlora(v, body); };
   body.querySelector('#fI').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); body.querySelector('#fF').requestSubmit(); } };
   body.querySelector('.fquick').onclick = e => { const b = e.target.closest('[data-fq]'); if (b) askFlora(b.dataset.fq, body); };
-  if (body.querySelector('#fClr')) body.querySelector('#fClr').onclick = () => { fsave([]); O.PAGES.flora.r(body); };
+  if (body.querySelector('#fClr')) body.querySelector('#fClr').onclick = () => { fsave([]); floraPage(body); };
   L.onclick = e => {
     const sv = e.target.closest('[data-fsave]'); if (sv) { const m = fload()[+sv.dataset.fsave], r = rec(FCTX); if (!m || !r) return LW.toast('Pick a recipe in "About" first'); (r.notes ||= []).push({ t: Date.now(), text: m.text }); touch(r); sv.textContent = '✓ Saved'; return; }
     const mk = e.target.closest('[data-fmake]'); if (mk) return makeCard(fload()[+mk.dataset.fmake], mk);
     const cp = e.target.closest('[data-fcopy]'); if (cp) { const q = body.querySelector('#fI').value.trim() || (fload().filter(m => m.who === 'u').pop() || {}).text || ''; LW.copyText(floraPrompt(q), 'Copied: paste it into Claude'); window.open('https://claude.ai/new', '_blank', 'noopener'); }
   };
-});
+  body.querySelector('#wzNew').onclick = () => newRecipe();
+  cauldron(body.querySelector('#wzCaul'), main);
+}
+O.page('wizhome', "Flora's Hollow", 'Sic parvis magna. Flora, the witch from your story, keeps the hollow: ask her anything, she knows your recipes and your shelf.', floraPage);
+O.page('flora', "Flora's Hollow", 'Sic parvis magna. Flora, the witch from your story, keeps the hollow: ask her anything, she knows your recipes and your shelf.', floraPage);
 function bubble(m, i) { return m.who === 'u' ? `<div class="fmsg u"><p>${esc(m.text)}</p></div>` : `<div class="fmsg f${m.err ? ' err' : ''}"><div>${md(m.text)}</div>${m.err ? (m.nokey ? '<button class="btn sm" data-fcopy>📋 Copy for Claude instead</button>' : '') : `<div class="row2"><button class="btn sm" data-fsave="${i}">📜 Save to recipe</button><button class="btn sm" data-fmake="${i}">✨ Make a Grimoire card</button></div>`}</div>`; }
 function shelfLine() { const have = live('wing').filter(i => i.stock === 'have').map(i => i.name); return have.length ? 'On his shelf right now: ' + have.join(', ') + '.' : ''; }
 function recLine(r) { return r ? `The recipe he is asking about: ${JSON.stringify({ name: r.name, kind: r.kind, lore: r.lore, real: r.real, purpose: r.purpose, ingredients: (r.ings || []).map(g => `${g.q} ${g.n} ${g.note || ''}`.trim()), apparatus: r.tools, steps: (r.steps || []).map(s => s.x + (s.sec ? ` (${fmt(s.sec)})` : '') + (s.temp ? ` @${s.temp}` : '')), ward: r.ward, batches: batchesOf(r.id).slice(0, 3).map(b => ({ rating: b.rating, changed: b.changed, result: b.result })) })}` : ''; }
@@ -513,7 +523,7 @@ async function askFlora(q, body) {
   try { a = { who: 'f', text: (await LW.gemini.ask(floraPrompt(q))).trim(), t: Date.now() }; }
   catch (e) { const nokey = /no API key/i.test(e.message || ''); a = { who: 'f', err: 1, nokey, text: nokey ? 'I am asleep, my child: put your Gemini key in Rig (AI) and I will wake. Or copy the question to Claude.' : 'The mist is too thick (' + (e.message || e) + '). Try again in a moment.', t: Date.now() }; }
   const all = fload(); all.push(a); fsave(all);
-  if (O.onOp('flora')) O.PAGES.flora.r(body);
+  if (O.onOp('flora') || O.onOp('wizhome')) floraPage(body);
 }
 // ask Flora to turn an answer into a structured recipe card
 async function makeCard(m, btn) {
@@ -534,15 +544,15 @@ async function makeCard(m, btn) {
 const findRec = w => { w = w.toLowerCase().trim(); const all = live('wrec'); return all.find(r => r.name.toLowerCase() === w) || all.find(r => r.name.toLowerCase().includes(w) || w.includes(r.name.toLowerCase())); };
 LW.cbWiz = (s, low) => {
   let m;
-  if ((m = low.match(/^(?:brew|forge|make)\s+(?:the\s+|my\s+)?(.+)$/)) && findRec(m[1])) { const r = findRec(m[1]); brew(r.id); return `🜂 Brewing <b>${esc(r.name)}</b>. Steps and timers are on screen.`; }
+  if ((m = low.match(/^(?:brew|forge|make)\s+(?:the\s+|my\s+)?(.+)$/)) && findRec(m[1])) { const r = findRec(m[1]); toWiz(() => { O.open('wrec', r.id); brew(r.id); }); return `🜂 Off to the Wizard: brewing <b>${esc(r.name)}</b>.`; }
   if (/^(stock|shelf|what am i (out|low) of|shopping( list)?)$/.test(low)) { const s2 = live('wing').filter(i => i.stock === 'out' || i.stock === 'low'); return s2.length ? `🜍 Shelf: ${s2.map(i => `${i.stock === 'out' ? '🔴' : '🟠'} ${esc(i.name)}`).join(' · ')}<br><span class="mut">Say <span class="cbk">got</span> ginger when you buy it.</span>` : '🜍 Nothing is low or out on your shelf.'; }
   if ((m = low.match(/^(?:out of|need|no more|used up)\s+(.+)$/))) { const i = ingByName(m[1]); if (i) { X().wing[i.id].stock = 'out'; touch(X().wing[i.id]); return `🔴 Marked <b>${esc(i.name)}</b> as out.`; } }
   if ((m = low.match(/^(?:low on)\s+(.+)$/))) { const i = ingByName(m[1]); if (i) { X().wing[i.id].stock = 'low'; touch(X().wing[i.id]); return `🟠 <b>${esc(i.name)}</b> is low.`; } }
   if ((m = low.match(/^(?:got|bought|have|restocked)\s+(.+)$/))) { const i = ingByName(m[1]); if (i) { X().wing[i.id].stock = 'have'; touch(X().wing[i.id]); return `🟢 <b>${esc(i.name)}</b> is back on the shelf.`; } }
-  if ((m = low.match(/^(?:recipe|grimoire|potion|elixir)\s+(.+)$/)) && findRec(m[1])) { const r = findRec(m[1]); O.open('wrec', r.id); return `📜 Opened <b>${esc(r.name)}</b>.`; }
-  if ((m = s.match(/^(?:flora|ask flora)[,:]?\s+(.+)$/i))) { O.open('flora'); setTimeout(() => { const b = $('#opBody > div'); if (b && O.onOp('flora')) askFlora(m[1], b); }, 150); return '🌙 Asking Flora…'; }
+  if ((m = low.match(/^(?:recipe|grimoire|potion|elixir)\s+(.+)$/)) && findRec(m[1])) { const r = findRec(m[1]); toWiz(() => O.open('wrec', r.id)); return `📜 Off to the Wizard: <b>${esc(r.name)}</b>.`; }
+  if ((m = s.match(/^(?:flora|ask flora)[,:]?\s+(.+)$/i))) { toWiz(() => { O.open('wizhome'); setTimeout(() => { const b = $('#opBody > div'); if (b && O.onOp('wizhome')) askFlora(m[1], b); }, 200); }); return '🌙 Off to Flora\'s hollow…'; }
   if (/^(rank|my rank|alchemy)$/.test(low)) { const R = rank(); return `🜍 <b>${esc(R.name)}</b>: ${R.n} batches, ${R.perf} perfected.${R.next ? ` ${R.need} more to ${esc(R.next)}.` : ''}`; }
   return null;
 };
-LW.wiz = { realm, setRealm, brew, rank, seed, newRecipe };
+LW.wiz = { realm, setRealm, brew, rank, seed, newRecipe, toHack, toWiz, flora, recipeOf, buildBox };
 }
