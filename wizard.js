@@ -137,17 +137,21 @@ const R_SEED = {
     real: 'The enhanced, safe version keeps the look and the calm, in three layers:\n1. BREATH RUNE: an LED that pulses a slow breathing rhythm (in 4 s, hold 4 s, out 6 s). Long exhales really do slow the heart rate; this is the real anti-fear core.\n2. SCENT CHARM: one drop of peppermint or rosemary oil on a felt pad in a vented capsule outside the mask; a tiny fan puffs the smell on a button press. Smelled, never breathed as mist.\n3. COLD FOG (optional, looks only): the 113 kHz piezo with DISTILLED WATER ONLY, aimed away from the face.\nThe herbs move to a ritual tea you drink beforehand (tulsi + rosemary) and the ashwagandha capsule is swallowed as the label says.',
     purpose: 'Staying calm under pressure: breath control, scent cue, ritual.',
     ings: [['1–2 drops', 'Peppermint essential oil', 'on the felt pad only'], ['1', 'Felt pad / cotton pad', ''], ['1 vial', 'Distilled water', 'fog only, fresh each time'], ['2 tsp', 'Tulsi (holy basil)', 'ritual tea'], ['1 sprig', 'Rosemary', 'ritual tea'], ['as label', 'Ashwagandha capsules', 'swallowed, never in the mist']],
-    tools: ['ESP8266', 'LED (breath rune)', 'Push button', 'Small 5V fan', '113 kHz piezo atomizer (optional)', 'Vented capsule / pill case'],
+    tools: ['ESP8266', 'LED (breath rune) + 220 Ω resistor', 'Push button', 'Small 5V fan', 'L298N (prototype fan driver)', '2×18650 battery pack (7.4 V, not 4×AA)', '113 kHz piezo atomizer (optional)', 'Vented capsule / pill case'],
     steps: [['Ritual tea: steep tulsi and rosemary in hot water, then strain and drink it calmly.', 300, '95 °C'], ['Build the breath rune + fan with Cerberus (Artificer → Design with Cerberus).', 0, ''], ['Make the scent charm: 1 drop of oil on the felt pad, seal it in the vented capsule.', 0, ''], ['Optional fog: fill the vial with fresh distilled water only.', 0, ''], ['Test: press the button, follow 5 slow breaths with the light.', 60, '']],
     ward: 'Nothing but distilled water ever goes in the atomizer: no oils, no tea, no extract (oil mist and fine powder inflame the lungs, and tea grows bacteria). Empty and dry it after every use. Keep the scent capsule outside the mask. Ask a doctor first if you have asthma. Ashwagandha: follow the label; not with thyroid, sedative or blood-pressure medicine, or with liver problems.',
-    query: 'esp8266 + led + button + dc motor' }
+    query: 'aegis mist' }
 };
 function seed() {
-  const W = (X().wiz ||= { t: 0 }); if (W.seeded >= 1) return;
-  const now = Date.now();
+  const W = (X().wiz ||= { t: 0 }), now = Date.now();
+  // v2: Aegis Mist gets its real circuit (fan + breath LED, fixed pins) instead of the generic motor design
+  if (W.seeded >= 1 && (W.v || 0) < 2) { const a = X().wrec['seed-aegis'];
+    if (a && !a.del) { a.query = 'aegis mist'; a.t = now; a.tools = R_SEED['seed-aegis'].tools.slice(); if (a.dev) Object.values(X().circuits || {}).forEach(c => { if (c && !c.del && c.build === a.dev && !(c.q && c.q.preset)) { const q = LW.circuit.parse('aegis mist'); Object.assign(c, { q: Object.assign(q, { text: 'aegis mist' }), text: 'aegis mist', name: 'Aegis Mist circuit', board: 'esp8266', bread: 'half', power: 'battery', system: 0, t: now }); } }); }
+    W.v = 2; W.t = now; LW.save(); }
+  if (W.seeded >= 1) return;
   ING_SEED.forEach(([id, name, cat, purpose, where]) => { const k = 'seed-' + id; if (!X().wing[k]) X().wing[k] = { name, cat, purpose, where, stock: 'unk', t: now }; });
   Object.entries(R_SEED).forEach(([id, r]) => { if (X().wrec[id]) return; X().wrec[id] = Object.assign({}, r, { ings: r.ings.map(([q, n, note]) => ({ q, n, note })), steps: r.steps.map(([x, sec, temp]) => ({ x, sec, temp })), notes: [], made: now, t: now }); });
-  W.seeded = 1; W.t = now; LW.save();
+  W.seeded = 1; W.v = 2; W.t = now; LW.save();
 }
 LW.on('ready', () => setTimeout(seed, 2500));
 addEventListener('lw-synced', () => setTimeout(seed, 300));

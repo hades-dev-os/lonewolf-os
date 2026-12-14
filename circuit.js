@@ -66,6 +66,7 @@ const PARTS = {
   relay: { name: 'Relay module', aliases: ['relay', 'relays', 'relay module', 'channel relay', 'ch relay'], where: 'bot', color: 0x0b4a8c, chan: 1 },
   uln2003: { name: 'ULN2003 driver', aliases: ['uln2003', 'uln 2003', 'stepper driver'], where: 'bot', w: 35, l: 32, color: 0x1d6b2f },
   stepper: { name: '28BYJ-48 stepper', aliases: ['stepper', 'steppers', 'stepper motor', 'stepper motors', '28byj', '28byj-48'], where: 'motor' },
+  fan: { name: 'Mini 5V fan', aliases: ['fan', 'fans', 'mini fan', 'blower', 'cooling fan', '5v fan'], where: 'motor' },
   dcmotor: { name: 'DC motor (TT gear)', aliases: ['dc motor', 'dc motors', 'motor', 'motors', 'tt motor', 'gear motor', 'wheel', 'wheels'], where: 'motor' },
   servo: { name: 'SG90 servo', aliases: ['servo', 'servos', 'sg90', 'servo motor'], where: 'bot', w: 23, l: 12.5, color: 0x1f5fbf, sig: [{ k: 'S', role: 'pwm' }] },
   hcsr04: { name: 'HC-SR04 ultrasonic', aliases: ['hc-sr04', 'hcsr04', 'ultrasonic', 'distance sensor', 'sonar'], where: 'bot', w: 45, l: 20, color: 0x1f5fbf, sig: [{ k: 'TRIG', role: 'out' }, { k: 'ECHO', role: 'in' }] },
@@ -81,6 +82,8 @@ const O = () => LW.ops, X = () => LW.ops.X();
 const NUM = { one: 1, a: 1, an: 1, single: 1, two: 2, pair: 2, couple: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, double: 2, dual: 2, quad: 4 };
 function parse(text) {
   const t = ' ' + String(text).toLowerCase().replace(/[,;+&]/g, ' , ').replace(/\s+/g, ' ') + ' ', items = {}, warn = [];
+  // presets: whole builds with fixed pins and their own sketch
+  if (/\baegis\b|anti[- ]?fear|breath (light|rune)/.test(t)) return { board: /esp32/.test(t) ? 'esp32' : 'esp8266', bread: 'half', preset: 'aegis', items: { led: { n: 1 }, button: { n: 1 }, fan: { n: 1 }, battery: { n: 1, kind: '2×18650 (7.4V)' }, power: 'battery' }, pins: /esp32/.test(t) ? null : AEGIS_PINS };
   let board = null; for (const [k, B] of Object.entries(BOARDS)) if (B.aliases.some(a => t.includes(' ' + a + ' ') || t.includes(' ' + a + ','))) { board = k; break; }
   let bread = null; for (const [k, b] of Object.entries(BREAD)) if (b.aliases.slice(0, -1).some(a => t.includes(a))) { bread = k; break; }
   const P2 = allParts(), taken = [];
@@ -97,13 +100,98 @@ function parse(text) {
   return { board, bread, items };
 }
 
+// Aegis Mist: same pins as the sketch in the Grimoire (LED D6 · button D7 · fan ENA D5, IN1 D1, IN2 D2)
+const AEGIS_PINS = { LED: 'D6', BTN: 'D7', 'FAN speed': 'D5', 'FAN dir A': 'D1', 'FAN dir B': 'D2' };
+const AEGIS_CODE = `// AEGIS MIST v1 · breath rune + scent puff  (made by Cerberus for LONEWOLF OS)
+// Press the button: the fan puffs scent, then the LED guides 5 slow breaths.
+// Press again at any time to stop.
+
+const int LED_PIN = D6;   // breath light (resistor in series)
+const int BTN_PIN = D7;   // push button to GND
+const int ENA_PIN = D5;   // L298N ENA: fan strength (PWM)
+const int IN1_PIN = D1;   // L298N IN1: fan direction
+const int IN2_PIN = D2;   // L298N IN2: fan direction
+
+const int BREATHS  = 5;      // breaths per session
+const int IN_MS    = 4000;   // breathe in  (light grows)
+const int HOLD_MS  = 4000;   // hold        (light stays on)
+const int OUT_MS   = 6000;   // breathe out (light fades; longer out = calmer)
+const int PUFF_MS  = 2000;   // how long the fan blows the scent
+
+bool stopRequested = false;
+
+bool pressed() { return digitalRead(BTN_PIN) == LOW; }   // INPUT_PULLUP: pressed = LOW
+
+// wait, but give up early if the button is pressed again
+bool waitOrStop(unsigned long ms) {
+  unsigned long start = millis();
+  while (millis() - start < ms) {
+    if (pressed()) { stopRequested = true; return false; }
+    delay(10);
+    yield();                 // keeps the ESP8266 watchdog happy
+  }
+  return true;
+}
+
+// fade the LED between two brightness levels over 'ms' milliseconds
+bool fade(int from, int to, unsigned long ms) {
+  const int steps = 100;
+  for (int i = 0; i <= steps; i++) {
+    analogWrite(LED_PIN, from + (to - from) * i / steps);
+    if (!waitOrStop(ms / steps)) return false;
+  }
+  return true;
+}
+
+void fan(bool on) {
+  digitalWrite(IN1_PIN, on ? HIGH : LOW);
+  digitalWrite(IN2_PIN, LOW);
+  analogWrite(ENA_PIN, on ? 220 : 0);   // 220/255 = strong, not full speed
+}
+
+void setup() {
+  analogWriteRange(255);                // ESP8266: PWM 0..255
+  pinMode(LED_PIN, OUTPUT);
+  pinMode(BTN_PIN, INPUT_PULLUP);
+  pinMode(ENA_PIN, OUTPUT);
+  pinMode(IN1_PIN, OUTPUT);
+  pinMode(IN2_PIN, OUTPUT);
+  fan(false);
+  analogWrite(LED_PIN, 0);
+}
+
+void loop() {
+  if (!pressed()) return;               // wait for a press
+  delay(300);                           // ignore the same press
+  while (pressed()) delay(10);          // wait until released
+  stopRequested = false;
+
+  fan(true);                            // 1. scent puff
+  waitOrStop(PUFF_MS);
+  fan(false);
+
+  for (int b = 0; b < BREATHS && !stopRequested; b++) {   // 2. guided breathing
+    if (!fade(0, 255, IN_MS)) break;
+    if (!waitOrStop(HOLD_MS)) break;
+    if (!fade(255, 0, OUT_MS)) break;
+  }
+
+  fan(false);                           // 3. everything off
+  analogWrite(LED_PIN, 0);
+  while (pressed()) delay(10);
+  delay(300);
+}
+`;
+
 // ---------------------------------------------------------------- ENGINE
 const WCOL = { gnd: '#111111', v3: '#e0302f', v5: '#ff6a00', vmot: '#ffd400', sig: ['#ffe600', '#2ecc40', '#1e88ff', '#b05cff', '#ffffff', '#00e5ff', '#ff4fa3', '#8d6e63', '#9e9e9e', '#7cff4f'] };
 function design(req, opts = {}) {
-  const q0 = JSON.parse(JSON.stringify({ board: req.board || opts.board || 'esp8266', bread: req.bread || opts.bread || null, items: req.items || {}, text: req.text || '' }));
+  const q0 = JSON.parse(JSON.stringify({ board: req.board || opts.board || 'esp8266', bread: req.bread || opts.bread || null, items: req.items || {}, text: req.text || '', pins: req.pins || null, preset: req.preset || null }));
   const P2 = allParts(), B = BOARDS[req.board || opts.board || 'esp8266'], it = JSON.parse(JSON.stringify(req.items || {})), notes = [], warns = [], steps = [];
   // ---- auto-complete the build (the "best way" rules)
+  const fanN = it.fan ? it.fan.n : 0; if (fanN) { it.dcmotor = { n: (it.dcmotor ? it.dcmotor.n : 0) + fanN }; delete it.fan; }
   const motors = it.dcmotor ? it.dcmotor.n : 0, steppers = it.stepper ? it.stepper.n : 0;
+  const isFan = k => k >= motors - fanN, mlab = k => isFan(k) ? (fanN > 1 ? 'FAN' + (k - (motors - fanN) + 1) : 'FAN') : 'M' + (k + 1);
   if (motors && !it.l298n) { it.l298n = { n: Math.ceil(motors / 2), auto: 1 }; notes.push(`Added ${it.l298n.n > 1 ? it.l298n.n + ' L298N drivers' : 'an L298N driver'}: a GPIO pin can only give ~12 mA, a TT motor needs 150–250 mA.`); }
   if (steppers && !it.uln2003) { it.uln2003 = { n: steppers, auto: 1 }; notes.push('Added a ULN2003 per stepper: the 28BYJ-48 is sold with it and needs 4 driven coils.'); }
   if (it.uln2003 && !steppers) { it.stepper = { n: it.uln2003.n, auto: 1 }; }
@@ -150,22 +238,23 @@ function design(req, opts = {}) {
   const nospeed = !!it.nospeed;
   if (it.l298n) for (let i = 0; i < it.l298n.n; i++) { const p = P({ id: 'l298n' + i, type: 'l298n', name: P2.l298n.name + (it.l298n.n > 1 ? ' ' + (i + 1) : ''), side: 'bot', w: 43, l: 43, pins: ['ENA', 'IN1', 'IN2', 'IN3', 'IN4', 'ENB'] });
     const mm = Math.min(2, motors - i * 2); const n = i ? i + 1 : '';
-    if (mm >= 1) { if (!nospeed) add(p, 'ENA', 'pwm', 'M' + (i * 2 + 1) + ' speed'); add(p, 'IN1', 'out', 'M' + (i * 2 + 1) + ' dir A'); add(p, 'IN2', 'out', 'M' + (i * 2 + 1) + ' dir B'); }
-    if (mm >= 2) { add(p, 'IN3', 'out', 'M' + (i * 2 + 2) + ' dir A'); add(p, 'IN4', 'out', 'M' + (i * 2 + 2) + ' dir B'); if (!nospeed) add(p, 'ENB', 'pwm', 'M' + (i * 2 + 2) + ' speed'); } }
+    if (mm >= 1) { if (!nospeed) add(p, 'ENA', 'pwm', mlab(i * 2) + ' speed'); add(p, 'IN1', 'out', mlab(i * 2) + ' dir A'); add(p, 'IN2', 'out', mlab(i * 2) + ' dir B'); }
+    if (mm >= 2) { add(p, 'IN3', 'out', mlab(i * 2 + 1) + ' dir A'); add(p, 'IN4', 'out', mlab(i * 2 + 1) + ' dir B'); if (!nospeed) add(p, 'ENB', 'pwm', mlab(i * 2 + 1) + ' speed'); } }
   if (it.uln2003) for (let i = 0; i < it.uln2003.n; i++) { const p = P({ id: 'uln' + i, type: 'uln2003', name: P2.uln2003.name + (it.uln2003.n > 1 ? ' ' + (i + 1) : ''), side: 'bot', w: 35, l: 32, pins: ['IN1', 'IN2', 'IN3', 'IN4'] }); ['IN1', 'IN2', 'IN3', 'IN4'].forEach(k => add(p, k, 'out', 'STEP' + (it.uln2003.n > 1 ? i + 1 : '') + ' ' + k)); }
   if (it.relay) { const ch = Math.min(8, it.relay.chan || 1); for (let i = 0; i < it.relay.n; i++) { const p = P({ id: 'relay' + i, type: 'relay', chan: ch, name: `${ch}-channel relay`, side: 'bot', w: ch <= 2 ? 26 + ch * 13 : 14 + ch * 14, l: 50, pins: Array.from({ length: ch }, (_, j) => 'IN' + (j + 1)) }); for (let j = 0; j < ch; j++) add(p, 'IN' + (j + 1), 'out', 'RELAY' + (j + 1)); } }
   if (it.servo) for (let i = 0; i < it.servo.n; i++) { const p = P({ id: 'servo' + i, type: 'servo', name: P2.servo.name, side: 'bot', w: 23, l: 12.5 }); add(p, 'S', 'pwm', 'SERVO' + (it.servo.n > 1 ? i + 1 : '')); }
   if (it.hcsr04) for (let i = 0; i < it.hcsr04.n; i++) { const p = P({ id: 'sonar' + i, type: 'hcsr04', name: P2.hcsr04.name, side: 'bot', w: 45, l: 20, pins: ['VCC', 'TRIG', 'ECHO', 'GND'] }); add(p, 'TRIG', 'out', 'TRIG'); add(p, 'ECHO', 'in', 'ECHO'); if (B.logic < 5) warns.push('HC-SR04 ECHO is 5V: put a 1k/2k divider on it, or buy the HC-SR04P (3.3V) version.'); }
   Object.entries(P2).filter(([k, p]) => p.custom && it[k] && p.where === 'bot').forEach(([k, cp]) => { for (let i = 0; i < it[k].n; i++) { const p = P({ id: k + i, type: 'custom', name: cp.name, side: 'bot', w: cp.w || 24, l: cp.l || 18, pins: (cp.pins || []).map(x => x.n), cp }); (cp.pins || []).filter(x => /out|in|pwm|ana/.test(x.r)).forEach(x => add(p, x.n, x.r, cp.name + ' ' + x.n)); } });
-  if (motors) for (let i = 0; i < motors; i++) P({ id: 'motor' + i, type: 'dcmotor', name: 'DC motor M' + (i + 1), side: 'motor', drv: 'l298n' + Math.floor(i / 2), out: i % 2 ? ['OUT3', 'OUT4'] : ['OUT1', 'OUT2'] });
+  if (motors) for (let i = 0; i < motors; i++) P({ id: 'motor' + i, type: 'dcmotor', fan: isFan(i) ? 1 : 0, name: isFan(i) ? 'Mini 5V fan' + (fanN > 1 ? ' ' + (i - (motors - fanN) + 1) : '') : 'DC motor M' + (i + 1), side: 'motor', drv: 'l298n' + Math.floor(i / 2), out: i % 2 ? ['OUT3', 'OUT4'] : ['OUT1', 'OUT2'] });
   if (steppers) for (let i = 0; i < steppers; i++) P({ id: 'stepper' + i, type: 'stepper', name: '28BYJ-48 stepper' + (steppers > 1 ? ' ' + (i + 1) : ''), side: 'motor', drv: 'uln' + i });
   if (it.battery) P({ id: 'bat', type: 'battery', name: 'Battery ' + (it.battery.kind || '2×18650 (7.4V)'), side: 'pwr', kind: it.battery.kind || '2×18650 (7.4V)' });
   // ---- pins: PWM needs first (scarce), then the rest, keeping the header order for clean, uncrossed wires
   const roleRank = { ana: 0, pwm: 1, in: 2, out: 3 }, order = req2.map((r, i) => ({ r, i })).sort((a, b) => (roleRank[a.r.role] - roleRank[b.r.role]) || a.i - b.i);
-  order.forEach(({ r }) => { r.pin = pick(r.role, r.label); });
+  const LOCK = req.pins || {}; order.forEach(({ r }) => { const lk = LOCK[r.label]; if (lk && B.gpio[lk] != null && !used.has(lk)) { r.pin = lk; r.locked = 1; used.add(lk); } });
+  order.forEach(({ r }) => { if (!r.locked) r.pin = pick(r.role, r.label); });
   // re-sort the non-PWM pins so that wires don't cross: earlier part (left/top) → earlier header pin
   const hdr = pool(), idx = p => hdr.indexOf(p);
-  ['in', 'out'].forEach(role => { const rs = req2.filter(r => r.role === role && r.pin && !B.risky.includes(r.pin)), ps = rs.map(r => r.pin).sort((a, b) => idx(a) - idx(b)); rs.forEach((r, i) => { r.pin = ps[i]; }); });
+  ['in', 'out'].forEach(role => { const rs = req2.filter(r => r.role === role && r.pin && !r.locked && !B.risky.includes(r.pin)), ps = rs.map(r => r.pin).sort((a, b) => idx(a) - idx(b)); rs.forEach((r, i) => { r.pin = ps[i]; }); });
   if (reserveI2C) { used.add(B.i2c.SDA); used.add(B.i2c.SCL); }
   // ---- layout (mm). board on the left, breadboard to the right, 3.3V modules above, 5V/motor side below
   const pitch = 2.54, bbW = BB.cols * pitch + 6, bbD = BB.rails ? 55 : 36;
@@ -300,7 +389,7 @@ function design(req, opts = {}) {
       relay: `Electrically-controlled switch: a tiny 3.3V signal flips a real switch that can power lamps, pumps or fans on a separate circuit. Active-LOW.`,
       uln2003: `Stepper driver: switches the 4 coils of the 28BYJ-48 in sequence, so the motor moves in exact steps.`,
       stepper: 'Precise motor: turns in exact steps (2048 per turn) instead of spinning freely. Good for dials, locks, camera sliders.',
-      dcmotor: `Drive motor${p.out ? ' on ' + p.out.join('/') : ''}: spins a wheel. Direction and speed come from the L298N.`,
+      dcmotor: p.fan ? `Fan${p.out ? ' on ' + p.out.join('/') : ''}: blows air. Strength comes from the L298N's EN pin (PWM).` : `Drive motor${p.out ? ' on ' + p.out.join('/') : ''}: spins a wheel. Direction and speed come from the L298N.`,
       servo: `Angle motor${at}: moves to an exact angle (0–180°) and holds it. Steering, flaps, a camera pan.`,
       hcsr04: 'Distance sensor: sends an ultrasonic ping (TRIG) and times the echo (ECHO) to measure 2–400 cm. Obstacle detection.',
       dht11: `Reads temperature and humidity${at} through one data pin.`,
@@ -310,11 +399,25 @@ function design(req, opts = {}) {
       custom: (p.cp && p.cp.purpose) || `${p.name}: your own part from the Parts bay${at}.`
     })[p.type] || '';
   });
+  if (req.preset === 'aegis') {
+    const pp = t => parts.find(p => p.type === t), set = (t, x) => { const p = pp(t); if (p) p.purpose = x; };
+    set('board', 'The brain: runs the breathing pattern (in 4 s · hold 4 s · out 6 s) and the scent puff.');
+    set('led', 'Breath rune (D6): brightens for 4 s = breathe in, stays on 4 s = hold, fades for 6 s = breathe out. Long exhales slow your heart rate.');
+    set('button', 'Start / stop (D7): press once for a session (scent puff + 5 slow breaths), press again to stop it.');
+    set('l298n', 'Fan driver: the board\'s pins are too weak for a fan, so the L298N switches battery power into it. D5 = puff strength, D1/D2 = direction. Prototype only: the pocket version uses one small transistor instead.');
+    set('dcmotor', 'Scent puff fan: blows the smell from the felt pad (1 drop of peppermint oil, in a vented capsule OUTSIDE the mask) toward you for 2 s.');
+    set('battery', '2×18650 (7.4 V): powers the fan through the L298N, and the board through the L298N\'s 5V pin → VIN. No USB cable. Not 4×AA: the L298N\'s 5V regulator needs about 7 V in, so 6 V would make the board reset.');
+    set('breadboard', 'Holds the breath LED, its resistor and the button.');
+    notes.unshift('Aegis Mist preset: pins match the sketch in your Grimoire (LED D6 · button D7 · fan D5/D1/D2), so the Code tab is the real Aegis code.');
+    notes.push('Scent charm: 1 drop of peppermint or rosemary oil on felt, in a pill case with holes, in front of the fan, OUTSIDE the mask. Never oil in a mist.');
+    notes.push('Cold fog (optional) is a separate 113 kHz atomizer module with its own power: distilled water only, aimed away from the face, emptied and dried after use.');
+  }
   return { v: 1, q: q0, board: req.board || 'esp8266', bread: bk, power, parts, wires, req: req2.map(r => ({ part: r.part.id, partName: r.part.name, pinKey: r.pinKey, role: r.role, label: r.label, pin: r.pin })), notes, warns, steps, bom, items: it, text: req.text || '' };
 }
 
 // ---------------------------------------------------------------- STARTER CODE
 function code(d) {
+  if (d.q && d.q.preset === 'aegis' && d.board === 'esp8266') return AEGIS_CODE;
   const B = BOARDS[d.board], name = p => B.pinName(p), L = [], S = [], LOOP = [], inc = new Set(), defs = [];
   const def = (label, pin) => { const id = label.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''); defs.push(`#define ${id.padEnd(14)} ${/^A\d/.test(pin) ? pin : name(pin)}   // ${pin}`); return id; };
   const R = d.req.filter(r => r.pin);
@@ -371,7 +474,7 @@ function edit(d, text) {
   q.text = (d.q.text || '') + ' · ' + String(text).trim();
   return { q, said };
 }
-const redesign = (q, opts) => design({ board: q.board, bread: q.bread, items: JSON.parse(JSON.stringify(q.items)), text: q.text }, opts || {});
+const redesign = (q, opts) => design({ board: q.board, bread: q.bread, items: JSON.parse(JSON.stringify(q.items)), text: q.text, pins: q.pins || null, preset: q.preset || null }, opts || {});
 
 // ---------------------------------------------------------------- WIRELESS: turn any design into a remote-controlled system (ESP-NOW)
 // names, labels and purposes for the wireless remote/car (also re-applied after every edit)
@@ -415,5 +518,5 @@ function rcCode(sys, which) {
   return `// RECEIVER (car) · ${B.name} · generated by CERBERUS\n${head}\n\n${defs}\n\n${struct}\nvolatile Cmd cmd;\nvolatile unsigned long lastRx = 0;\n\n${esp32 ? 'void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {' : 'void onRecv(uint8_t *mac, uint8_t *data, uint8_t len) {'}\n  if (len == sizeof(Cmd)) { memcpy((void *)&cmd, data, sizeof(Cmd)); lastRx = millis(); }\n}\n\n// dir: speed -255..255\nvoid motor(int en, int a, int b, int s) {\n  digitalWrite(a, s > 0); digitalWrite(b, s < 0);\n  if (en >= 0) analogWrite(en, abs(s));\n}\n\nvoid setup() {\n  Serial.begin(115200);\n${esp32 ? '' : '  analogWriteRange(255);\n'}${R.map(r => `  pinMode(${id(r.label)}, OUTPUT);`).join('\n')}\n  WiFi.mode(WIFI_STA);\n  Serial.print("CAR MAC: "); Serial.println(WiFi.macAddress());   // copy this into the remote sketch\n  esp_now_init();\n${esp32 ? '' : '  esp_now_set_self_role(ESP_NOW_ROLE_SLAVE);\n'}  esp_now_register_recv_cb(onRecv);\n}\n\nvoid loop() {\n  if (millis() - lastRx > 300) {   // failsafe: lost the remote → stop\n${m1.a ? `    motor(${en(m1.en)}, ${id(m1.a.label)}, ${id(m1.b.label)}, 0);\n` : ''}${m2.a ? `    motor(${en(m2.en)}, ${id(m2.a.label)}, ${id(m2.b.label)}, 0);\n` : ''}    return;\n  }\n  int y = cmd.y, x = cmd.x, s = cmd.speed;\n  int left  = constrain((y + x) * s / 100, -255, 255);   // tank-style mixing\n  int right = constrain((y - x) * s / 100, -255, 255);\n${m1.a ? `  motor(${en(m1.en)}, ${id(m1.a.label)}, ${id(m1.b.label)}, left);    // M1 = left wheel\n` : ''}${m2.a ? `  motor(${en(m2.en)}, ${id(m2.a.label)}, ${id(m2.b.label)}, right);   // M2 = right wheel\n` : ''}}\n`;
 }
 
-LW.circuit = { BOARDS, BREAD, PARTS, allParts, parse, design, code, WCOL, edit, redesign, rc, rcCode, dressRemote, dressCar, build: (text, opts = {}) => { const q = parse(text); const d = design(Object.assign({ board: q.board || opts.board || 'esp8266', bread: q.bread || opts.bread, items: Object.assign(q.items, opts.power ? { power: opts.power } : {}), text }), opts); return d; } };
+LW.circuit = { BOARDS, BREAD, PARTS, allParts, parse, design, code, WCOL, edit, redesign, rc, rcCode, dressRemote, dressCar, build: (text, opts = {}) => { const q = parse(text); const d = design(Object.assign({ board: q.board || opts.board || 'esp8266', bread: q.bread || opts.bread, items: Object.assign(q.items, opts.power ? { power: opts.power } : {}), text, pins: q.pins || null, preset: q.preset || null }), opts); return d; } };
 }
