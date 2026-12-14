@@ -162,6 +162,7 @@ const guessTr = (t, s) => s === 'uni' ? 'uni' : /\b(gym|workout|chest|legs?|back
 const tasks = () => O.live(X().tasks).map(([id, t]) => Object.assign({ id }, t, { side: t.side || (t.tr === 'uni' ? 'uni' : 'og') }));
 const repeatsOn = (t, d) => { const r = t.rep; if (!r || !r.k || r.k === 'none') return false; if (t.due && d < t.due) return false; if (t.until && d > t.until) return false; if (r.k === 'daily') return true; if (r.k === 'days') return (r.days || []).includes(wd(d)); if (r.k === 'weekly') return wd(d) === wd(t.due || today()); if (r.k === 'monthly') return +d.slice(8) === +(t.due || today()).slice(8); return false; };
 const isDone = (t, d) => t.rep && t.rep.k && t.rep.k !== 'none' ? !!((t.dn || {})[d]) : !!t.done;
+const tasksOnAll = (d, w) => tasksOn(d, w);
 function tasksOn(d, which) {   // what belongs to day d (overdue rolls into today)
   const T = today();
   return tasks().filter(t => (!which || t.side === which) && (t.rep && t.rep.k && t.rep.k !== 'none' ? repeatsOn(t, d) : (t.due === d || (d === T && t.due && t.due < T && !t.done)))).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
@@ -176,7 +177,7 @@ function addTask(o) { const id = O.uid(); X().tasks[id] = Object.assign({ title:
 
 // quick add (shared by Base, Plan, Plan Tomorrow)
 function quickAdd(host, opts = {}) {
-  const def = opts.date || today(); let S = { side: null, date: def, rep: 'none', days: [], time: '', easy: 0 };
+  const def = opts.date || today(); let S = { side: opts.side || null, date: def, rep: 'none', days: [], time: '', easy: 0 };
   host.innerHTML = `<div class="qa"><div class="qarow"><input class="inp" id="qaT" placeholder="${opts.ph || 'New task… e.g. Chest day, read 30 pages, ESP32 wiring'}" maxlength="140" autocomplete="off">${('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) ? '<button class="btn sm" id="qaMic" aria-label="Speak">🎤</button>' : ''}</div>
     <div class="qaside"><button class="qs u" data-qs="uni">🟣 UNI</button><button class="qs o" data-qs="og">☣ OFF-GRID</button><small class="mut" id="qaGuess"></small></div>
     <div class="chips qadate">${[['Today', today()], ['Tomorrow', addDays(today(), 1)], ['Weekend', addDays(today(), (6 - wd(today()) + 7) % 7 || 7)], ['No date', '']].map(([l, v]) => `<button class="chip${S.date === v ? ' on' : ''}" data-qd="${v}">${l}</button>`).join('')}<label class="chip qapick">📅 <input type="date" id="qaD" value="${def}"></label></div>
@@ -190,7 +191,7 @@ function quickAdd(host, opts = {}) {
   host.querySelector('#qaRep').onchange = e => { S.rep = e.target.value; host.querySelector('#qaDays').hidden = S.rep !== 'days'; host.querySelector('#qaUw').hidden = S.rep === 'none'; if (S.rep !== 'none' && !S.date) { S.date = today(); paint(); } };
   const go = () => { const title = T.value.trim(); if (!title) return T.focus(); const sd = S.side || guessSide(title);
     addTask({ title, side: sd, tr: guessTr(title, sd), due: S.date, time: host.querySelector('#qaTime').value, rep: { k: S.rep, days: S.days }, until: S.rep !== 'none' ? host.querySelector('#qaU').value : '', easy: host.querySelector('#qaEasy').checked ? 1 : 0 });
-    T.value = ''; S.side = null; paint(); opts.onAdd && opts.onAdd(); LW.toast(`${sd === 'uni' ? '🟣 UNI' : '☣ OFF-GRID'} · ${S.date ? nice(S.date) : 'no date'}`); T.focus(); };
+    T.value = ''; S.side = opts.side || null; paint(); opts.onAdd && opts.onAdd(); LW.toast(`${sd === 'uni' ? '🟣 UNI' : '☣ OFF-GRID'} · ${S.date ? nice(S.date) : 'no date'}`); T.focus(); };
   host.querySelector('#qaGo').onclick = go; T.onkeydown = e => { if (e.key === 'Enter') go(); };
   const mic = host.querySelector('#qaMic'); if (mic) mic.onclick = () => listen(txt => { T.value = txt; paint(); }, mic);
 }
@@ -237,17 +238,19 @@ O.page('plan', 'Plan', 'One to-do for both worlds. Every task is UNI or OFF-GRID
   body.innerHTML = `<div class="opgrid plan"><div class="box"><h3>NEW TASK</h3><div id="plQa"></div></div>
     <div class="box"><div class="calh"><button class="btn sm" data-cal="-1">◀</button><b>${MON[CAL.m]} ${CAL.y}</b><button class="btn sm" data-cal="1">▶</button><button class="btn sm" data-cal="0">Today</button></div><div class="cal" id="plCal"></div><div class="callg"><span><i class="u"></i>UNI</span><span><i class="o"></i>OFF-GRID</span><span><i class="x"></i>late</span></div></div>
     <div class="box" id="plDay"></div><div class="box" id="plBack"></div></div>`;
-  quickAdd($('#plQa'), { date: CAL.sel, onAdd: () => paintPlan() }); paintPlan();
+  const U = side() === 'uni'; quickAdd($('#plQa'), { date: CAL.sel, side: U ? 'uni' : null, ph: U ? 'New UNI task… e.g. Revise OOAD ch.3, submit Algorithmics lab' : null, onAdd: () => paintPlan() }); paintPlan();
+  if (U) { $('#opSub').textContent = 'Your UNI tasks. Personal ones live in OFF-GRID.'; const qs = $('#plQa .qaside'); if (qs) qs.hidden = true; }
 });
 function paintPlan() {
+  const U = side() === 'uni', tasksOn = (d, w) => tasksOnAll(d, U ? 'uni' : w);   // in UNI the Plan shows UNI tasks only
   const cal = $('#plCal'); if (!cal) return; const first = new Date(CAL.y, CAL.m, 1), start = (first.getDay() + 6) % 7, n = new Date(CAL.y, CAL.m + 1, 0).getDate();
   let h = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span class="cw">${x}</span>`).join('') + '<span></span>'.repeat(start);
   for (let i = 1; i <= n; i++) { const d = dk(new Date(CAL.y, CAL.m, i, 12)), ts = tasksOn(d), u = ts.filter(t => t.side === 'uni' && !isDone(t, d)).length, o = ts.filter(t => t.side === 'og' && !isDone(t, d)).length, done = ts.length && ts.every(t => isDone(t, d)), late = d < today() && ts.some(t => !isDone(t, d));
     h += `<button class="cd${d === today() ? ' now' : ''}${d === CAL.sel ? ' sel' : ''}${done ? ' clr' : ''}" data-cd="${d}"><b>${i}</b><span>${'<i class="u"></i>'.repeat(Math.min(3, u))}${'<i class="o"></i>'.repeat(Math.min(3, o))}${late ? '<i class="x"></i>' : ''}</span></button>`; }
   cal.innerHTML = h;
   const ts = tasksOn(CAL.sel);
-  $('#plDay').innerHTML = `<h3>${CAL.sel === today() ? 'TODAY' : CAL.sel === addDays(today(), 1) ? 'TOMORROW' : nice(CAL.sel).toUpperCase()} · ${ts.filter(t => isDone(t, CAL.sel)).length}/${ts.length}</h3>${gymLine(CAL.sel)}${ts.map(t => taskRow(t, CAL.sel)).join('') || '<p class="mut">Nothing planned. Add something on the left, or enjoy it.</p>'}`;
-  const back = tasks().filter(t => !t.due && !t.done && (!t.rep || t.rep.k === 'none'));
+  $('#plDay').innerHTML = `<h3>${CAL.sel === today() ? 'TODAY' : CAL.sel === addDays(today(), 1) ? 'TOMORROW' : nice(CAL.sel).toUpperCase()} · ${ts.filter(t => isDone(t, CAL.sel)).length}/${ts.length}</h3>${U ? '' : gymLine(CAL.sel)}${ts.map(t => taskRow(t, CAL.sel)).join('') || '<p class="mut">Nothing planned. Add something on the left, or enjoy it.</p>'}`;
+  const back = tasks().filter(t => (!U || t.side === 'uni') && !t.due && !t.done && (!t.rep || t.rep.k === 'none'));
   $('#plBack').innerHTML = `<h3>BACKLOG · no date · ${back.length}</h3>${back.map(t => `<div class="ogt-row s-${t.side}"><button class="ogchk" data-ogtk="${t.id}" data-d="${today()}">${t.done ? '✓' : ''}</button><div class="ogtt"><b>${esc(t.title)}</b><small>${t.side === 'uni' ? '🟣 UNI' : '☣ OFF-GRID'}</small></div><button class="btn sm" data-ogsched="${t.id}" title="Put it on the selected day">→ ${CAL.sel === today() ? 'today' : nice(CAL.sel)}</button></div>`).join('') || '<p class="mut">Empty. Undated ideas land here.</p>'}`;
 }
 document.addEventListener('click', e => {
@@ -418,6 +421,7 @@ O.page('oghome', 'OFF-GRID', '', body => {
   const left = V.end ? Math.ceil((new Date(V.end + 'T00:00') - new Date(T + 'T00:00')) / 864e5) : null;
   const list = low ? ts.filter(t => t.easy || /\b(read|walk|water|plan|tidy|clean)\b/i.test(t.title)) : ts;
   body.innerHTML = `<div class="oghero"><canvas id="ogWolf"></canvas><div class="ogh-t"><small>${esc(DOWL[wd(T)].toUpperCase())} · ${nice(T).toUpperCase()}${left != null ? ` · UNI RESTARTS IN ${left}D` : ''}</small><h1 class="glitch" data-t="OFF-GRID">OFF-GRID</h1><div class="integ"><span>SYSTEM INTEGRITY</span><b>${integ}%</b><i style="--p:${integ}%"></i></div><p class="mut">${rotMsg(integ, hs, T)}</p>${contractHTML(T)}</div></div>
+  <div id="ogDeb">${LW.life && LW.life.debriefCard ? LW.life.debriefCard() : ''}</div>
   <div class="denh"><b>THE DEN</b><small>every part of your break, one wheel · tap a segment</small></div><div id="ogDen"></div>
   <div class="row2 ogfoot"><button class="btn sm" data-ogo="drop">◆ Dead drop</button><button class="btn sm" data-ogo="ogwrap">📼 Week wrapped</button><button class="btn sm" data-ogo="ognotify">🔔 Notifications</button><button class="btn sm" data-ogside="uni">🟣 Back to UNI</button></div>`;
   const cv = $('#ogWolf'); if (cv) heroStop = binaryWolf(cv, { scale: 0.86 });

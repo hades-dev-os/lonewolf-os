@@ -65,6 +65,9 @@ const TRACKS = {
   life: { name: 'LIFE', long: 'Life ops, habits, tasks', c: '#ffc24a', ranks: LAD(['Civilian', 'Operative', 'Handler', 'Fixer', 'Ghost', 'Mastermind', 'Legend']) }
 };
 const TR = Object.keys(TRACKS);
+// what each world SHOWS: UNI = only the UNI track · OFF-GRID = the personal ones (gym, read, write, life). Data stays the same.
+const ogSide = () => !!(LW.og && LW.og.side() === 'og');
+const TRV = () => ogSide() ? TR.filter(t => t !== 'uni') : ['uni'];
 // per-device counters: key "track" = old shared total, "track@device" = what each device earned since v3
 const DEV = LW.dev || 'dx';
 const sumKey = (o, t) => Object.entries(o || {}).reduce((a, [k, v]) => a + ((k === t || k.startsWith(t + '@')) ? (+v || 0) : 0), 0);
@@ -127,7 +130,7 @@ function addT(t, n, msg, d) {
 const trSel = (id, val) => `<select class="sel" id="${id}">${TR.map(t => `<option value="${t}"${t === val ? ' selected' : ''}>${TRACKS[t].name} · ${TRACKS[t].long}</option>`).join('')}</select>`;
 const trDot = t => `<i class="tdot" style="background:${TRACKS[t].c}"></i>`;
 function tracksHTML(hidePaused) {
-  return TR.filter(t => !(hidePaused && isPaused(t))).map(t => {
+  return TRV().filter(t => !(hidePaused && isPaused(t))).map(t => {
     const c = TRACKS[t].c, s = sig(t), f = formRank(t);
     if (isPaused(t)) return `<div class="trk paused"><b style="color:${c}">${TRACKS[t].name}</b><div class="xb2"><i style="width:${s.pct}%;background:${c};opacity:.3"></i></div><small>asleep</small><span class="rn">frozen at ${esc(f.name)} · archive ${xpOf(t)}</span></div>`;
     const td = todayXP(t);
@@ -204,18 +207,10 @@ const BR = [
     { k: 'bounties', f: 'bounties', n: 'Weekly Bounties', d: 'Lights up when you claim one', run: () => openOp('bounties') },
     { k: 'log', f: 'log', i: 1, n: 'Breach log', d: 'Rank, heatmap, node grid', run: tab('log') },
     { k: 'wrapped', f: 'wrapped', i: 1, n: 'Weekly Wrapped', d: 'Your leaked weekly report', run: () => openOp('wrapped') }] },
-  { id: 'life', name: 'LIFE OPS', sub: 'debrief · tasks · habits · gym', nodes: [
-    { k: 'debrief', f: 'debrief', n: 'Debrief', d: 'Daily field report: one tap per question', run: () => openOp('debrief') },
-    { k: 'tasks', f: 'tasks', n: 'Tasks', d: 'Lights up when you complete one', run: () => openOp('tasks') },
-    { k: 'habits', f: 'habits', n: 'Habits', d: 'Lights up when you check one off', run: () => openOp('habits') },
-    { k: 'gymlab', f: 'gymlab', n: 'Gym Lab', d: 'Lights up when you log a set', run: () => openOp('gymlab') },
-    { k: 'tracks', f: 'tracks', i: 1, n: 'Tracks & Seasons', d: 'Signal, form ranks, session log (undo)', run: () => openOp('tracks') }] },
-  { id: 'vault', name: 'ARCHIVE', sub: 'library · ink · journal', nodes: [
-    { k: 'library', f: 'library', n: 'Library', d: 'Lights up when pages are read', run: () => openOp('library') },
-    { k: 'qbook', f: 'library', q: 1, n: '▶ Continue reading', d: 'Opens your last book at the bookmark', run: () => LW.life && LW.life.resumeBook() },
-    { k: 'ink', f: 'ink', n: 'Ink Log', d: 'Lights up when new words are counted', run: () => openOp('ink') },
-    { k: 'journal', f: 'journal', n: 'Journal', d: 'PIN-locked, encrypted on this device', run: () => openOp('journal') },
-    { k: 'jlock', f: 'journal', q: 1, n: 'Lock vault', d: 'Wipe the key from memory', run: () => { lockVault(); visit('jlock'); LW.toast('Vault locked'); renderHub(); } }] },
+  { id: 'plan', name: 'PLAN', sub: 'uni tasks · study report · season', nodes: [
+    { k: 'uplan', f: 'tasks', n: 'Plan', d: 'Your UNI tasks and calendar', run: () => openOp('plan') },
+    { k: 'debrief', f: 'debrief', n: 'Study report', d: 'Revision done outside the app (lectures, labs, paper notes)', run: () => openOp('debrief') },
+    { k: 'tracks', f: 'tracks', i: 1, n: 'Signal & Season', d: 'Your UNI signal, form rank, semester / exams / holidays', run: () => openOp('tracks') }] },
   { id: 'cipher', name: 'CIPHER LAB', sub: 'crypto · passwords · manual', nodes: [
     { k: 'cipher', f: 'cipher', n: 'Ciphers', d: 'Caesar (brute force), Vigenère, Atbash', run: () => openOp('cipher', 'ciphers') },
     { k: 'encode', f: 'cipher', n: 'Encode', d: 'Base64, hex, binary, URL', run: () => openOp('cipher', 'encode') },
@@ -414,7 +409,7 @@ function opsFor(d) {
   let h = 2166136261; for (const ch of d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
   const r = () => (h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296;
   const OPF = { cards: 'burner', drills: 'workbench', missions: 'workbench', breach: 'breach', heist: 'heist', audio: 'audio', focus: 'focus', habit: 'habits', task: 'tasks', read: 'library', gym: 'debrief', manual: 'manual', cipher: 'cipher', shell: 'shell', write: 'ink' };
-  const avail = OPS_POOL.filter(o => !(o.tr && isPaused(o.tr)) && !hidden(OPF[o.k]));
+  const avail = OPS_POOL.filter(o => !(o.tr && isPaused(o.tr)) && !hidden(OPF[o.k]) && !['habit', 'task', 'read', 'gym', 'write'].includes(o.k));   // Daily Ops = study only; personal stuff lives in OFF-GRID
   const from = (g, skip) => { let a = avail.filter(o => (g === 'any' || o.g === g) && !skip.includes(o)); if (!a.length) a = avail.filter(o => !skip.includes(o)); return a[Math.floor(r() * a.length)]; };
   const ex = SEASON().mode === 'exams';
   const a = from('uni', []), b = from(ex ? 'uni' : 'life', [a]), c = from('any', [a, b]);
@@ -428,12 +423,12 @@ function opsStreak() { let n = 0; const d = new Date(); if (!X().opsPaid[dkey(d)
 function claimOps() {
   const st = opsState(); if (st.done < 3 || st.paid) return;
   X().opsPaid[day()] = 1; visit('ops'); sfx('breach');
-  addT('uni', 40, 'DAILY OPS CLEARED'); setTimeout(() => addT('life', 20, 'Ops bonus'), 1200);
+  addT('uni', 60, 'DAILY OPS CLEARED');
 }
 function opsHTML(compact) {
   const st = opsState();
   return `<div class="opsl">${st.list.map((x, i) => `<button class="opi${x.done ? ' done' : ''}" data-op="${i}" style="text-align:left"><span class="ck">${x.done ? '✓' : i + 1}</span><b>${esc(x.o.t)}</b><span class="mut">${x.v}/${x.o.n}</span><div class="meter"><i style="width:${x.v / x.o.n * 100}%"></i></div></button>`).join('')}</div>
-  <div class="row2" style="margin-top:12px;justify-content:space-between"><span class="mut">${st.paid ? '✓ Cleared today. Streak ' + opsStreak() + 'd' : st.done === 3 ? 'All clear. Claim your payout.' : 'Clear all 3 for +40 UNI and +20 LIFE.'}${compact ? '' : ' · new ops at 04:00'}</span>${st.done === 3 && !st.paid ? '<button class="btn go" data-claim>Claim payout</button>' : ''}</div>`;
+  <div class="row2" style="margin-top:12px;justify-content:space-between"><span class="mut">${st.paid ? '✓ Cleared today. Streak ' + opsStreak() + 'd' : st.done === 3 ? 'All clear. Claim your payout.' : 'Clear all 3 for +60 UNI.'}${compact ? '' : ' · new ops at 04:00'}</span>${st.done === 3 && !st.paid ? '<button class="btn go" data-claim>Claim payout</button>' : ''}</div>`;
 }
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-claim]'); if (c) { claimOps(); refreshAll(); return; }
@@ -731,7 +726,7 @@ page('focus', 'Infiltration', 'Focus timer. Pick a track, go dark. Strict stealt
     <label class="row2"><input type="checkbox" id="fStrict" ${pref.strict === false ? '' : 'checked'}> Strict stealth (leaving the app fails the run)</label>
     <label class="row2" style="margin-top:6px"><input type="checkbox" id="fAmbC" ${pref.amb ? 'checked' : ''}> Ambience (synth drone + data blips)</label>
     <button class="btn go" id="fGo" style="margin-top:14px;width:100%">▶ Go dark</button></div>
-    <div class="box"><h3>TODAY</h3>${TR.map(t => `<div class="row2" style="justify-content:space-between;padding:4px 0"><span>${trDot(t)}${TRACKS[t].name}</span><b>${minDay()[t] || 0} min</b></div>`).join('')}<p class="mut" style="margin-top:8px">1 XP per minute to the track you pick. The screen stays awake while the run is on.</p></div></div>`;
+    <div class="box"><h3>TODAY</h3>${TRV().map(t => `<div class="row2" style="justify-content:space-between;padding:4px 0"><span>${trDot(t)}${TRACKS[t].name}</span><b>${minDay()[t] || 0} min</b></div>`).join('')}<p class="mut" style="margin-top:8px">1 XP per minute to the track you pick. The screen stays awake while the run is on.</p></div></div>`;
   let min = pref.min || 25;
   $('#fDur').onclick = e => { const b = e.target.closest('[data-min]'); if (!b) return; min = +b.dataset.min; document.querySelectorAll('#fDur .chip').forEach(c => c.classList.toggle('on', c === b)); };
   $('#fGo').onclick = () => focusStart(min, $('#fTr').value, $('#fStrict').checked, $('#fAmbC').checked);
@@ -858,15 +853,15 @@ page('tracks', 'Tracks & Seasons', 'Big number = today. Bar = 7-day signal (it d
   const what = x => [x.m ? x.m + ' min' : '', x.pages ? x.pages + ' pages' : '', x.words ? x.words + ' words' : '', x.kind || '', x.note || ''].filter(Boolean).join(' · ');
   body.innerHTML = `<div class="box seasonbar"><h3>SEASON</h3><div class="chips">${[['semester', '🎓 Semester'], ['holidays', '🌴 Holidays'], ['exams', '🔥 Exams']].map(([k, v]) => `<button class="chip${S_.mode === k ? ' on' : ''}" data-mode="${k}">${v}</button>`).join('')}</div>
       <p class="mut">Holidays puts UNI to sleep: no draining, no questions, hidden from Home. Exams makes Daily Ops all-uni. Pause any single track below.</p>
-      <div class="row2" style="margin-top:8px">${TR.map(t => `<button class="chip${isPaused(t) ? '' : ' on'}" data-pause="${t}" style="${isPaused(t) ? '' : `border-color:${TRACKS[t].c};color:${TRACKS[t].c};background:transparent`}">${isPaused(t) ? '⏸' : '●'} ${TRACKS[t].name}</button>`).join('')}</div></div>
-    <div class="opgrid" style="margin-top:14px">${TR.map(t => { const c = TRACKS[t].c, sg = sig(t), f = formRank(t), p = isPaused(t); return `<div class="box${p ? ' dimbox' : ''}" style="border-color:color-mix(in srgb,${c} 35%,var(--line))"><div class="row2" style="justify-content:space-between"><h3 style="color:${c};margin:0">${TRACKS[t].name}</h3>${p ? '<span class="pill">asleep</span>' : ''}</div><span class="mut">${esc(TRACKS[t].long)}</span>
+      <div class="row2" style="margin-top:8px">${TRV().map(t => `<button class="chip${isPaused(t) ? '' : ' on'}" data-pause="${t}" style="${isPaused(t) ? '' : `border-color:${TRACKS[t].c};color:${TRACKS[t].c};background:transparent`}">${isPaused(t) ? '⏸' : '●'} ${TRACKS[t].name}</button>`).join('')}</div></div>
+    <div class="opgrid" style="margin-top:14px">${TRV().map(t => { const c = TRACKS[t].c, sg = sig(t), f = formRank(t), p = isPaused(t); return `<div class="box${p ? ' dimbox' : ''}" style="border-color:color-mix(in srgb,${c} 35%,var(--line))"><div class="row2" style="justify-content:space-between"><h3 style="color:${c};margin:0">${TRACKS[t].name}</h3>${p ? '<span class="pill">asleep</span>' : ''}</div><span class="mut">${esc(TRACKS[t].long)}</span>
       <div class="big" style="margin:8px 0">${p ? '—' : '+' + todayXP(t)}<small style="font-size:13px"> today</small></div>
       <div class="bar3" title="7-day signal"><i style="width:${sg.pct}%;background:${c}"></i></div><p class="mut" style="margin:6px 0 0">7-day signal ${sg.v}/${TARGET7[t]} XP</p>
       <p class="mut" style="margin:6px 0 0"><b style="color:var(--ink)">${esc(f.name)}</b> (form: ${f.v} XP in 30 days)${f.next ? ` · ${f.next[0] - f.v} to ${esc(f.next[1])}` : ''}</p>
       <p class="mut" style="margin:6px 0 0">Archive: ${xpOf(t)} XP lifetime</p></div>`; }).join('')}</div>
     <div class="opgrid" style="margin-top:14px"><div class="box" id="logBox"><h3>LOG A SESSION</h3><p class="mut">Did something away from the app? Log it. 1 XP per minute (Uni: ½ XP). Logged it by mistake? Undo it in the session log.</p>${trSel('lTr', arg === 'log' ? 'gym' : 'read')}<div class="row2" style="margin-top:8px"><input class="inp" type="number" id="lMin" min="5" max="300" value="30" style="width:110px;margin:0"><span class="mut">minutes</span></div><button class="btn go" id="lGo" style="margin-top:10px;width:100%">Log session</button></div>
     <div class="box" style="grid-column:span 2;min-width:0"><h3>SESSION LOG · tap ✕ to undo (XP comes back off too)</h3><div class="slog">${hist.map(x => `<div class="srow"><i class="tdot" style="background:${TRACKS[x.tr] ? TRACKS[x.tr].c : '#888'}"></i><span class="sd">${esc(x.d.slice(5))}</span><span class="sw"><b>${TRACKS[x.tr] ? TRACKS[x.tr].name : x.tr}</b> ${esc(SRC[x.src] || x.src)}${what(x) ? ' · ' + esc(what(x)) : ''}</span><span class="sx">${x.xp ? '+' + x.xp + ' XP' : ''}</span><button class="btn sm" data-sdel="${x.id}" aria-label="Undo">✕</button></div>`).join('') || '<p class="mut">No sessions yet.</p>'}</div></div>
-    <div class="box" style="grid-column:1/-1"><h3>LAST 14 DAYS (minutes)</h3>${chart}<div class="hubleg">${TR.map(t => `<span><i style="background:${TRACKS[t].c}"></i>${TRACKS[t].name}</span>`).join('')}</div></div></div>`;
+    <div class="box" style="grid-column:1/-1"><h3>LAST 14 DAYS (minutes)</h3>${chart}<div class="hubleg">${TRV().map(t => `<span><i style="background:${TRACKS[t].c}"></i>${TRACKS[t].name}</span>`).join('')}</div></div></div>`;
   $('#lGo').onclick = () => {
     const tr = $('#lTr').value, m = Math.min(300, Math.max(1, Math.round(+$('#lMin').value || 0)));
     addSession(tr, m, tr === 'uni' ? Math.round(m / 2) : Math.min(180, m), 'log', null, `${m} min logged`); sfx('granted');
@@ -1121,7 +1116,7 @@ const CMDS = {
   whoami: () => shOut(`operator ${sp('g', 'HADES')} · uni rank ${sp('g', LW.rankOf(LW.S.xp)[1])} · streak ${LW.streak()}d`),
   date: () => shOut(new Date().toString()),
   history: () => shOut(SH.hist.slice(-20).map((h, i) => sp('d', String(i + 1).padStart(3)) + '  ' + esc(h)).join('\n') || sp('d', '(empty)')),
-  xp: () => shOut(TR.map(t => { const xp = xpOf(t), r = rankIn(t, xp); const bar = '█'.repeat(Math.round(r.pct / 5)).padEnd(20, '░'); return `<span style="color:${TRACKS[t].c}">${TRACKS[t].name.padEnd(5)}</span> ${bar} ${String(xp).padStart(5)} XP  ${esc(r.name)}`; }).join('\n')),
+  xp: () => shOut(TRV().map(t => { const xp = xpOf(t), r = rankIn(t, xp); const bar = '█'.repeat(Math.round(r.pct / 5)).padEnd(20, '░'); return `<span style="color:${TRACKS[t].c}">${TRACKS[t].name.padEnd(5)}</span> ${bar} ${String(xp).padStart(5)} XP  ${esc(r.name)}`; }).join('\n')),
   ops: () => { const st = opsState(); shOut(st.list.map((x, i) => `${x.done ? sp('g', '[✓]') : sp('a', '[ ]')} ${i + 1}. ${esc(x.o.t)} ${sp('d', `(${x.v}/${x.o.n})`)}`).join('\n') + (st.paid ? '\n' + sp('g', 'payout claimed') : st.done === 3 ? '\n' + sp('a', 'all clear: claim it with `go ops`') : '')); },
   todo: a => {
     const tasks = () => live(X().tasks).filter(([, t]) => !t.done);
@@ -1271,7 +1266,7 @@ function refreshAll() {
 }
 // re-draw after a sync pulls changes from the other device
 let rT = 0; LW.on('save', () => { clearTimeout(rT); rT = setTimeout(() => { if ($('#v-home').classList.contains('on')) renderHomeOps(); if ($('#v-net').classList.contains('on')) renderHub(); }, 300); });
-LW.ops = { open: openOp, page, FEATURES, UI, hidden, BR, PAGES, Saver, TRACKS, TR, addT, X, count, visit, addSession, delSession, sessOn, minDay, isPaused, setPaused, setMode, SEASON, sig, formRank, todayXP, dayNet, xpOf, refreshAll, opsState, opsHTML, F, focusStart, Amb, MAN, trSel, trDot, fmt, onOp, daysBack, dkey, uid, sfx, live: liveRecs, tracksHTML, TARGET7, renderHub, get CUR() { return CUR; } };
+LW.ops = { TRV, open: openOp, page, FEATURES, UI, hidden, BR, PAGES, Saver, TRACKS, TR, addT, X, count, visit, addSession, delSession, sessOn, minDay, isPaused, setPaused, setMode, SEASON, sig, formRank, todayXP, dayNet, xpOf, refreshAll, opsState, opsHTML, F, focusStart, Amb, MAN, trSel, trDot, fmt, onOp, daysBack, dkey, uid, sfx, live: liveRecs, tracksHTML, TARGET7, renderHub, get CUR() { return CUR; } };
 LW.on('ready', () => { migrateMin(); LW.topbar(); });
 LW.on('save', () => migrateMin());
 }

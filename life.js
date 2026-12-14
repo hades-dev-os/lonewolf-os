@@ -27,7 +27,10 @@ const Q = [
   { k: 'sleep', ic: '😴', q: 'How long did you sleep last night?', opts: [['<5 h', 4.5], ['6 h', 6], ['7 h', 7], ['8 h', 8], ['9 h+', 9]] },
   { k: 'energy', ic: '⚡', q: 'Energy level today?', opts: [['1 · drained', 1], ['2', 2], ['3', 3], ['4', 4], ['5 · overclocked', 5]] }
 ];
-const activeQ = () => Q.filter(q => !q.tr || !O.isPaused(q.tr));
+// UNI asks only about study; OFF-GRID asks about the body, books, stories, sleep and energy
+const ogW = () => !!(LW.og && LW.og.side() === 'og');
+const activeQ = () => Q.filter(q => (!q.tr || !O.isPaused(q.tr)) && (ogW() ? q.k !== 'uni' : q.k === 'uni'));
+const DONE = () => ogW() ? '_done' : '_doneU';
 const debDay = d => (X().deb[d] ||= {});
 function ans(d, k) { const a = (X().deb[d] || {})[k]; if (!a || a.v == null) return null; if (a.sid && !sessLive(a.sid)) return null; return a; }
 function habitSet(d, tr, on, ids) {
@@ -60,7 +63,7 @@ function answer(d, k, v, extra) {
   if (q && q.tr && v > 0) rec.hk = habitSet(d, q.tr, true);
   debDay(d)[k] = rec;
   const all = activeQ().every(x => ans(d, x.k));
-  if (all && !(debDay(d)._done || {}).v) { debDay(d)._done = { v: 1, t: Date.now() }; O.count('debrief'); setTimeout(() => { O.addT('life', 10, 'FIELD REPORT FILED', d); sfx('breach'); }, 700); }
+  const dk = DONE(); if (all && activeQ().length && !(debDay(d)[dk] || {}).v) { debDay(d)[dk] = { v: 1, t: Date.now() }; O.count('debrief'); const og = ogW(); setTimeout(() => { O.addT(og ? 'life' : 'uni', 10, og ? 'FIELD REPORT FILED' : 'STUDY REPORT FILED', d); sfx('breach'); }, 700); }
   LW.save(); O.visit('debrief');
 }
 const optLabel = (q, v) => (q.opts.find(o => o[1] === v) || [String(v)])[0];
@@ -80,11 +83,13 @@ document.addEventListener('click', e => {
   const v = +c.dataset.ans, a = ans(d, k);
   if (a && a.v === v) { clearAns(d, k); LW.save(); sfx('denied'); }
   else { answer(d, k, v); sfx(v ? 'granted' : 'tick'); }
-  O.refreshAll();
+  O.refreshAll(); const og = document.getElementById('ogDeb'); if (og) og.innerHTML = debriefCard();
 });
-function debStatus(d) { const qs = activeQ(); return { done: qs.filter(q => ans(d, q.k)).length, n: qs.length }; }
+function debStatus(d) { const qs = activeQ(); return { done: qs.filter(q => ans(d, q.k)).length, n: qs.length || 1 }; }
 page('debrief', 'Debrief', 'Daily field report. One tap per question; it feeds your tracks, habits, charts and insights. Change your mind? Tap the answer again.', (body, arg) => {
   const d = arg === 'y' ? dOff(-1) : day();
+  if (!ogW()) { const t = document.getElementById('opTitle'), sb = document.getElementById('opSub'); if (t) t.textContent = 'Study report'; if (sb) sb.textContent = 'Revision you did outside the app: lectures, labs, paper notes. It feeds your UNI track.'; }
+  else { const t = document.getElementById('opTitle'); if (t) t.textContent = 'Field report'; }
   const st = debStatus(d);
   body.innerHTML = `<div class="chips"><button class="chip${d === day() ? ' on' : ''}" data-dday="t">Today</button><button class="chip${d !== day() ? ' on' : ''}" data-dday="y">Yesterday</button><span class="mut" style="align-self:center;margin-left:8px">${st.done}/${st.n} answered${(debDay(d)._done || {}).v ? ' · report filed ✓' : ' · finish all for +10 LIFE'}</span></div>
     <div class="dgrid">${activeQ().map(q => qHTML(d, q)).join('')}</div>`;
@@ -95,7 +100,8 @@ function debriefCard() {
   const h = new Date().getHours(), y = dOff(-1);
   const yPending = h < 14 && debStatus(y).done === 0;
   const d = yPending ? y : day(), qs = activeQ(), next = qs.find(q => !ans(d, q.k)), st = debStatus(d);
-  const title = yPending ? 'FIELD REPORT · YESTERDAY' : h < 12 ? 'FIELD REPORT · early entry' : 'FIELD REPORT, SIR';
+  if (!qs.length) return '';
+  const NM = ogW() ? 'FIELD REPORT' : 'STUDY REPORT', title = yPending ? NM + ' · YESTERDAY' : h < 12 ? NM + ' · early entry' : NM + ', SIR';
   if (!next) {
     const parts = qs.map(q => { const a = ans(d, q.k); return a ? `${q.ic} ${esc(optLabel(q, a.v))}${a.split ? ' ' + esc(a.split) : ''}` : ''; }).filter(Boolean);
     return `<div class="box debc"><h3>${title} ✓</h3><p class="mut">${parts.join(' &nbsp;·&nbsp; ')}</p><button class="btn sm" onclick="LW.ops.open('debrief')">Edit report</button></div>`;
@@ -127,7 +133,7 @@ const BOUNTY = [
 function bountiesFor(ws) {
   let h = 5381; for (const c of 'wk' + ws) h = (h * 33 ^ c.charCodeAt(0)) >>> 0;
   const r = () => (h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0) / 4294967296;
-  const pool = BOUNTY.filter(b => !(b.tr && O.isPaused(b.tr))), out = [];
+  const pool = BOUNTY.filter(b => !(b.tr && O.isPaused(b.tr)) && (ogW() ? b.tr !== 'uni' : b.tr === 'uni')), out = [];   // UNI bounties in UNI, personal ones in OFF-GRID
   while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
   return out.map(b => { const v = b.v(ws); return { b, v: Math.min(v, b.n), done: v >= b.n, paid: !!X().badges[ws + ':' + b.k] }; });
 }
@@ -599,7 +605,7 @@ page('wrapped', 'Weekly Wrapped', 'Your week, leaked. Tap the redacted bars to r
   <div class="leak"><div class="lk-h"><span>DOSSIER // OPERATOR HADES</span><span>WEEK OF ${ws}</span></div><div class="stamp">LEAKED</div>
     <p class="lk-l">Subject logged ${red(hm(w.totalMin))} of tracked activity and earned ${red(w.total + ' XP')} across all tracks.</p>
     <p class="lk-l">Strongest signal: ${w.top ? red(TRACKS[w.top].name, 't-' + w.top) : red('none detected')}. Best day: ${w.best ? red(wdName(w.best.d) + ' · ' + w.best.xp + ' XP') : red('—')}.</p>
-    <div class="lk-g">${TR.map(t => `<div class="lk-t${O.isPaused(t) ? ' off' : ''}"><b style="color:${TRACKS[t].c}">${TRACKS[t].name}</b>${red('+' + w.per[t] + ' XP')}<small>${hm(w.mins[t] || 0)}</small></div>`).join('')}</div>
+    <div class="lk-g">${O.TRV().map(t => `<div class="lk-t${O.isPaused(t) ? ' off' : ''}"><b style="color:${TRACKS[t].c}">${TRACKS[t].name}</b>${red('+' + w.per[t] + ' XP')}<small>${hm(w.mins[t] || 0)}</small></div>`).join('')}</div>
     <p class="lk-l">Field data: ${red(w.cards + ' cards burned')}, ${red(w.gym + ' training sessions')}, ${red(w.pages + ' pages read')}, ${red(w.words.toLocaleString() + ' words written')}, ${red(hm(w.focus) + ' in deep focus')}.</p>
     <p class="lk-l">Discipline: ${red(w.debriefs + '/7 debriefs')}, ${red(w.ops + ' Daily Ops cleared')}, ${red(w.bounties + ' bounties claimed')}${w.sleep ? `, average sleep ${red(w.sleep + ' h')}` : ''}.</p>
     <p class="lk-f">// end of file. this document will not self-destruct.</p></div>
@@ -650,10 +656,11 @@ function wrapDue() { const d = new Date(), wd = d.getDay(); return (wd === 0 && 
 // ======================================================================
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
 page('insights', 'Insights', 'Patterns from your own data. The more Debriefs you file, the sharper this gets.', body => {
-  const ds = O.daysBack(60), deb = d => X().deb[d] || {}, xpDay = d => TR.reduce((a, t) => a + O.dayNet(d, t), 0), out = [];
+  const ds = O.daysBack(60), deb = d => X().deb[d] || {}, xpDay = d => O.TRV().reduce((a, t) => a + O.dayNet(d, t), 0), out = [], og = ogW();
   const add = (ic, h, p, n) => out.push(`<div class="ins"><span class="ii">${ic}</span><div><b>${h}</b><p class="mut">${p}</p>${n ? `<small class="mut">${n}</small>` : ''}</div></div>`);
   const lock = (ic, h, need) => out.push(`<div class="ins lockd"><span class="ii">${ic}</span><div><b>${h}</b><p class="mut">${need}</p></div></div>`);
-  // sleep vs output
+  // sleep vs output (personal: OFF-GRID only)
+  if (og) {
   const sl = ds.filter(d => (deb(d).sleep || {}).v != null);
   const hi = sl.filter(d => deb(d).sleep.v >= 7).map(xpDay), lo = sl.filter(d => deb(d).sleep.v < 7).map(xpDay);
   if (hi.length >= 3 && lo.length >= 3) { const a = avg(hi), b = avg(lo), pct = b ? Math.round((a - b) / b * 100) : 100; add('😴', pct >= 0 ? `You produce ${pct}% more XP after 7h+ sleep` : `Sleep doesn't seem to drive your output (${pct}%)`, `${Math.round(a)} XP/day after 7h+, vs ${Math.round(b)} XP/day on short nights.`, `based on ${sl.length} nights`); }
@@ -663,6 +670,7 @@ page('insights', 'Insights', 'Patterns from your own data. The more Debriefs you
   const g1 = en.filter(d => O.sessOn(d, s => s.tr === 'gym' && s.m > 0).length).map(d => deb(d).energy.v), g0 = en.filter(d => !O.sessOn(d, s => s.tr === 'gym' && s.m > 0).length).map(d => deb(d).energy.v);
   if (g1.length >= 3 && g0.length >= 3) { const a = avg(g1), b = avg(g0); add('⚡', a >= b ? `Training days: energy ${a.toFixed(1)}/5 vs ${b.toFixed(1)} on rest days` : `You feel more drained on training days (${a.toFixed(1)} vs ${b.toFixed(1)})`, a >= b ? 'Moving the body is charging the battery.' : 'Check sleep and food around training days.', `${en.length} days of energy data`); }
   else lock('⚡', 'Energy vs training', 'Answer the energy question on at least 3 training days and 3 rest days.');
+  }
   // best weekday
   const act = ds.filter(d => xpDay(d) > 0);
   if (act.length >= 10) { const by = {}; act.forEach(d => { const w = wdName(d); (by[w] ||= []).push(xpDay(d)); }); const best = Object.entries(by).sort((a, b) => avg(b[1]) - avg(a[1]))[0]; add('📅', `${best[0]} is your power day`, `Average ${Math.round(avg(best[1]))} XP on ${best[0]}s. Put your hardest revision there.`, `${act.length} active days`); }
@@ -903,7 +911,7 @@ const Lock = (() => {
   return { setup, start, stop: (why) => stop(why || 'manual'), get active() { return !!L; }, get state() { return L ? { t0: L.t0, end: L.end, min: L.min, tr: L.tr, linked: !!L.linked } : null; }, items: buildItems, follow: (lk, name) => { if (!L) start({ linked: name || 'host', t0: lk.t0, end: lk.end, min: lk.min, tr: lk.tr || 'uni', amb: false, strict: false }); } };
 })();
 LW.lockin = Lock;
-LW.life = { resumeBook() { const b = books().filter(x => x.kind === 'pdf' && !x.done).sort((a, c) => (c.t || 0) - (a.t || 0))[0]; if (!b) return LW.toast('No PDF book in the Library yet', true); Reader.open(b.id).catch(() => openOp('library')); } };
+LW.life = { debriefCard, resumeBook() { const b = books().filter(x => x.kind === 'pdf' && !x.done).sort((a, c) => (c.t || 0) - (a.t || 0))[0]; if (!b) return LW.toast('No PDF book in the Library yet', true); Reader.open(b.id).catch(() => openOp('library')); } };
 
 // ======================================================================
 // HOME additions
