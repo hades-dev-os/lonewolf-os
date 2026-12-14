@@ -36,7 +36,7 @@ function context() {
   if (LW.reader && LW.reader.state) c.book = LW.reader.state;
   return c;
 }
-const ctxLine = c => (c.side === 'og' ? `☣ OFF-GRID${c.title ? ' · ' + c.title : ''}` : `🟣 UNI${c.module ? ' · ' + c.module.code : ''}${c.title && c.title !== c.view ? ' · ' + c.title : ''}`) + (c.build ? ' · 🔧 ' + c.build.name : '');
+const ctxLine = c => (c.side === 'og' ? `${document.documentElement.classList.contains('wiz') ? '🜍 WIZARD' : '☣ OFF-GRID'}${c.title ? ' · ' + c.title : ''}` : `🟣 UNI${c.module ? ' · ' + c.module.code : ''}${c.title && c.title !== c.view ? ' · ' + c.title : ''}`) + (c.build ? ' · 🔧 ' + c.build.name : '');
 
 // ---------------------------------------------------------------- the log (this device; the queue syncs)
 const LOG = []; let logHost = null;
@@ -50,10 +50,11 @@ const HELP = `<b>I understand:</b>
 <span class="cbk">status</span> what's left today · <span class="cbk">open</span> plan / habits / workshop / read…
 <span class="cbk">designs</span> your saved circuits · <span class="cbk">clear</span>
 <span class="cbk">work on</span> RC car <i>(a Workshop build; new name = new build)</i> · <span class="cbk">projects</span> · <span class="cbk">stop project</span>
-Anything else is queued for my core on your laptop (phase 2).`;
+Anything else is queued for my core on your laptop (phase 2).
+<b>🜍 Wizard:</b> <span class="cbk">brew</span> black blood · <span class="cbk">recipe</span> silverbane · <span class="cbk">stock</span> · <span class="cbk">out of</span> ginger · <span class="cbk">got</span> ginger · <span class="cbk">flora</span> your question · <span class="cbk">rank</span>`;
 
 // ---------------------------------------------------------------- the router: your own rules, no outside AI
-const PAGES = { plan: 'plan', habits: 'oghabits', habit: 'oghabits', gym: 'body', body: 'body', read: 'library', library: 'library', books: 'library', write: 'novel', writing: 'novel', novel: 'novel', workshop: 'shop', shop: 'shop', builds: 'shop', drop: 'drop', drops: 'drop', 'dead drop': 'drop', base: 'oghome', home: 'oghome', wrapped: 'ogwrap', notifications: 'ognotify', radio: 'radio' };
+const PAGES = { plan: 'plan', habits: 'oghabits', habit: 'oghabits', gym: 'body', body: 'body', read: 'library', library: 'library', books: 'library', write: 'novel', writing: 'novel', novel: 'novel', workshop: 'shop', shop: 'shop', builds: 'shop', drop: 'drop', drops: 'drop', 'dead drop': 'drop', base: 'oghome', home: 'oghome', wrapped: 'ogwrap', notifications: 'ognotify', radio: 'radio', grimoire: 'grimoire', recipes: 'grimoire', apothecary: 'apoth', shelf: 'apoth', ingredients: 'apoth', journal: 'journal', 'field journal': 'journal', artificer: 'artificer', devices: 'artificer', bench: 'artificer', flora: 'flora', hollow: 'flora', hall: 'wizhome', wizard: 'wizhome' };
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 function whenOf(s) { const T = today(), og = LW.og; let m;
   if (/\btoday|tonight\b/.test(s)) return T; if (/\btomorrow\b/.test(s)) return og.addDays(T, 1);
@@ -70,6 +71,7 @@ async function run(raw, from) {
   if (!low || /^(help|\?|commands|what can you do)/.test(low)) return say(HELP.replace(/\n/g, '<br>'));
   if (/^clear$/.test(low)) { LOG.length = 0; return paintLog(); }
   if (/^(stop|close|leave|exit|no) project$/.test(low)) return project(null, true);
+  { const w = LW.cbWiz && LW.cbWiz(s, low); if (w) return typeof w === 'string' ? say(w) : undefined; }   // wizard realm commands (wizard.js)
   const pm = low.match(/^(?:work on|project|open project|continue)\s+(?:the\s+|my\s+)?(.+)$/);
   if (pm || /^projects?$/.test(low)) {
     const all = LW.shop.builds();

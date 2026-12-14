@@ -22,7 +22,7 @@ function side() { const s = local.get('lw-side'); if (s === 'uni' || s === 'og')
 let switching = false;
 function setSide(s, fx) {
   if (switching) return; local.set('lw-side', s);
-  const go = () => { document.documentElement.classList.toggle('og', s === 'og'); paintSwitch(); rail(); if (s === 'og') O.open('oghome'); else LW.go('home'); rot(); };
+  const go = () => { document.documentElement.classList.toggle('og', s === 'og'); paintSwitch(); rail(); if (s === 'og') O.open(LW.ogHome ? LW.ogHome() : 'oghome'); else LW.go('home'); rot(); };
   if (fx && !document.documentElement.classList.contains('rm')) infect(s, go); else go();
 }
 function infect(s, mid) {
@@ -51,11 +51,11 @@ function rail() {
   const r = $('.rail'); if (!r) return;
   if (!r.querySelector('.ogt')) { const anchor = r.querySelector('.tab[data-v="rig"]') || r.lastElementChild; anchor.insertAdjacentHTML('beforebegin', OGTABS.map(([k, ic, n, s]) => `<button class="tab ogt" data-og="${k}">${ic}<span>${n}<small>${s}</small></span></button>`).join('')); }
   const cur = O.CUR && $('.view.on') && $('.view.on').id === 'v-op' ? O.CUR.id : '';
-  $$('.rail .ogt').forEach(b => b.classList.toggle('on', b.dataset.og === cur)); const bk = $('#opBack'); if (bk) { bk.textContent = side() === 'og' ? '◂ Base' : '◂ Network'; bk.style.visibility = side() === 'og' && cur === 'oghome' ? 'hidden' : ''; }
+  $$('.rail .ogt').forEach(b => b.classList.toggle('on', b.dataset.og === cur)); const bk = $('#opBack'); if (bk) { const home = LW.ogHome ? LW.ogHome() : 'oghome'; bk.textContent = side() === 'og' ? (home === 'wizhome' ? '◂ Hall' : '◂ Base') : '◂ Network'; bk.style.visibility = side() === 'og' && cur === home ? 'hidden' : ''; }
 }
 document.addEventListener('click', e => { const b = e.target.closest('.rail .ogt'); if (b) { O.open(b.dataset.og); sfx('click'); setTimeout(rail, 30); } });
 setInterval(() => { if (!$('#sideBtn')) paintSwitch(); if (side() === 'og') rail(); }, 1500);
-LW.on('ready', () => { const h = $('#v-home'); if (h) new MutationObserver(() => { if (side() === 'og' && h.classList.contains('on')) O.open('oghome'); }).observe(h, { attributes: true, attributeFilter: ['class'] }); if (side() === 'og' && h && h.classList.contains('on')) O.open('oghome'); });
+LW.on('ready', () => { const h = $('#v-home'); if (h) new MutationObserver(() => { if (side() === 'og' && h.classList.contains('on')) O.open(LW.ogHome ? LW.ogHome() : 'oghome'); }).observe(h, { attributes: true, attributeFilter: ['class'] }); if (side() === 'og' && h && h.classList.contains('on')) O.open('oghome'); });
 LW.on('ready', () => { const ob = $('#opBody'); if (ob) new MutationObserver(() => { clearTimeout(rail._t); rail._t = setTimeout(rail, 20); }).observe(ob, { childList: true }); });
 
 // =====================================================================
