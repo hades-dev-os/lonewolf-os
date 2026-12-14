@@ -627,3 +627,7 @@ html,body{max-width:100%;overflow-x:hidden}
   .ogh-t,.ogh-t > *{min-width:0;overflow-wrap:anywhere}
 }
 @media(max-width:860px){.app{grid-template-rows:52px minmax(0,1fr) calc(62px + env(safe-area-inset-bottom))}}
+/* reader: tap-to-jump arrow flash when zoomed */
+.rdhint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:64px;color:rgba(80,60,30,.55);pointer-events:none;opacity:0;z-index:4}
+.rdhint.on{animation:rdh .55s ease-out}
+@keyframes rdh{0%{opacity:.9;transform:translate(-50%,-50%) scale(.8)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.25)}}

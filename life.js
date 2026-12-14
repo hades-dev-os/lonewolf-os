@@ -335,20 +335,31 @@ const Reader = (() => {
     if (!R) return; const c = R.el.querySelector('.leaf.l canvas'), lf = c && c.parentElement; if (!lf) return;
     const mx = Math.max(0, (parseFloat(c.style.width) - lf.clientWidth) / 2), my = Math.max(0, (parseFloat(c.style.height) - lf.clientHeight) / 2);
     R.pan ||= { x: 0, y: 0 };
-    if (to === 'start') R.pan = { x: mx, y: my }; else if (to === 'end') R.pan = { x: mx, y: -my };
+    if (to === 'start') R.pan = { x: mx, y: my }; else if (to === 'end') R.pan = { x: -mx, y: -my };
     else { R.pan.x += dx; R.pan.y += dy; }
     R.pan.x = Math.max(-mx, Math.min(mx, R.pan.x)); R.pan.y = Math.max(-my, Math.min(my, R.pan.y));
     c.style.transform = ZM() > 1 ? `translate(calc(-50% + ${R.pan.x}px),calc(-50% + ${R.pan.y}px))` : '';
     return { mx, my };
   }
-  // tap right/left while zoomed: read down the page first, then turn
+  // zoomed reading by taps (dragging still works the same):
+  // 1 tap RIGHT → slide to the right part of the same lines      1 tap LEFT → slide back to the left part
+  // (tap LEFT again when you're already on the left → down to the next lines, for when you reach the bottom of the screen)
+  // 2 quick taps RIGHT → next page                               2 quick taps LEFT → previous page
+  // Not zoomed: taps turn pages as always.
   function step(d) {
-    if (ZM() === 1) return turn(d); const lf = R.el.querySelector('.leaf.l'), m = pan(), h = lf.clientHeight * 0.85;
-    if (d > 0 && R.pan.y > -m.my + 1) { pan(null, 0, -h); return; }
-    if (d < 0 && R.pan.y < m.my - 1) { pan(null, 0, h); return; }
-    turn(d);
+    if (ZM() === 1) return turn(d);
+    const now = Date.now(), last = R.tap;
+    if (last && last.d === d && now - last.t < 380) { R.tap = null; edgeHint(d > 0 ? '⇥' : '⇤'); return turn(d); }   // double tap = page
+    R.tap = { d, t: now };
+    const lf = R.el.querySelector('.leaf.l'), m = pan(), atL = R.pan.x >= m.mx - 1, atR = R.pan.x <= -m.mx + 1, atBot = R.pan.y <= -m.my + 1;
+    if (d > 0) { if (!atR) { pan(null, -(R.pan.x + m.mx), 0); edgeHint('▸'); } else edgeHint('▸▸'); return; }
+    if (!atL) { pan(null, m.mx - R.pan.x, 0); edgeHint('◂'); return; }
+    if (!atBot) { pan(null, 0, -lf.clientHeight * 0.6); edgeHint('▾'); return; }
+    edgeHint('◂◂');
   }
-  function setZoom(z) { local.set('lw-rd-zoom', String(z)); if (!R) return; const id = R.id, wasSpread = !!R.el.querySelector('.leaf.r'); R.el.classList.toggle('zoomed', z > 1); R.pan = { x: 0, y: 0 }; if (z === 1) R.el.querySelectorAll('.leaf canvas').forEach(c => { c.style.transform = ''; }); if (wasSpread !== spread()) { close(); open(id); } else { R.busy = false; show(R.s, 0); } LW.toast(z === 1 ? 'Zoom: fit page' : `Zoom: ${Math.round(z * 100)}%`); }
+  // a small arrow flash so you see where the view jumped
+  function edgeHint(ch) { if (!R) return; let e = R.el.querySelector('.rdhint'); if (!e) { e = document.createElement('div'); e.className = 'rdhint'; R.el.querySelector('.desk').append(e); } e.textContent = ch; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
+  function setZoom(z) { local.set('lw-rd-zoom', String(z)); if (!R) return; const id = R.id, wasSpread = !!R.el.querySelector('.leaf.r'); R.el.classList.toggle('zoomed', z > 1); R.pan = { x: 0, y: 0 }; if (z === 1) R.el.querySelectorAll('.leaf canvas').forEach(c => { c.style.transform = ''; }); if (wasSpread !== spread()) { close(); open(id); } else { R.busy = false; show(R.s, 0); } LW.toast(z === 1 ? 'Zoom: fit page' : `Zoom: ${Math.round(z * 100)}%`); if (z > 1 && !local.get('lw-rd-tiphint')) { local.set('lw-rd-tiphint', '1'); setTimeout(() => LW.toast('Zoomed: 1 tap = slide along the line · 2 quick taps = turn the page'), 1600); } }
   function after() { learn(); const b = X().books[R.id]; b.page = R.s; b.t = Date.now(); LW.save(); hud(); armCredit(); }
   function visiblePages() { return pagesAt(R.s).filter(Boolean); }
   function armCredit() {
