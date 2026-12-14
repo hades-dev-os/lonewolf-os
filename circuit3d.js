@@ -61,7 +61,34 @@ function hdrRow(g, p, n, facing, y = 3.2) { const hm = mat(0x0a0a0a), pm = mat(0
 function buildL298N(p) { const g = pcb(p, 0xb3171d); for (let i = 0; i < 9; i++) { const f = box(1.2, 16, 18, mat(0x111111, { metalness: .6 })); f.position.set(-10 + i * 2.5, 10.5, -4); g.add(f); } const ch = box(15, 9, 4, mat(0x222222)); ch.position.set(0, 6, 6); g.add(ch);
   [[-p.w / 2 + 3.5, -6, 2], [p.w / 2 - 3.5, -6, 2], [-3, p.l / 2 - 3.5, 3]].forEach(([x, z, n], k) => { const t = box(k < 2 ? 7 : 15, 9, k < 2 ? 10 : 7, mat(0x1b5fd6)); t.position.set(k < 2 ? x : -3, 5.5, k < 2 ? -3.5 : z); g.add(t); });
   hdrRow(g, p, 6, -1); const cap = cyl(3, 3, 9, mat(0x1d1d6b)); cap.position.set(14, 6.5, 12); g.add(cap); return g; }
-function buildRelay(p) { const g = pcb(p, 0x0b4a8c); for (let i = 0; i < p.chan; i++) { const x = -p.w / 2 + 10 + i * ((p.w - 14) / Math.max(1, p.chan)) + 2; const r = box(10, 15, 19, mat(0x1f6fe0)); r.position.set(x, 10, -4); g.add(r); const t = box(10, 9, 7, mat(0x1b5fd6)); t.position.set(x, 5.5, -p.l / 2 + 4); g.add(t); const led = cyl(.9, .9, 1, mat(0x330000, { emissive: 0xff0000, emissiveIntensity: 0 })); led.position.set(x, 3, 12); g.add(led); (g.userData.leds ||= []).push(led); } hdrRow(g, p, p.chan + 2, 1); return g; }
+// printed silkscreen text lying flat on a board
+function decal(text, w, h, { color = '#ffffff', font = 'bold 44px Arial', align = 'center' } = {}) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.max(32, Math.round(512 * h / w)); const x = c.getContext('2d');
+  x.fillStyle = color; x.font = font; x.textAlign = align; x.textBaseline = 'middle'; const ln = String(text).split('\n');
+  ln.forEach((t, i) => x.fillText(t, align === 'center' ? 256 : 8, c.height * (i + .5) / ln.length));
+  const tx = new THREE.CanvasTexture(c); tx.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; return m; }
+// your red 1-channel module: screw terminals DC+/DC-/IN (control, toward the breadboard) and NC/COM/NO (switch side), H/L trigger jumper
+function screwBlock(labels) { const g = new THREE.Group(); const b = box(15.5, 9, 8, mat(0x1f6fe0)); b.position.y = 6.5; g.add(b);
+  labels.forEach((_, i) => { const x = (i - 1) * 5; const hole = cyl(1.9, 1.9, .6, mat(0x0d2d66), 16); hole.position.set(x, 11.1, 1.2); g.add(hole); const sc = cyl(1.6, 1.6, .9, mat(0xc9ced4, { metalness: .9, roughness: .25 }), 16); sc.position.set(x, 11.2, 1.2); g.add(sc); const sl = box(2.6, .4, .45, mat(0x555a60)); sl.position.set(x, 11.7, 1.2); sl.rotation.y = .7; g.add(sl); const mouth = box(3.4, 2.6, .6, mat(0x0d2d66)); mouth.position.set(x, 5, -4.1); g.add(mouth); });
+  return g; }
+function buildRelay1(p) { const g = new THREE.Group(), W = p.w, L = p.l;
+  const b = box(W, 1.6, L, mat(0xb81d1d, { roughness: .6 })); b.position.y = 1.8; g.add(b);
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => { const r = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.6, 18), mat(0xf2f2f2)); r.rotation.x = -Math.PI / 2; r.position.set(sx * (W / 2 - 3), 2.65, sz * (L / 2 - 3)); g.add(r); });
+  const ctl = screwBlock(['IN', 'DC-', 'DC+']); ctl.position.set(0, 2.6, -L / 2 + 6); ctl.rotation.y = Math.PI; g.add(ctl);
+  const ld = screwBlock(['NO', 'COM', 'NC']); ld.position.set(0, 2.6, L / 2 - 6); g.add(ld);
+  const rel = box(19, 15.5, 15, mat(0x1d5fcf)); rel.position.set(0, 10.4, 4); g.add(rel);
+  const rt = decal('5VDC\nJQC-3FF-S-Z', 15, 9, { font: 'bold 70px Arial' }); rt.position.set(0, 18.2, 4); g.add(rt);
+  const opto = box(5, 3, 6.5, mat(0x161616)); opto.position.set(-2, 4.1, -10); g.add(opto);
+  const jh = box(2.6, 4, 7.6, mat(0x111111)); jh.position.set(-W / 2 + 4, 4.6, -10); g.add(jh); const jc = box(2.8, 3, 3.4, mat(0x222222)); jc.position.set(-W / 2 + 4, 6.4, -12); g.add(jc);
+  const hl = decal('L       H', 7.5, 3, { font: 'bold 120px Arial' }); hl.rotation.z = Math.PI / 2; hl.position.set(-W / 2 + 7, 2.7, -10); g.add(hl);
+  const led = cyl(.9, .9, 1, mat(0x330000, { emissive: 0xff0000, emissiveIntensity: 0 })); led.position.set(4, 3.2, -10); g.add(led);
+  const pwr = cyl(.9, .9, 1, mat(0x330000, { emissive: 0xff2020, emissiveIntensity: 1.4 })); pwr.position.set(W / 2 - 3.5, 3.2, -8); g.add(pwr);
+  const t1 = decal('IN   DC-   DC+', 14.5, 2.6, { font: 'bold 72px Arial' }); t1.position.set(0, 2.7, -L / 2 + 1.5); g.add(t1);
+  const t2 = decal('NO   COM   NC', 14.5, 2.6, { font: 'bold 72px Arial' }); t2.position.set(0, 2.7, L / 2 - 1.5); g.add(t2);
+  const t3 = decal('LED1  PWR', 12, 2.4, { font: 'bold 90px Arial' }); t3.position.set(5, 2.7, -6.4); g.add(t3);
+  g.userData.leds = [led]; return g; }
+function buildRelay(p) { if ((p.chan || 1) === 1) return buildRelay1(p); const g = pcb(p, 0x0b4a8c); for (let i = 0; i < p.chan; i++) { const x = -p.w / 2 + 10 + i * ((p.w - 14) / Math.max(1, p.chan)) + 2; const r = box(10, 15, 19, mat(0x1f6fe0)); r.position.set(x, 10, -4); g.add(r); const t = box(10, 9, 7, mat(0x1b5fd6)); t.position.set(x, 5.5, -p.l / 2 + 4); g.add(t); const led = cyl(.9, .9, 1, mat(0x330000, { emissive: 0xff0000, emissiveIntensity: 0 })); led.position.set(x, 3, 12); g.add(led); (g.userData.leds ||= []).push(led); } hdrRow(g, p, p.chan + 2, 1); return g; }
 function buildULN(p) { const g = pcb(p, 0x1d6b2f); const ic = box(7, 3, 19, mat(0x111111)); ic.position.set(-6, 3.5, 0); g.add(ic); const s = box(13, 7, 6, mat(0xf2f2f2)); s.position.set(p.w / 2 - 9, 5, p.l / 2 - 4); g.add(s); for (let i = 0; i < 4; i++) { const l = cyl(1, 1, 1.4, mat(0x330000, { emissive: 0xff0000, emissiveIntensity: 0 })); l.position.set(6 + (i % 2) * 4, 3.2, -6 + Math.floor(i / 2) * 4); g.add(l); (g.userData.leds ||= []).push(l); } hdrRow(g, p, 6, -1); return g; }
 function buildServo(p) { const g = new THREE.Group(); const b = box(23, 22, 12.5, mat(0x1f5fbf)); b.position.y = 12; g.add(b); const t = box(32, 2.5, 12.5, mat(0x1f5fbf)); t.position.y = 17; g.add(t); const s = cyl(2.6, 2.6, 4, mat(0xf2f2f2)); s.position.set(-5, 25, 0); g.add(s); const horn = new THREE.Group(); const hb = box(20, 1.6, 4, mat(0xf2f2f2)); hb.position.x = 6; horn.add(hb); horn.position.set(-5, 27.5, 0); g.add(horn); g.userData.horn = horn; return g; }
 function buildSonar(p) { const g = pcb(p, 0x1f5fbf); [-13, 13].forEach(x => { const c = cyl(8, 8, 12, mat(0xc9ced4, { metalness: .8 }), 28); c.rotation.x = Math.PI / 2; c.position.set(x, 7, -3); g.add(c); const m = cyl(6.5, 6.5, .5, mat(0x222222)); m.rotation.x = Math.PI / 2; m.position.set(x, 7, -9.3); g.add(m); }); hdrRow(g, p, 4, -1); return g; }
