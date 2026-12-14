@@ -610,3 +610,20 @@ html.og #ogDen .hubleg .lgi{background:#0d2b1c}
 .reader.zoomed .leaf{overflow:hidden}
 .reader.zoomed .leaf canvas{position:absolute;left:50%;top:50%;max-width:none;max-height:none;transform:translate(-50%,-50%);transition:transform .18s ease-out}
 .reader.zoomed .desk:active .leaf canvas{transition:none}
+
+/* ---------- v6.1.2 · phone layout hardening (works at any Android font size) ---------- */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}            /* stop Chrome's automatic font boosting */
+html,body{max-width:100%;overflow-x:hidden}
+@supports (overflow:clip){html,body{overflow-x:clip}}                   /* no sideways page shift, sticky still works */
+#opBody,#opBody > div,.app > main,.view{min-width:0;max-width:100%}
+@media(max-width:860px){
+  .rail{align-items:stretch;overflow-y:hidden;scrollbar-width:none;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .rail::-webkit-scrollbar{display:none}
+  .rail .tab{flex:1 0 auto;min-width:58px;padding:5px 8px;gap:2px}
+  .rail .tab span{white-space:nowrap;line-height:1.15}                  /* "Dead drop" stays on one line */
+  .rail .tab svg{flex:none}
+  .denh{flex-wrap:wrap;row-gap:2px}.denh b{white-space:nowrap}
+  .oghero{grid-template-columns:minmax(0,1fr)}
+  .ogh-t,.ogh-t > *{min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:860px){.app{grid-template-rows:52px minmax(0,1fr) calc(62px + env(safe-area-inset-bottom))}}
