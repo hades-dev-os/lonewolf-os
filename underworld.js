@@ -131,19 +131,116 @@ function paintGreek() {
   });
 }
 
+// ---------------------------------------------------------------- THE GATE · five rivers
+// Replaces the Base hero in the Underworld. Each river is one of your tracks:
+// the more you did today, the wider and brighter it runs toward the gate.
+const RIVERS = [
+  { k: 'uni',   n: 'STYX',       c: [210, 16, 42] },
+  { k: 'gym',   n: 'PHLEGETHON', c: [255, 106, 18] },
+  { k: 'read',  n: 'LETHE',      c: [255, 155, 74] },
+  { k: 'write', n: 'ACHERON',    c: [216, 27, 96] },
+  { k: 'life',  n: 'COCYTUS',    c: [255, 176, 32] }
+];
+function gate(canvas) {
+  const x = canvas.getContext('2d'); let alive = true, raf = 0, W = 0, H2 = 0, dpr = 1;
+  const O = LW.ops;
+  const fit = () => {
+    dpr = Math.min(2, devicePixelRatio || 1);
+    W = canvas.clientWidth || 320; H2 = canvas.clientHeight || 200;
+    canvas.width = W * dpr; canvas.height = H2 * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  fit();
+  const label = s2 => (greekOn() ? toGreek(s2) : s2);
+  // how much ran through each river today
+  const flow = r => {
+    try {
+      if (!O) return 0;
+      if (O.isPaused && O.isPaused(r.k)) return -1;          // -1 = a dry bed (UNI during the holidays)
+      return Math.max(0, O.todayXP ? O.todayXP(r.k) : 0);
+    } catch (e) { return 0; }
+  };
+  let t0 = performance.now();
+  function frame(now) {
+    if (!alive || !canvas.isConnected) return;
+    if (canvas.clientWidth !== W) fit();
+    const t = (now - t0) / 1000;
+    x.clearRect(0, 0, W, H2);
+    const gx = W / 2, gy = H2 * .26, gw = Math.min(W * .34, 132), gh = Math.min(H2 * .46, 120);
+    // the cavern mouth behind the gate
+    const glow = x.createRadialGradient(gx, gy + gh * .5, 4, gx, gy + gh * .5, gw * 1.5);
+    glow.addColorStop(0, 'rgba(255,106,18,.30)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = glow; x.fillRect(0, 0, W, H2);
+    // the five rivers, flowing up into the gate
+    RIVERS.forEach((r, i) => {
+      const v = flow(r), dry = v < 0, strength = dry ? 0 : Math.min(1, v / 90);
+      const sx = W * (.08 + i * .21), sy = H2 + 6, mx = gx + (sx - gx) * .35, my = gy + gh * .72;
+      const w = dry ? 1.2 : 2 + strength * 9;
+      const g = x.createLinearGradient(sx, sy, mx, my);
+      const [cr, cg, cb] = r.c;
+      g.addColorStop(0, `rgba(${cr},${cg},${cb},${dry ? .10 : .20 + strength * .25})`);
+      g.addColorStop(1, `rgba(${cr},${cg},${cb},${dry ? .14 : .55 + strength * .45})`);
+      x.strokeStyle = g; x.lineWidth = w; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(sx, sy); x.quadraticCurveTo(sx + (gx - sx) * .25, H2 * .72, mx, my); x.stroke();
+      // embers riding the current
+      if (!dry && !rm()) {
+        const n = 1 + Math.round(strength * 4);
+        for (let k = 0; k < n; k++) {
+          const p = ((t * (.18 + strength * .3) + k / n + i * .13) % 1);
+          const q = 1 - p, ax = q * q * sx + 2 * q * p * (sx + (gx - sx) * .25) + p * p * mx;
+          const ay = q * q * sy + 2 * q * p * (H2 * .72) + p * p * my;
+          x.globalAlpha = Math.sin(p * Math.PI) * .9;
+          x.fillStyle = `rgb(${cr},${cg},${cb})`;
+          x.beginPath(); x.arc(ax, ay, 1.1 + strength * 1.6, 0, 7); x.fill();
+        }
+        x.globalAlpha = 1;
+      }
+      // the name of the river, carved at its mouth
+      x.font = `600 ${Math.max(7, Math.min(10, W / 46))}px 'Cinzel', Georgia, serif`;
+      x.textAlign = 'center'; x.textBaseline = 'bottom';
+      x.fillStyle = dry ? 'rgba(180,150,145,.35)' : `rgba(${cr},${cg},${cb},${.5 + strength * .5})`;
+      x.fillText(label(r.n), Math.max(28, Math.min(W - 28, sx)), H2 - 4);
+    });
+    // the gate itself: two pillars and a lintel, carved from the dark
+    x.lineWidth = 2; x.strokeStyle = 'rgba(239,226,210,.55)';
+    x.fillStyle = 'rgba(6,2,3,.92)';
+    x.beginPath(); x.rect(gx - gw / 2, gy, gw, gh); x.fill(); x.stroke();
+    x.beginPath();
+    x.moveTo(gx - gw / 2 - 9, gy - 2); x.lineTo(gx + gw / 2 + 9, gy - 2);
+    x.lineTo(gx + gw / 2 + 9, gy - 11); x.lineTo(gx - gw / 2 - 9, gy - 11); x.closePath();
+    x.fillStyle = 'rgba(20,7,8,.95)'; x.fill(); x.stroke();
+    [-1, 1].forEach(sd => { x.beginPath(); x.rect(gx + sd * (gw / 2) - 5, gy, 10, gh); x.stroke(); });
+    // what waits inside
+    const in2 = x.createLinearGradient(0, gy + gh, 0, gy + gh * .25);
+    in2.addColorStop(0, `rgba(255,106,18,${.30 + Math.sin(t * 1.3) * .08})`);
+    in2.addColorStop(1, 'rgba(255,106,18,0)');
+    x.fillStyle = in2; x.fillRect(gx - gw / 2 + 6, gy + gh * .25, gw - 12, gh * .75);
+    if (!rm()) raf = requestAnimationFrame(frame);
+  }
+  raf = requestAnimationFrame(frame);
+  return () => { alive = false; cancelAnimationFrame(raf); };
+}
+
 // ---------------------------------------------------------------- wiring
 function refresh() {
   if (isUW()) { startFire(); startAmb(); } else { stopFire(); stopAmb(); }
   paintGreek();
 }
-new MutationObserver(refresh).observe(H, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+let lastTheme = H.dataset.theme;
+new MutationObserver(() => {
+  refresh();
+  if (H.dataset.theme !== lastTheme) {
+    lastTheme = H.dataset.theme;
+    // the Base hero swaps between the binary wolf and the Gate: redraw it
+    try { const O = LW.ops; if (O && O.onOp && O.onOp('oghome')) O.open('oghome'); } catch (e) {}
+  }
+}).observe(H, { attributes: true, attributeFilter: ['data-theme', 'class'] });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopAmb(); else setTimeout(refresh, 400); });
 ['click', 'keydown'].forEach(ev => addEventListener(ev, () => setTimeout(refresh, 60), { passive: true }));
 LW.on && LW.on('ready', () => setTimeout(refresh, 300));
 addEventListener('load', () => setTimeout(refresh, 600));
 
 LW.uw = {
-  refresh, isUW,
+  refresh, isUW, gate,
   amb: { get: ambOn, set: v => { local.set('lw-uw-amb', v ? '1' : '0'); v ? startAmb() : stopAmb(); } },
   greek: { get: greekOn, set: v => { local.set('lw-uw-greek', v ? '1' : '0'); paintGreek(); } }
 };

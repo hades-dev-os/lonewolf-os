@@ -428,7 +428,8 @@ O.page('oghome', 'OFF-GRID', '', body => {
   <div id="ogDeb">${LW.life && LW.life.debriefCard ? LW.life.debriefCard() : ''}</div>
   <div class="denh"><b>THE DEN</b><small>every part of your break, one wheel · tap a segment</small></div><div id="ogDen"></div>
   <div class="row2 ogfoot"><button class="btn sm" data-ogo="drop">◆ Dead drop</button><button class="btn sm" data-ogo="ogwrap">📼 Week wrapped</button><button class="btn sm" data-ogo="ognotify">🔔 Notifications</button><button class="btn sm" data-ogside="uni">🟣 Back to UNI</button></div>`;
-  const cv = $('#ogWolf'); if (cv) heroStop = binaryWolf(cv, { scale: 0.86 });
+  // down in the Underworld the hero becomes the Gate and its five rivers
+  const cv = $('#ogWolf'); if (cv) heroStop = (uwTheme() && LW.uw && LW.uw.gate) ? LW.uw.gate(cv) : binaryWolf(cv, { scale: 0.86 });
   if (LW.den) LW.den.render($('#ogDen'));
 });
 document.addEventListener('click', e => { const o = e.target.closest('[data-ogo]'); if (o) { O.open(o.dataset.ogo); return; } const s = e.target.closest('[data-ogside]'); if (s) setSide(s.dataset.ogside, true); });
