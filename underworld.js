@@ -165,55 +165,126 @@ function gate(canvas) {
     if (canvas.clientWidth !== W) fit();
     const t = (now - t0) / 1000;
     x.clearRect(0, 0, W, H2);
-    const gx = W / 2, gy = H2 * .26, gw = Math.min(W * .34, 132), gh = Math.min(H2 * .46, 120);
-    // the cavern mouth behind the gate
-    const glow = x.createRadialGradient(gx, gy + gh * .5, 4, gx, gy + gh * .5, gw * 1.5);
-    glow.addColorStop(0, 'rgba(255,106,18,.30)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+    const gx = W / 2, u = Math.min(W, H2 * .82) / 100, base = H2 * .74;
+    const body = 'rgba(8,3,4,.98)', rim = 'rgba(255,140,60,.5)';
+    // the cavern mouth behind him
+    const glow = x.createRadialGradient(gx, base - u * 26, 4, gx, base - u * 26, u * 62);
+    glow.addColorStop(0, 'rgba(255,106,18,.26)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = glow; x.fillRect(0, 0, W, H2);
-    // the five rivers, flowing up into the gate
+
+    // ---- the five rivers, running up to his feet ----
+    let total = 0;
     RIVERS.forEach((r, i) => {
       const v = flow(r), dry = v < 0, strength = dry ? 0 : Math.min(1, v / 90);
-      const sx = W * (.08 + i * .21), sy = H2 + 6, mx = gx + (sx - gx) * .35, my = gy + gh * .72;
-      const w = dry ? 1.2 : 2 + strength * 9;
-      const g = x.createLinearGradient(sx, sy, mx, my);
+      if (!dry) total += v;
+      const sx = W * (.08 + i * .21), sy = H2 + 6, mx = gx + (sx - gx) * .18, my = base + u * 2;
+      const cxp = sx + (gx - sx) * .25, cyp = base + (H2 - base) * .55;
       const [cr, cg, cb] = r.c;
-      g.addColorStop(0, `rgba(${cr},${cg},${cb},${dry ? .10 : .20 + strength * .25})`);
-      g.addColorStop(1, `rgba(${cr},${cg},${cb},${dry ? .14 : .55 + strength * .45})`);
-      x.strokeStyle = g; x.lineWidth = w; x.lineCap = 'round';
-      x.beginPath(); x.moveTo(sx, sy); x.quadraticCurveTo(sx + (gx - sx) * .25, H2 * .72, mx, my); x.stroke();
-      // embers riding the current
-      if (!dry && !rm()) {
+      const g = x.createLinearGradient(sx, sy, mx, my);
+      g.addColorStop(0, `rgba(${cr},${cg},${cb},${dry ? .10 : .18 + strength * .22})`);
+      g.addColorStop(1, `rgba(${cr},${cg},${cb},${dry ? .14 : .5 + strength * .45})`);
+      x.strokeStyle = g; x.lineWidth = dry ? 1.2 : 2 + strength * 8; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(sx, sy); x.quadraticCurveTo(cxp, cyp, mx, my); x.stroke();
+      if (!dry && !rm()) {                       // embers riding the current
         const n = 1 + Math.round(strength * 4);
         for (let k = 0; k < n; k++) {
-          const p = ((t * (.18 + strength * .3) + k / n + i * .13) % 1);
-          const q = 1 - p, ax = q * q * sx + 2 * q * p * (sx + (gx - sx) * .25) + p * p * mx;
-          const ay = q * q * sy + 2 * q * p * (H2 * .72) + p * p * my;
-          x.globalAlpha = Math.sin(p * Math.PI) * .9;
-          x.fillStyle = `rgb(${cr},${cg},${cb})`;
+          const pp = ((t * (.18 + strength * .3) + k / n + i * .13) % 1), q = 1 - pp;
+          const ax = q * q * sx + 2 * q * pp * cxp + pp * pp * mx;
+          const ay = q * q * sy + 2 * q * pp * cyp + pp * pp * my;
+          x.globalAlpha = Math.sin(pp * Math.PI) * .9; x.fillStyle = `rgb(${cr},${cg},${cb})`;
           x.beginPath(); x.arc(ax, ay, 1.1 + strength * 1.6, 0, 7); x.fill();
         }
         x.globalAlpha = 1;
       }
-      // the name of the river, carved at its mouth
       x.font = `600 ${Math.max(7, Math.min(10, W / 46))}px 'Cinzel', Georgia, serif`;
       x.textAlign = 'center'; x.textBaseline = 'bottom';
       x.fillStyle = dry ? 'rgba(180,150,145,.35)' : `rgba(${cr},${cg},${cb},${.5 + strength * .5})`;
-      x.fillText(label(r.n), Math.max(28, Math.min(W - 28, sx)), H2 - 4);
+      x.fillText(label(r.n), Math.max(26, Math.min(W - 26, sx)), H2 - 3);
     });
-    // the gate itself: two pillars and a lintel, carved from the dark
-    x.lineWidth = 2; x.strokeStyle = 'rgba(239,226,210,.55)';
-    x.fillStyle = 'rgba(6,2,3,.92)';
-    x.beginPath(); x.rect(gx - gw / 2, gy, gw, gh); x.fill(); x.stroke();
-    x.beginPath();
-    x.moveTo(gx - gw / 2 - 9, gy - 2); x.lineTo(gx + gw / 2 + 9, gy - 2);
-    x.lineTo(gx + gw / 2 + 9, gy - 11); x.lineTo(gx - gw / 2 - 9, gy - 11); x.closePath();
-    x.fillStyle = 'rgba(20,7,8,.95)'; x.fill(); x.stroke();
-    [-1, 1].forEach(sd => { x.beginPath(); x.rect(gx + sd * (gw / 2) - 5, gy, 10, gh); x.stroke(); });
-    // what waits inside
-    const in2 = x.createLinearGradient(0, gy + gh, 0, gy + gh * .25);
-    in2.addColorStop(0, `rgba(255,106,18,${.30 + Math.sin(t * 1.3) * .08})`);
-    in2.addColorStop(1, 'rgba(255,106,18,0)');
-    x.fillStyle = in2; x.fillRect(gx - gw / 2 + 6, gy + gh * .25, gw - 12, gh * .75);
+
+    // ---- the hound: three heads, six coals. Brighter the more you did today ----
+    const burn = .55 + Math.min(.45, total / 170), sway = Math.sin(t * .7) * .035;
+    const S = (fn) => { x.fillStyle = body; x.strokeStyle = rim; x.lineWidth = 1.2; fn(); x.fill(); x.stroke(); };
+    const coal = (ex, ey, r2) => {
+      const pulse = .6 + .4 * Math.sin(t * 2.1 + ex * .7 + ey);
+      const g2 = x.createRadialGradient(ex, ey, 0, ex, ey, r2 * 3.2);
+      g2.addColorStop(0, `rgba(255,200,130,${(.9 * burn * pulse).toFixed(3)})`);
+      g2.addColorStop(.3, `rgba(255,96,20,${(.7 * burn * pulse).toFixed(3)})`);
+      g2.addColorStop(1, 'rgba(255,60,10,0)');
+      x.fillStyle = g2; x.beginPath(); x.arc(ex, ey, r2 * 3.2, 0, 7); x.fill();
+      x.fillStyle = `rgba(255,232,200,${(.95 * burn).toFixed(3)})`;
+      x.beginPath(); x.arc(ex, ey, r2, 0, 7); x.fill();
+    };
+    // shadow
+    const sh = x.createRadialGradient(gx, base + u * 2, u, gx, base + u * 2, u * 30);
+    sh.addColorStop(0, 'rgba(0,0,0,.8)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = sh; x.beginPath(); x.ellipse(gx, base + u * 2, u * 30, u * 6, 0, 0, 7); x.fill();
+    // haunches, then the two front legs, then the chest over them
+    [-1, 1].forEach(sd => S(() => { x.beginPath(); x.ellipse(gx + sd * u * 14, base - u * 8, u * 9, u * 8.5, 0, 0, 7); }));
+    [-1, 1].forEach(sd => S(() => {
+      const lx = gx + sd * u * 5.5;
+      x.beginPath(); x.moveTo(lx - u * 2.6, base - u * 19); x.lineTo(lx + u * 2.6, base - u * 19);
+      x.lineTo(lx + u * 2.8, base - u * 1.5); x.quadraticCurveTo(lx + u * 3.4, base, lx, base);
+      x.quadraticCurveTo(lx - u * 3.4, base, lx - u * 2.8, base - u * 1.5); x.closePath();
+    }));
+    S(() => {                                   // chest and shoulders
+      x.beginPath(); x.moveTo(gx - u * 12, base - u * 2);
+      x.bezierCurveTo(gx - u * 15, base - u * 14, gx - u * 14, base - u * 23, gx - u * 8, base - u * 26);
+      x.bezierCurveTo(gx - u * 3, base - u * 28.5, gx + u * 3, base - u * 28.5, gx + u * 8, base - u * 26);
+      x.bezierCurveTo(gx + u * 14, base - u * 23, gx + u * 15, base - u * 14, gx + u * 12, base - u * 2);
+      x.closePath();
+    });
+    // firelight catching the top of his shoulders
+    x.save(); x.beginPath(); x.moveTo(gx - u * 13, base - u * 20);
+    x.bezierCurveTo(gx - u * 8, base - u * 27.5, gx + u * 8, base - u * 27.5, gx + u * 13, base - u * 20);
+    x.strokeStyle = 'rgba(255,150,70,.35)'; x.lineWidth = u * .9; x.stroke(); x.restore();
+    // tail
+    x.beginPath(); x.moveTo(gx + u * 19, base - u * 8);
+    x.quadraticCurveTo(gx + u * 29, base - u * 14, gx + u * 25, base - u * 24);
+    x.lineWidth = u * 2.4; x.strokeStyle = body; x.stroke();
+    x.lineWidth = 1; x.strokeStyle = rim; x.stroke();
+    // three necks fanning out of the shoulders
+    const HEADS = [[-14, -30, -1], [0, -38, 0], [14, -30, 1]];
+    HEADS.forEach(([hx, hy, dir]) => {
+      const tx = gx + hx * u, ty = base + hy * u;
+      x.beginPath(); x.moveTo(gx + hx * u * .3, base - u * 22);
+      x.quadraticCurveTo(gx + hx * u * .7, base + hy * u * .55, tx, ty + u * 4);
+      x.lineWidth = u * (dir ? 7 : 8); x.strokeStyle = body; x.lineCap = 'round'; x.stroke();
+      x.lineWidth = 1; x.strokeStyle = rim; x.stroke();
+    });
+    // the heads: the outer two in profile, the middle one looking straight at you
+    HEADS.forEach(([hx, hy, dir]) => {
+      const tx = gx + hx * u, ty = base + hy * u;
+      x.save(); x.translate(tx, ty); x.rotate(sway * dir); x.scale(dir ? 1.12 : 1.3, dir ? 1.12 : 1.3);
+      if (dir) {
+        x.scale(dir, 1);
+        S(() => {                                  // skull + muzzle, facing out
+          x.beginPath(); x.moveTo(-u * 6, u * 1.5);
+          x.bezierCurveTo(-u * 7, -u * 4, -u * 3, -u * 7, u * 1, -u * 6.5);
+          x.bezierCurveTo(u * 4, -u * 6, u * 5, -u * 3.6, u * 10, -u * 3);
+          x.lineTo(u * 11, -u * .4); x.lineTo(u * 5, u * 1.2);
+          x.bezierCurveTo(u * 3, u * 3.4, -u * 2, u * 4.2, -u * 6, u * 1.5); x.closePath();
+        });
+        S(() => { x.beginPath(); x.moveTo(-u * 3.2, -u * 6); x.lineTo(-u * 5.4, -u * 13.5); x.lineTo(u * 1, -u * 7.2); x.closePath(); });
+        coal(u * 3.4, -u * 3, u * .9);
+      } else {
+        S(() => {                                  // face on
+          x.beginPath(); x.moveTo(-u * 6.4, -u * 2);
+          x.bezierCurveTo(-u * 6.8, -u * 7, -u * 4, -u * 9, 0, -u * 9);
+          x.bezierCurveTo(u * 4, -u * 9, u * 6.8, -u * 7, u * 6.4, -u * 2);
+          x.bezierCurveTo(u * 6, u * 2.6, u * 3.4, u * 5, 0, u * 5);
+          x.bezierCurveTo(-u * 3.4, u * 5, -u * 6, u * 2.6, -u * 6.4, -u * 2); x.closePath();
+        });
+        [-1, 1].forEach(sd => S(() => {            // ears
+          x.beginPath(); x.moveTo(sd * u * 3.6, -u * 8);
+          x.lineTo(sd * u * 5.4, -u * 13.5); x.lineTo(sd * u * 6.6, -u * 6.6); x.closePath();
+        }));
+        S(() => { x.beginPath(); x.moveTo(-u * 2.6, u * 2); x.lineTo(u * 2.6, u * 2); x.lineTo(u * 2, u * 6.4); x.lineTo(-u * 2, u * 6.4); x.closePath(); });
+        coal(-u * 2.8, -u * 3.4, u * 1); coal(u * 2.8, -u * 3.4, u * 1);
+      }
+      x.restore();
+    });
+    x.lineCap = 'round';
     if (!rm()) raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
