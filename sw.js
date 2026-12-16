@@ -1,6 +1,6 @@
 // LONEWOLF OS service worker: makes the app work offline.
 // When you change ANY file, bump VERSION so devices download the new files.
-const VERSION = '6.2.0';
+const VERSION = '6.3.0';
 const CACHE = 'lonewolf-' + VERSION;
 
 // Files saved for offline use on install (includes the 17 MB PHP engine).
@@ -18,7 +18,7 @@ const CORE = [
   './life.js',
   './life.css',
   './papers.js',
-  './theme.js',
+  './theme.js', './underworld.js', './underworld.css', './libs/fonts/cinzel-decorative-latin-700-normal.woff2',
   './theme.css',
   './sfxui.js',
   './hub.js',

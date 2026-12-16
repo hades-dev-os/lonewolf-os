@@ -18,6 +18,10 @@ const G = () => (X().og ||= { t: 0 });   // OFF-GRID settings (synced)
 // 1. THE SWITCH: UNI ⇄ OFF-GRID (per device)
 // =====================================================================
 const holidays = () => (O.SEASON().mode === 'holidays');
+// canvases read the live theme, so OFF-GRID burns red in the Underworld and glows green up top
+const cssv = (n, d) => { try { return (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || d; } catch (e) { return d; } };
+const GO = () => cssv('--go', '#39ff14'), GORGB = () => cssv('--goRGB', '57,255,20'), RED = () => cssv('--red', '#ff2a3c');
+const uwTheme = () => document.documentElement.dataset.theme === 'underworld';
 function side() { const s = local.get('lw-side'); if (s === 'uni' || s === 'og') return s; return holidays() ? 'og' : 'uni'; }
 let switching = false;
 function setSide(s, fx) {
@@ -29,7 +33,7 @@ function infect(s, mid) {
   switching = true; sfx('glitch');
   const c = document.createElement('canvas'); c.className = 'oginfect'; document.body.append(c);
   const W = c.width = innerWidth, H = c.height = innerHeight, x = c.getContext('2d'), cols = Math.ceil(W / 14), y = Array.from({ length: cols }, () => -Math.random() * H * 0.6);
-  const col = s === 'og' ? '#39ff14' : '#b45cff'; let t0 = performance.now(), flipped = false;
+  const col = s === 'og' ? GO() : (uwTheme() ? cssv('--amber', '#ff8c1a') : '#b45cff'); let t0 = performance.now(), flipped = false;
   (function f(now) {
     const p = (now - t0) / 900; x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(0, 0, W, H); x.fillStyle = col; x.font = '13px monospace';
     for (let i = 0; i < cols; i++) { x.fillText(Math.random() < .5 ? '0' : '1', i * 14, y[i]); y[i] += 26 + Math.random() * 20; }
@@ -93,7 +97,7 @@ function purgeCheck(T) {
   const el = document.createElement('div'); el.className = 'ogpurge'; el.innerHTML = '<canvas></canvas><div><small>ALL HABITS TICKED</small><h2>SIGNAL CLEAN</h2><p>The rot is purged for today.</p></div>'; document.body.append(el); sfx('breach');
   const c = el.querySelector('canvas'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight; const cols = Math.ceil(c.width / 16), y = Array(cols).fill(0).map(() => Math.random() * -40), t0 = performance.now();
   const f = now => { const k = (now - t0) / 2600; if (k > 1 || !el.isConnected) { el.classList.add('out'); setTimeout(() => el.remove(), 500); return; } x.fillStyle = 'rgba(0,8,0,.18)'; x.fillRect(0, 0, c.width, c.height); x.font = '14px JetBrains Mono, monospace';
-    for (let i = 0; i < cols; i++) { x.fillStyle = Math.random() < k ? '#39ff14' : '#ff2a3c'; x.fillText(Math.random() < .5 ? '0' : '1', i * 16, y[i] * 16); y[i] = y[i] * 16 > c.height ? 0 : y[i] + 1; } requestAnimationFrame(f); };
+    for (let i = 0; i < cols; i++) { x.fillStyle = Math.random() < k ? GO() : RED(); x.fillText(Math.random() < .5 ? '0' : '1', i * 16, y[i] * 16); y[i] = y[i] * 16 > c.height ? 0 : y[i] + 1; } requestAnimationFrame(f); };
   requestAnimationFrame(f); el.onclick = () => el.remove(); pixels(0);
 }
 function integrity() {
@@ -109,7 +113,7 @@ function rot() {
 }
 function pixels(n) {
   let host = $('#ogPix'); if (!host) { host = document.createElement('div'); host.id = 'ogPix'; host.setAttribute('aria-hidden', 'true'); document.body.append(host); }
-  if (host.childElementCount === n) return; host.innerHTML = Array.from({ length: n }, () => `<i style="left:${Math.random() * 100}%;top:${Math.random() * 100}%;--c:${['#39ff14', '#ff2a3c', '#e8ff2a', '#fff'][Math.random() * 4 | 0]}"></i>`).join('');
+  if (host.childElementCount === n) return; host.innerHTML = Array.from({ length: n }, () => `<i style="left:${Math.random() * 100}%;top:${Math.random() * 100}%;--c:${[GO(), RED(), cssv('--amber', '#e8ff2a'), uwTheme() ? cssv('--bone', '#efe2d2') : '#fff'][Math.random() * 4 | 0]}"></i>`).join('');
 }
 // random corruption bursts: more often the higher the rot
 (function burst() {
@@ -142,10 +146,10 @@ function binaryWolf(canvas, opts = {}) {
   function frame(now) {
     if (!alive || !canvas.isConnected) return; const t = (now - t0) / 1000, rr = +getComputedStyle(document.documentElement).getPropertyValue('--rot') || 0;
     ctx.clearRect(0, 0, W, H);
-    traces.forEach(tr => { ctx.strokeStyle = 'rgba(57,255,20,.22)'; ctx.lineWidth = 1.2; ctx.beginPath(); tr.p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); const L = len(tr.p), [px, py] = at(tr.p, ((t * tr.v + tr.s) % 1) * L); const g = ctx.createRadialGradient(px, py, 0, px, py, 9); g.addColorStop(0, 'rgba(180,255,120,.95)'); g.addColorStop(1, 'rgba(57,255,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, 9, 0, 7); ctx.fill(); const e = tr.p[tr.p.length - 1]; ctx.fillStyle = 'rgba(57,255,20,.6)'; ctx.beginPath(); ctx.arc(e[0], e[1], 2.4, 0, 7); ctx.fill(); });
+    traces.forEach(tr => { ctx.strokeStyle = `rgba(${GORGB()},.22)`; ctx.lineWidth = 1.2; ctx.beginPath(); tr.p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); const L = len(tr.p), [px, py] = at(tr.p, ((t * tr.v + tr.s) % 1) * L); const g = ctx.createRadialGradient(px, py, 0, px, py, 9); g.addColorStop(0, uwTheme() ? 'rgba(255,190,120,.95)' : 'rgba(180,255,120,.95)'); g.addColorStop(1, `rgba(${GORGB()},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, 9, 0, 7); ctx.fill(); const e = tr.p[tr.p.length - 1]; ctx.fillStyle = `rgba(${GORGB()},.6)`; ctx.beginPath(); ctx.arc(e[0], e[1], 2.4, 0, 7); ctx.fill(); });
     ctx.font = `${cell * 0.95}px "JetBrains Mono", monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     pts.forEach(p => { if (Math.random() < 0.015) p.b = p.b === '0' ? '1' : '0'; const wave = (Math.sin(t * 2.2 + p.y / 40) + 1) / 2, a = 0.35 + 0.65 * wave * (0.6 + 0.4 * p.f);
-      const bad = Math.random() < rr * 0.04; ctx.fillStyle = bad ? `rgba(255,42,60,${a})` : `rgba(${120 + 100 * wave | 0},255,${60 * wave | 0},${a})`; ctx.fillText(p.b, p.x + (bad ? (Math.random() - .5) * 8 : 0), p.y); });
+      const bad = Math.random() < rr * 0.04; ctx.fillStyle = bad ? `rgba(255,42,60,${a})` : (uwTheme() ? `rgba(${255},${90 + 110 * wave | 0},${20 + 40 * wave | 0},${a})` : `rgba(${120 + 100 * wave | 0},255,${60 * wave | 0},${a})`); ctx.fillText(p.b, p.x + (bad ? (Math.random() - .5) * 8 : 0), p.y); });
     if (!opts.still) requestAnimationFrame(frame);
   }
   return () => { alive = false; };

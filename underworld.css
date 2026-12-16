@@ -1,0 +1,188 @@
+/* LONEWOLF OS · UNDERWORLD (v6.3) — obsidian, blood, lava, ash, bone.
+   Loads last so it can repaint UNI and OFF-GRID. The Wizard realm keeps its own gold. */
+@font-face{font-family:'Cinzel Decorative';src:url(libs/fonts/cinzel-decorative-latin-700-normal.woff2) format('woff2');font-weight:700;font-display:swap}
+
+/* ---------- 1 · palette ---------- */
+html[data-theme="underworld"]{
+  --bg:#080405;--p1:#120708;--p2:#1b0b0c;--line:#3a1216;--line2:#601a20;
+  --ink:#f6e7e1;--dim:#c7a49c;--mute:#8d6660;
+  --go:#d2102a;--go2:#6b0a16;--red:#ff3a2d;--amber:#ff8c1a;
+  --acc:#e2152c;--acc2:#7d0c18;--goRGB:210,16,42;--accRGB:226,21,44;
+  --hub1:#4a0810;--hub2:#230409;--hub3:#0a0203;
+  --lava:#ff6a12;--ash:#d9c6bd;--bone:#efe2d2;--soul:#ff9b4a;
+  --uni:#d2102a;--gym:#ff6a12;--read:#ff9b4a;--write:#d81b60;--life:#ffb020;
+  --cb:#ff3a2d;--cb2:#ff8c1a;--cbbg:#0a0304;
+}
+html.og[data-theme="underworld"]{
+  --bg:#070304;--p1:#110607;--p2:#190a0b;--line:#3a1216;--line2:#601a20;
+  --ink:#f6e7e1;--dim:#c7a49c;--mute:#8d6660;
+  --go:#d2102a;--go2:#6b0a16;--red:#ff3a2d;--amber:#ff8c1a;
+  --acc:#e2152c;--acc2:#7d0c18;--goRGB:210,16,42;--accRGB:226,21,44;
+  --lava:#ff6a12;--ash:#d9c6bd;--bone:#efe2d2;--soul:#ff9b4a;
+}
+
+/* ---------- 2 · accents · picked in Rig, works on every theme ---------- */
+html[data-accent="blood"],html.og[data-accent="blood"]{--go:#c41226;--go2:#5e0710;--acc:#e01b2e;--acc2:#7a0c16;--goRGB:196,18,38;--accRGB:224,27,46}
+html[data-accent="crimson"],html.og[data-accent="crimson"]{--go:#e01b3c;--go2:#73091e;--acc:#ff2d55;--acc2:#8e0f28;--goRGB:224,27,60;--accRGB:255,45,85}
+html[data-accent="lava"],html.og[data-accent="lava"]{--go:#ff5c1a;--go2:#8a2708;--acc:#ff8c1a;--acc2:#9c3a0a;--goRGB:255,92,26;--accRGB:255,140,26}
+html[data-accent="ember"],html.og[data-accent="ember"]{--go:#ff9b2a;--go2:#8a4c06;--acc:#ffc24a;--acc2:#9c5c08;--goRGB:255,155,42;--accRGB:255,194,74}
+html[data-accent="bone"],html.og[data-accent="bone"]{--go:#e8dcc8;--go2:#7a6f5c;--acc:#fff6e6;--acc2:#8a7f6a;--goRGB:232,220,200;--accRGB:255,246,230}
+html[data-accent="green"],html.og[data-accent="green"]{--go:#39ff14;--go2:#1f7a12;--acc:#39ff14;--acc2:#1f7a12;--goRGB:57,255,20;--accRGB:57,255,20}
+html[data-accent="cyan"],html.og[data-accent="cyan"]{--go:#00f0ff;--go2:#0d6470;--acc:#00f0ff;--acc2:#0d6470;--goRGB:0,240,255;--accRGB:0,240,255}
+html[data-accent="magenta"],html.og[data-accent="magenta"]{--go:#ff2bd6;--go2:#7a1a6b;--acc:#ff2bd6;--acc2:#7a1a6b;--goRGB:255,43,214;--accRGB:255,43,214}
+html[data-accent="ice"],html.og[data-accent="ice"]{--go:#4fd1ff;--go2:#17506a;--acc:#e8f4ff;--acc2:#2a4a66;--goRGB:79,209,255;--accRGB:232,244,255}
+html[data-accent="violet"],html.og[data-accent="violet"]{--go:#a855f7;--go2:#4c1d95;--acc:#c084fc;--acc2:#5b21b6;--goRGB:168,85,247;--accRGB:192,132,252}
+html[data-accent="gold"],html.og[data-accent="gold"]{--go:#e0b45c;--go2:#8a6a2c;--acc:#f0c96a;--acc2:#9c7730;--goRGB:224,180,92;--accRGB:240,201,106}
+
+/* ---------- 3 · the realm ---------- */
+html[data-theme="underworld"] body{
+  background:
+    radial-gradient(130% 70% at 50% 108%, rgba(255,106,18,.22), rgba(140,20,10,.10) 38%, transparent 70%) fixed,
+    radial-gradient(90% 55% at 50% -12%, rgba(120,10,20,.30), transparent 62%) fixed,
+    linear-gradient(180deg,#0b0405,#050202) fixed;
+}
+html[data-theme="underworld"] body::after{
+  opacity:1;
+  background:radial-gradient(125% 95% at 50% 40%, transparent 52%, rgba(0,0,0,.72) 100%);
+}
+
+/* carved obsidian slabs with a molten left edge */
+html[data-theme="underworld"] .panel,
+html[data-theme="underworld"] .box,
+html[data-theme="underworld"] .card{
+  background:linear-gradient(170deg, rgba(255,106,18,.05), transparent 42%), var(--p1);
+  border-color:var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,155,74,.07), 0 10px 26px rgba(0,0,0,.55);
+}
+html[data-theme="underworld"] .box::before{
+  background:linear-gradient(180deg,var(--lava),var(--go) 55%,transparent);
+  box-shadow:0 0 12px rgba(255,106,18,.5);
+}
+
+/* ---------- 4 · carved Greek lettering ---------- */
+html[data-theme="underworld"] .brand b,
+html[data-theme="underworld"] .brand strong,
+html[data-theme="underworld"] #opTitle,
+html[data-theme="underworld"] h1,
+html[data-theme="underworld"] h2{
+  font-family:'Cinzel Decorative','Cinzel',Georgia,serif;
+  letter-spacing:.1em;
+  color:var(--bone);
+  text-shadow:0 0 18px rgba(255,106,18,.35), 0 1px 0 #2a0b0c;
+}
+html[data-theme="underworld"] h3,
+html[data-theme="underworld"] h4,
+html[data-theme="underworld"] .tab span,
+html[data-theme="underworld"] .btn{
+  font-family:'Cinzel',Georgia,serif;letter-spacing:.09em;
+}
+
+/* ---------- 5 · molten controls ---------- */
+html[data-theme="underworld"] .btn.go,
+html.og[data-theme="underworld"] .btn.go{
+  color:#1a0303;border-color:var(--lava);
+  background:linear-gradient(180deg,var(--lava),var(--go) 70%,var(--go2));
+  text-shadow:0 1px 0 rgba(255,220,180,.35);
+}
+html[data-theme="underworld"] .btn.go:hover,
+html.og[data-theme="underworld"] .btn.go:hover{
+  box-shadow:0 0 22px rgba(255,106,18,.65);filter:brightness(1.12);
+}
+html[data-theme="underworld"] ::selection,
+html.og[data-theme="underworld"] ::selection{background:var(--go);color:#fff4ee}
+html[data-theme="underworld"] ::-webkit-scrollbar-thumb,
+html.og[data-theme="underworld"] ::-webkit-scrollbar-thumb{
+  background:linear-gradient(180deg,var(--go),var(--go2));
+}
+
+/* ---------- 6 · everything that fills, fills with lava ---------- */
+@keyframes uwFlow{to{background-position:220px 0}}
+html[data-theme="underworld"] [class*="bar"] > i,
+html[data-theme="underworld"] [class*="bar"] > b,
+html[data-theme="underworld"] .bar3 > *,
+html.og[data-theme="underworld"] [class*="bar"] > i,
+html.og[data-theme="underworld"] .bar3 > *{
+  background-image:linear-gradient(90deg,var(--go2),var(--go) 35%,var(--lava) 55%,var(--go) 75%,var(--go2));
+  background-size:220px 100%;
+  box-shadow:0 0 14px rgba(255,106,18,.45);
+  animation:uwFlow 3.2s linear infinite;
+}
+html.rm[data-theme="underworld"] [class*="bar"] > i{animation:none}
+
+/* ---------- 7 · carved rule under section headers (Greek key feel) ---------- */
+html[data-theme="underworld"] .box h3,
+html.og[data-theme="underworld"] .box h3{
+  padding-bottom:7px;border-bottom:1px solid var(--line2);position:relative;
+}
+html[data-theme="underworld"] .box h3::after,
+html.og[data-theme="underworld"] .box h3::after{
+  content:"";position:absolute;left:0;right:0;bottom:-4px;height:3px;
+  background:repeating-linear-gradient(90deg,var(--go) 0 3px,transparent 3px 9px);
+  opacity:.5;
+}
+
+/* ---------- 8 · NO GLITCHES DOWN HERE ---------- */
+html[data-theme="underworld"] .glitch,
+html[data-theme="underworld"] [class*="glitch"],
+html[data-theme="underworld"] .scan,
+html[data-theme="underworld"] .burst{
+  animation:none !important;filter:none !important;text-shadow:none;
+}
+html[data-theme="underworld"] .glitch::before,
+html[data-theme="underworld"] .glitch::after,
+html[data-theme="underworld"] [class*="glitch"]::before,
+html[data-theme="underworld"] [class*="glitch"]::after{content:none !important}
+
+/* ---------- 9 · ash and embers canvas ---------- */
+#uwFire{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.85}
+html.rm #uwFire{display:none}
+
+/* ---------- 10 · Rig: accent picker ---------- */
+.acgrid{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 4px}
+.acopt{display:flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid var(--line2);
+  background:var(--p2);color:var(--ink);border-radius:3px;cursor:pointer;font:inherit;font-size:12px;letter-spacing:.08em}
+.acopt i{width:14px;height:14px;border-radius:50%;display:block;box-shadow:0 0 0 1px rgba(0,0,0,.5) inset}
+.acopt:hover{border-color:var(--go)}
+.acopt.on{border-color:var(--go);box-shadow:0 0 0 1px var(--go),0 0 16px rgba(var(--goRGB),.35)}
+.uwrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+
+/* ---------- 11 · the hellmouth: wheel, gate, rail ---------- */
+html[data-theme="underworld"] #v-net{background:radial-gradient(125% 95% at 50% 112%,rgba(255,106,18,.30) 0%,var(--hub1) 28%,var(--hub2) 54%,var(--hub3) 80%,#040102 100%)}
+html[data-theme="underworld"] #v-net::before{background-image:radial-gradient(rgba(255,120,40,.20) 1px,transparent 1.4px)}
+html[data-theme="underworld"] .hub .ctr{stroke:var(--lava)}
+html[data-theme="underworld"] .hub .seg.on path{fill:var(--go)}
+html[data-theme="underworld"] .hub .cname{text-shadow:0 0 16px rgba(255,106,18,.55)}
+html[data-theme="underworld"] .hub .nd.on circle{filter:drop-shadow(0 0 7px var(--lava))}
+
+/* the gate opens */
+html[data-theme="underworld"] .boot{background:radial-gradient(circle at 50% 118%,rgba(255,106,18,.34),rgba(120,10,20,.45) 30%,#050202 72%)}
+html[data-theme="underworld"] #upBar{background-color:var(--lava);box-shadow:0 0 14px rgba(255,106,18,.6)}
+
+/* rail: the chosen one burns */
+html[data-theme="underworld"] .rail .tab.on{background:linear-gradient(90deg,rgba(210,16,42,.20),transparent);border-left-color:var(--lava)}
+html[data-theme="underworld"] .rail .tab.on span{color:var(--bone)}
+html[data-theme="underworld"] .rail .tab svg{filter:drop-shadow(0 0 4px rgba(255,106,18,.35))}
+
+/* stencil on Home: scorched, not sprayed */
+html[data-theme="underworld"] .graff.w{filter:drop-shadow(0 0 18px rgba(255,106,18,.35))}
+html[data-theme="underworld"] .graff.t{color:rgba(255,106,18,.14);letter-spacing:.3em}
+
+/* ticker + top bar: carved */
+html[data-theme="underworld"] .ticker .tk{color:var(--dim)}
+html[data-theme="underworld"] .ticker .tk b{color:var(--lava)}
+html[data-theme="underworld"] .top{border-bottom-color:var(--line);box-shadow:0 1px 0 rgba(255,106,18,.12)}
+
+/* OFF-GRID down here: the rot glows like coals, the switch is molten */
+html.og[data-theme="underworld"] body{background:
+  radial-gradient(130% 70% at 50% 108%,rgba(255,106,18,.20),rgba(140,20,10,.10) 40%,transparent 72%) fixed,
+  radial-gradient(90% 55% at 50% -12%,rgba(120,10,20,.28),transparent 62%) fixed,#050202}
+html.og[data-theme="underworld"] .sidesw.og i::after{background:var(--lava);box-shadow:0 0 10px var(--lava)}
+html.og[data-theme="underworld"] .sidesw.og .o{color:var(--lava);text-shadow:0 0 8px rgba(255,106,18,.6)}
+
+/* ---------- 12 · small flames ---------- */
+html[data-theme="underworld"] .realmsw .h{color:var(--go)}
+html[data-theme="underworld"] .realmsw:hover{border-color:var(--lava);box-shadow:0 0 14px rgba(255,106,18,.35)}
+html[data-theme="underworld"] #cbBtn{border-color:var(--go2);box-shadow:0 0 14px rgba(210,16,42,.35)}
+html[data-theme="underworld"] .chip.on{background:rgba(210,16,42,.16);border-color:var(--go);color:var(--bone)}
+html[data-theme="underworld"] .inp:focus,html[data-theme="underworld"] .sel:focus{border-color:var(--lava);box-shadow:0 0 0 1px rgba(255,106,18,.35)}
+html[data-theme="underworld"] .toast{border-color:var(--go2);background:linear-gradient(180deg,#1b0b0c,#120708)}
