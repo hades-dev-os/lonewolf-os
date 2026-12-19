@@ -1,6 +1,6 @@
 // LONEWOLF OS service worker: makes the app work offline.
 // When you change ANY file, bump VERSION so devices download the new files.
-const VERSION = '6.4.1';
+const VERSION = '6.5.0';
 const CACHE = 'lonewolf-' + VERSION;
 
 // Files saved for offline use on install (includes the 17 MB PHP engine).
@@ -32,7 +32,7 @@ const CORE = [
   './ogden.js',
   './cloudbooks.js',
   './circuit.js',
-  './cerberus.js', './wizard.js', './wiz.css',
+  './cerberus.js', './wizard.js', './pit.js', './pit.css', './wiz.css',
   './libs/fonts/cinzel-latin-400-normal.woff2', './libs/fonts/cinzel-latin-700-normal.woff2', './libs/fonts/im-fell-english-latin-400-normal.woff2', './libs/fonts/im-fell-english-latin-400-italic.woff2', './libs/fonts/caveat-latin-400-normal.woff2', './libs/fonts/caveat-latin-700-normal.woff2',
   './circuit3d.js',
   './libs/three/three.module.min.js',

@@ -14,14 +14,25 @@ const rm = () => document.documentElement.classList.contains('rm');
 // =====================================================================
 // 1. REALM: ☣ HACKER ⇄ 🜍 WIZARD (per device, only inside OFF-GRID)
 // =====================================================================
-const realm = () => local.get('lw-realm') === 'wiz' ? 'wiz' : 'hack';
+const REALMS = ['wiz', 'forge'];
+const realm = () => { const r = local.get('lw-realm'); return REALMS.includes(r) ? r : 'hack'; };
 const inOG = () => !!(LW.og && LW.og.side() === 'og');
-LW.ogHome = () => realm() === 'wiz' ? 'wizhome' : 'oghome';
-function applyRealm() { document.documentElement.classList.toggle('wiz', inOG() && realm() === 'wiz'); paintRealm(); tabs(); }
+LW.ogHome = () => ({ wiz: 'wizhome', forge: 'forgehome' })[realm()] || 'oghome';
+function applyRealm() {
+  const H = document.documentElement, r = inOG() ? realm() : 'hack';
+  H.classList.toggle('wiz', r === 'wiz');
+  H.classList.toggle('pit', r === 'forge');   // 'pit' as a class: .forge is already the UNI Forge page
+  // the Forge *is* the Underworld: it borrows the look without touching your saved theme
+  if (r === 'forge') { if (H.dataset.theme !== 'underworld') H.dataset.theme = 'underworld'; }
+  else { const want = LW.theme && LW.theme.saved ? LW.theme.saved() : 'dedsec'; if (H.dataset.theme !== want) H.dataset.theme = want; }
+  paintRealm(); tabs();
+}
 function setRealm(r, fx, then) {
-  local.set('lw-realm', r); if (r === 'wiz' && LW.cerberus) { LW.cerberus.close(); LW.cerberus.closeView(); }
+  local.set('lw-realm', r); if (r !== 'hack' && LW.cerberus) { LW.cerberus.close(); LW.cerberus.closeView(); }
   const go = () => { applyRealm(); if (then) then(); else O.open(LW.ogHome()); };
-  if (fx && !rm()) spell(r, go); else go();
+  if (!fx || rm()) return go();
+  if (r === 'forge' && LW.pit && LW.pit.bloodbath) return LW.pit.bloodbath(go);   // down into the pit
+  spell(r === 'hack' && local.get('lw-realm-from') === 'forge' ? 'forge' : r, go);
 }
 // the switch animation: a golden rune circle (to wizard) or green static (back to hacker)
 function spell(r, mid) {
@@ -47,8 +58,11 @@ function spell(r, mid) {
 function paintRealm() {
   if (!$('#floraBtn') && $('#sideBtn')) { $('#sideBtn').insertAdjacentHTML('afterend', '<button class="florabtn" id="floraBtn" title="Flora (Ctrl+Space)"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg><b>FLORA</b></button>'); $('#floraBtn').onclick = () => flora(); }
   let b = $('#realmBtn'); const sw = $('#sideBtn');
-  if (!b && sw) { sw.insertAdjacentHTML('afterend', '<button class="realmsw" id="realmBtn" title="Switch realm: ☣ Hacker ⇄ 🜍 Wizard"><i class="h">☣</i><i class="w">🜍</i></button>'); b = $('#realmBtn'); b.onclick = () => setRealm(realm() === 'wiz' ? 'hack' : 'wiz', true); }
-  if (b) b.classList.toggle('wiz', realm() === 'wiz');
+  if (!b && sw) { sw.insertAdjacentHTML('afterend', '<button class="realmsw" id="realmBtn" title="Switch realm: \u2623 Hacker \u21c4 \u{1F70D} Wizard"><i class="h">\u2623</i><i class="w">\u{1F70D}</i></button>'); b = $('#realmBtn'); b.onclick = () => setRealm(realm() === 'wiz' ? 'hack' : 'wiz', true); }
+  if (b) { b.classList.toggle('wiz', realm() === 'wiz'); b.hidden = realm() === 'forge'; }
+  let f = $('#forgeBtn');
+  if (!f && sw) { (b || sw).insertAdjacentHTML('afterend', '<button class="forgebtn" id="forgeBtn" title="The Forge of the Underworld (gym)"><svg viewBox="0 0 24 24"><path d="M3 20h8M7 20V9M7 9 4 6l5-3 3 3-2 3zM13 7h7l1 4-4 2-4-2z"/><path d="M14 13l2 7"/></svg><b>FORGE</b></button>'); f = $('#forgeBtn'); f.onclick = () => { local.set('lw-realm-from', realm()); setRealm(realm() === 'forge' ? 'hack' : 'forge', true); }; }
+  if (f) f.classList.toggle('on', realm() === 'forge');
 }
 const ICON = {
   hall: '<svg viewBox="0 0 24 24"><path d="M5 10h14l-1.5 8a3 3 0 0 1-3 2.5h-5A3 3 0 0 1 6.5 18z"/><path d="M4 10h16M9 7c0-2 2-2 2-4M14 7c0-1.5 1.5-1.5 1.5-3"/></svg>',
@@ -554,5 +568,5 @@ LW.cbWiz = (s, low) => {
   if (/^(rank|my rank|alchemy)$/.test(low)) { const R = rank(); return `🜍 <b>${esc(R.name)}</b>: ${R.n} batches, ${R.perf} perfected.${R.next ? ` ${R.need} more to ${esc(R.next)}.` : ''}`; }
   return null;
 };
-LW.wiz = { realm, setRealm, brew, rank, seed, newRecipe, toHack, toWiz, flora, recipeOf, buildBox };
+LW.wiz = { realm, setRealm, applyRealm, inOG, brew, rank, seed, newRecipe, toHack, toWiz, flora, recipeOf, buildBox };
 }

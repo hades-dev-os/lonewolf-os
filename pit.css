@@ -1,0 +1,142 @@
+/* LONEWOLF OS · THE FORGE OF THE UNDERWORLD — iron, soot, molten light.
+   Everything here only applies inside the Forge realm (html.forge). */
+
+/* --- the way in --- */
+.fgspell{position:fixed;inset:0;z-index:320;pointer-events:none}
+.forgebtn{display:none;align-items:center;gap:8px;height:34px;padding:0 12px;margin-left:6px;border:1px solid #6b2a12;
+  background:linear-gradient(180deg,#2a1208,#140804);color:#ff9b4a;border-radius:3px;cursor:pointer;
+  font:700 12px 'Cinzel',Georgia,serif;letter-spacing:.14em;box-shadow:0 0 14px rgba(255,106,18,.2)}
+.forgebtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.forgebtn:hover{border-color:#ff6a12;box-shadow:0 0 18px rgba(255,106,18,.45)}
+.forgebtn.on{color:#ffd2a1;border-color:#ff6a12;background:linear-gradient(180deg,#4a1d09,#220d04);box-shadow:0 0 22px rgba(255,106,18,.5)}
+html.og .forgebtn{display:inline-flex}
+html.og.wiz .forgebtn{display:none}
+@media(max-width:600px){.forgebtn b{display:none}.forgebtn{padding:0 8px;margin-left:4px}}
+
+/* --- the rail belongs to the Forge in here --- */
+.tab.fgt{display:none}
+html.og.pit .rail .tab.ogt,html.og.pit .rail .tab.wzt,html.og.pit .rail .cbtab{display:none}
+html.og.pit .rail .tab.fgt{display:flex}
+html.og.pit #cbBtn,html.og.pit .florabtn,html.og.pit #realmBtn{display:none}
+
+/* --- hammered iron on top of the Underworld palette --- */
+html.og.pit{--go:#ff6a12;--goRGB:255,106,18;--acc:#ff8c3a;--accRGB:255,140,58;--amber:#ffb020}
+html.og.pit body{background:
+  radial-gradient(140% 70% at 50% 112%,rgba(255,106,18,.26),rgba(150,22,8,.10) 42%,transparent 72%) fixed,
+  radial-gradient(90% 50% at 50% -10%,rgba(120,12,18,.30),transparent 60%) fixed,#070303}
+html.og.pit .box{background:linear-gradient(180deg,rgba(255,150,70,.055),transparent 60%),#150906;border-color:#3a1c10}
+html.og.pit .btn.go{color:#1a0a02;background:linear-gradient(180deg,#ffb04a,#e0620c);border-color:#ff8c2a;text-shadow:none}
+html.og.pit .btn.go:hover{box-shadow:0 0 22px rgba(255,140,40,.55)}
+.fgh{font:700 12px 'Cinzel',Georgia,serif;letter-spacing:.2em;color:#ff9b4a;margin:18px 0 8px;display:flex;align-items:center;gap:10px}
+.fgh::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(255,106,18,.45),transparent)}
+
+/* --- the floor --- */
+.fghero{position:relative;display:grid;grid-template-columns:minmax(190px,340px) 1fr;gap:20px;align-items:center;
+  padding:16px;border:1px solid #3a1c10;background:radial-gradient(70% 90% at 22% 80%,rgba(255,106,18,.14),transparent),#120706;overflow:hidden}
+.fghero canvas{width:100%;aspect-ratio:5/6;display:block}
+.fghero-t>small{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.18em;color:#b98a6a}
+.fghero-t h2{font:400 clamp(26px,5vw,52px) 'Cinzel Decorative',Georgia,serif;color:#ffd2a1;margin:6px 0 8px;letter-spacing:.04em;text-shadow:0 0 26px rgba(255,106,18,.4)}
+.fghero-t p{margin:0 0 12px;color:#c3a18c}
+.fgdone{color:#8fd16a!important}
+.btn.big{font-size:17px;padding:0 26px;height:52px;letter-spacing:.2em}
+.fgstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.fgstats div{padding:10px;border:1px solid #3a1c10;background:#120706;text-align:center}
+.fgstats b{display:block;font:700 22px 'Cinzel',Georgia,serif;color:#ffb04a}
+.fgstats small{color:#9a7a66;font-size:11px;letter-spacing:.08em}
+.fglast{display:grid;gap:2px}
+@media(max-width:860px){.fghero{grid-template-columns:minmax(0,1fr)}.fghero canvas{max-width:280px;margin:auto}.fgstats{grid-template-columns:repeat(2,1fr)}}
+
+/* --- exercise cards --- */
+.fgcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fgcards.big{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.fgex{position:relative;display:grid;gap:5px;padding:10px;text-align:left;cursor:pointer;color:#e8d7c8;font:inherit;
+  border:1px solid #3a1c10;background:linear-gradient(180deg,#1b0d08,#120706);transition:transform .15s,box-shadow .15s,border-color .15s}
+.fgex:hover{transform:translateY(-2px);border-color:#ff6a12;box-shadow:0 10px 26px rgba(0,0,0,.55),0 0 0 1px rgba(255,106,18,.3)}
+.fgex b{font:600 14px 'Cinzel',Georgia,serif;color:#ffd2a1;line-height:1.2}
+.fgex small{font-size:12px;color:#a7866f;font-family:'JetBrains Mono',monospace}
+.fgex em{font:600 11px 'JetBrains Mono',monospace;color:#ff9b4a;font-style:normal;letter-spacing:.06em}
+.fgex.full{border-color:#3f6a2a;opacity:.72}
+.fgex.full em{color:#8fd16a}
+.fgex.sm .fgpic{aspect-ratio:2/1}
+.fgpic{position:relative;display:block;width:100%;aspect-ratio:3/2;overflow:hidden;background:#0a0403;border:1px solid #2a1409;display:grid;place-items:center}
+.fgpic svg{width:72%;height:72%;fill:none;stroke:#ff8c3a;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px rgba(255,106,18,.35))}
+/* a photo you add is dragged through the Underworld on the way in */
+.fgpic img{width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.35) brightness(.62) sepia(.55) hue-rotate(-28deg) saturate(2.6)}
+.fgrain{position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;opacity:.55;
+  background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.5) 0 1px,transparent 1px 3px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E")}
+.fgpic.big{width:96px;height:72px;aspect-ratio:auto;flex:none}
+
+/* --- the sheet for one lift --- */
+.fgsheet .lkbox{max-width:560px;width:100%;max-height:90vh;overflow:auto;display:grid;gap:10px}
+.fgsh-h{display:flex;gap:14px;align-items:flex-start}
+.fgsh-h h3{margin:0;font-family:'Cinzel',Georgia,serif;color:#ffd2a1}
+.fgbest{margin:6px 0 0;font:700 13px 'JetBrains Mono',monospace;color:#ffb04a;letter-spacing:.1em}
+.fgtip{padding:10px 12px;border-left:3px solid #ff6a12;background:rgba(255,106,18,.08);font-size:14px;color:#ffd2a1}
+.fghist{display:grid;gap:4px;font-family:'JetBrains Mono',monospace;font-size:13px}
+.fghist div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed #3a1c10}
+.fghist small{color:#8a6a56}.fghist b{color:#ffb04a}
+.fgsheet label{display:grid;gap:4px;font-size:13px;color:#a7866f}
+
+/* --- ledger --- */
+.fgprs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.fgpr{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid #3a1c10;background:#120706;cursor:pointer}
+.fgpr span{flex:1;color:#e8d7c8;font-size:14px}
+.fgpr b{font-family:'JetBrains Mono',monospace;color:#ffb04a}
+.fgpr em{font-style:normal;font-size:11px;color:#ff6a12}
+.fgpr.hot{border-color:#ff6a12;box-shadow:inset 0 0 20px rgba(255,106,18,.12)}
+.fgsess{display:grid;gap:8px}
+.fgsess .box{position:relative;display:grid;gap:4px}
+.fgsess .box .btn{position:absolute;right:8px;top:8px}
+.fgsrow{display:flex;flex-wrap:wrap;gap:4px 14px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#a7866f;margin-top:4px}
+.fgsrow b{color:#ffb04a}
+.fgw{display:grid;gap:2px;margin-bottom:8px}
+.fgw b{font:700 28px 'Cinzel',Georgia,serif;color:#ffb04a}
+.fgmeas{display:grid;gap:4px;margin-top:8px;font-family:'JetBrains Mono',monospace;font-size:13px}
+.fgmeas div{display:flex;gap:10px;justify-content:space-between;border-bottom:1px dashed #3a1c10;padding:4px 0}
+.fgmeas b{color:#ffb04a}.fgmeas small{color:#8a6a56}
+
+/* --- the session: one line, big buttons, sweaty hands --- */
+.fsesh{position:fixed;inset:0;z-index:150;display:flex;flex-direction:column;color:#f0ddcc;
+  background:radial-gradient(90% 55% at 50% 0%,#3a1408,transparent 70%),#0a0403;
+  font-family:'JetBrains Mono',monospace;padding:max(10px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom))}
+.fsh{display:flex;align-items:center;gap:10px;font:700 15px 'Cinzel',Georgia,serif;color:#ffb04a}
+.fsh small{color:#a7866f;font-family:'JetBrains Mono',monospace;font-size:12px}
+.fsbody{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;width:100%;max-width:720px;margin:0 auto;padding:12px 0}
+.fsbody .fgcards{width:100%}
+.fsstep{font:700 12px 'Cinzel',Georgia,serif;letter-spacing:.3em;color:#ff9b4a}
+.fsload{display:flex;align-items:center;gap:16px}
+.fsw{font:700 clamp(46px,16vw,110px)/1 'Cinzel',Georgia,serif;color:#fff0dc;margin:0;text-shadow:0 0 40px rgba(255,106,18,.45)}
+.fsw i{font-size:.26em;font-style:normal;color:#a7866f;margin-left:8px;letter-spacing:.1em}
+.fsload .btn.big{width:68px;height:68px;padding:0;border-radius:0;position:relative;overflow:hidden}
+.btn.go.done{width:min(420px,88vw);height:74px;font:700 20px 'Cinzel',Georgia,serif;letter-spacing:.3em}
+.fsladder{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:13px;color:#6b5445}
+.fsladder .ok{color:#8fd16a;text-decoration:line-through}
+.fsladder .now{color:#ffb04a;font-weight:700;text-shadow:0 0 12px rgba(255,140,40,.6)}
+.frest{position:relative;display:grid;place-items:center;width:min(280px,66vw);aspect-ratio:1}
+.frest svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.frest circle{fill:none;stroke:#2e1a10;stroke-width:7}
+.frest .fp{stroke:#ff8c2a;stroke-dasharray:340;stroke-linecap:round;transition:stroke-dashoffset .25s linear;filter:drop-shadow(0 0 8px rgba(255,140,40,.6))}
+.frest small{position:absolute;top:28%;font:700 11px 'Cinzel',Georgia,serif;letter-spacing:.3em;color:#a7866f}
+.frest b{font:700 clamp(40px,12vw,64px) 'JetBrains Mono',monospace;color:#fff0dc}
+.frest .btn{position:absolute;bottom:14%}
+.fgfeel .lkbox{max-width:440px;width:100%}
+.ffrow{display:grid;gap:8px}
+.ffrow button{display:grid;gap:2px;padding:14px;border:1px solid #3a1c10;background:#160a06;color:#ffd2a1;cursor:pointer;
+  font:700 16px 'Cinzel',Georgia,serif;letter-spacing:.12em;text-align:left}
+.ffrow button small{font:400 12px 'JetBrains Mono',monospace;color:#9a7a66;letter-spacing:0}
+.ffrow button:hover{border-color:#ff6a12;background:#20100a}
+@media(max-width:600px){.fsload{gap:10px}.fsload .btn.big{width:58px;height:58px;font-size:26px}}
+
+/* the nudge buttons: drawn, not typed — a glyph can land anywhere, a line cannot */
+/* the bars are drawn on the button itself, so nothing can wander out of it */
+.fsload .btn.nudge::before,.fsload .btn.nudge::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:3px;border-radius:2px;background:#ffb04a;transform:translate(-50%,-50%)}
+.fsload .btn.nudge::after{transform:translate(-50%,-50%) rotate(90deg)}
+#fsMinus::after{display:none}
+.fsload .btn.nudge:hover::before,.fsload .btn.nudge:hover::after{background:#fff0dc}
+@media(max-width:600px){.fsload .btn.nudge::before,.fsload .btn.nudge::after{width:22px}}
+
+/* names wrap inside the card instead of running off the edge */
+.fgcards .fgex{min-width:0}
+.fgcards .fgex b,.fsbody .fgex b{font:600 14px/1.2 'Cinzel',Georgia,serif;color:#ffd2a1;overflow-wrap:anywhere;hyphens:auto}
+.fgcards .fgex small,.fsbody .fgex small{font-size:12px;overflow-wrap:anywhere}

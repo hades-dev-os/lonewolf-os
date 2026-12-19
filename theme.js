@@ -30,6 +30,8 @@ function setAcc(a) {
 }
 const reduce = () => document.documentElement.classList.contains('rm');
 const cur = () => document.documentElement.dataset.theme || 'dedsec';
+// what you actually chose in Rig — the Forge borrows the look at DOM level, so cur() is not it
+const saved = () => { try { return localStorage.getItem('lw-theme') || 'dedsec'; } catch (e) { return 'dedsec'; } };
 function apply(t, silent) {
   if (!THEMES[t]) t = 'dedsec';
   const h = document.documentElement;
@@ -143,5 +145,5 @@ LW.on('ready', () => {
 });
 let tT = 0; LW.on('save', () => { clearTimeout(tT); tT = setTimeout(() => { const u = LW.ops && LW.ops.UI(); if (u && u.theme && u.theme !== cur()) { apply(u.theme); rigPanel(); }
   if (u && u.accent && u.accent !== curAcc()) { applyAcc(u.accent); rigPanel(); } ticker(); }, 400); });
-LW.theme = { set: setTheme, THEMES, setAccent: setAcc, ACCENTS, accent: curAcc };
+LW.theme = { set: setTheme, THEMES, setAccent: setAcc, ACCENTS, accent: curAcc, cur, saved };
 }

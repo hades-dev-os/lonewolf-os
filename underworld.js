@@ -141,7 +141,8 @@ const RIVERS = [
   { k: 'write', n: 'ACHERON',    c: [216, 27, 96] },
   { k: 'life',  n: 'COCYTUS',    c: [255, 176, 32] }
 ];
-function gate(canvas) {
+function gate(canvas, opts) {
+  opts = opts || {}; const BEAST = !!opts.beast;   // the Forge gets the bigger, heavier hound
   const x = canvas.getContext('2d'); let alive = true, raf = 0, W = 0, H2 = 0, dpr = 1;
   const O = LW.ops;
   const fit = () => {
@@ -165,8 +166,8 @@ function gate(canvas) {
     if (canvas.clientWidth !== W) fit();
     const t = (now - t0) / 1000;
     x.clearRect(0, 0, W, H2);
-    const gx = W / 2, u = Math.min(W, H2 * .82) / 100, base = H2 * .74;
-    const body = 'rgba(8,3,4,.98)', rim = 'rgba(255,140,60,.5)';
+    const gx = W / 2, u = Math.min(W, H2 * .82) / 100 * (BEAST ? 1.22 : 1), base = H2 * (BEAST ? .80 : .74);
+    const body = BEAST ? 'rgba(30,10,7,.98)' : 'rgba(8,3,4,.98)', rim = BEAST ? 'rgba(255,150,70,.85)' : 'rgba(255,140,60,.5)';
     // the cavern mouth behind him
     const glow = x.createRadialGradient(gx, base - u * 26, 4, gx, base - u * 26, u * 62);
     glow.addColorStop(0, 'rgba(255,106,18,.26)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
@@ -203,7 +204,12 @@ function gate(canvas) {
     });
 
     // ---- the hound: three heads, six coals. Brighter the more you did today ----
-    const burn = .55 + Math.min(.45, total / 170), sway = Math.sin(t * .7) * .035;
+    if (BEAST) {                                   // the furnace floor he is standing on
+      const fg = x.createRadialGradient(gx, base + u * 2, 0, gx, base + u * 2, u * 34);
+      fg.addColorStop(0, 'rgba(255,140,40,.40)'); fg.addColorStop(.45, 'rgba(190,40,14,.18)'); fg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = fg; x.beginPath(); x.ellipse(gx, base + u * 2, u * 34, u * 9, 0, 0, 7); x.fill();
+    }
+    const burn = (BEAST ? .8 : .55) + Math.min(.45, total / 170), sway = Math.sin(t * (BEAST ? 1.05 : .7)) * (BEAST ? .055 : .035);
     const S = (fn) => { x.fillStyle = body; x.strokeStyle = rim; x.lineWidth = 1.2; fn(); x.fill(); x.stroke(); };
     const coal = (ex, ey, r2) => {
       const pulse = .6 + .4 * Math.sin(t * 2.1 + ex * .7 + ey);
@@ -228,12 +234,27 @@ function gate(canvas) {
       x.quadraticCurveTo(lx - u * 3.4, base, lx - u * 2.8, base - u * 1.5); x.closePath();
     }));
     S(() => {                                   // chest and shoulders
-      x.beginPath(); x.moveTo(gx - u * 12, base - u * 2);
-      x.bezierCurveTo(gx - u * 15, base - u * 14, gx - u * 14, base - u * 23, gx - u * 8, base - u * 26);
-      x.bezierCurveTo(gx - u * 3, base - u * 28.5, gx + u * 3, base - u * 28.5, gx + u * 8, base - u * 26);
-      x.bezierCurveTo(gx + u * 14, base - u * 23, gx + u * 15, base - u * 14, gx + u * 12, base - u * 2);
+      const bw = BEAST ? 1.3 : 1;
+      x.beginPath(); x.moveTo(gx - u * 12 * bw, base - u * 2);
+      x.bezierCurveTo(gx - u * 16 * bw, base - u * 14, gx - u * 15 * bw, base - u * 23, gx - u * 8 * bw, base - u * 26);
+      x.bezierCurveTo(gx - u * 3, base - u * 29, gx + u * 3, base - u * 29, gx + u * 8 * bw, base - u * 26);
+      x.bezierCurveTo(gx + u * 15 * bw, base - u * 23, gx + u * 16 * bw, base - u * 14, gx + u * 12 * bw, base - u * 2);
       x.closePath();
     });
+    if (BEAST) {                                   // slabs of muscle, lit from the coals
+      x.save(); x.lineCap = 'round';
+      x.strokeStyle = 'rgba(255,170,90,.42)'; x.lineWidth = u * 1.6;
+      // two pectoral slabs
+      [-1, 1].forEach(sd => { x.beginPath(); x.moveTo(gx + sd * u * 1.6, base - u * 20);
+        x.bezierCurveTo(gx + sd * u * 9, base - u * 20, gx + sd * u * 11, base - u * 15, gx + sd * u * 6.5, base - u * 12.5); x.stroke(); });
+      // the cap of each shoulder
+      x.strokeStyle = 'rgba(255,190,110,.5)'; x.lineWidth = u * 1.3;
+      [-1, 1].forEach(sd => { x.beginPath(); x.arc(gx + sd * u * 11.5, base - u * 20, u * 5.2, sd < 0 ? Math.PI * .95 : Math.PI * 1.6, sd < 0 ? Math.PI * 1.45 : Math.PI * 2.1); x.stroke(); });
+      // a thick forelimb either side
+      x.strokeStyle = 'rgba(255,150,70,.3)'; x.lineWidth = u * 1.2;
+      [-1, 1].forEach(sd => { x.beginPath(); x.moveTo(gx + sd * u * 12, base - u * 17); x.quadraticCurveTo(gx + sd * u * 13.5, base - u * 8, gx + sd * u * 11, base - u * 2); x.stroke(); });
+      x.restore();
+    }
     // firelight catching the top of his shoulders
     x.save(); x.beginPath(); x.moveTo(gx - u * 13, base - u * 20);
     x.bezierCurveTo(gx - u * 8, base - u * 27.5, gx + u * 8, base - u * 27.5, gx + u * 13, base - u * 20);
@@ -244,28 +265,50 @@ function gate(canvas) {
     x.lineWidth = u * 2.4; x.strokeStyle = body; x.stroke();
     x.lineWidth = 1; x.strokeStyle = rim; x.stroke();
     // three necks fanning out of the shoulders
-    const HEADS = [[-14, -30, -1], [0, -38, 0], [14, -30, 1]];
+    const HEADS = BEAST ? [[-16, -33, -1], [0, -41, 0], [16, -33, 1]] : [[-14, -30, -1], [0, -38, 0], [14, -30, 1]];
     HEADS.forEach(([hx, hy, dir]) => {
       const tx = gx + hx * u, ty = base + hy * u;
       x.beginPath(); x.moveTo(gx + hx * u * .3, base - u * 22);
       x.quadraticCurveTo(gx + hx * u * .7, base + hy * u * .55, tx, ty + u * 4);
-      x.lineWidth = u * (dir ? 7 : 8); x.strokeStyle = body; x.lineCap = 'round'; x.stroke();
+      x.lineWidth = u * (dir ? 7 : 8) * (BEAST ? 1.25 : 1); x.strokeStyle = body; x.lineCap = 'round'; x.stroke();
       x.lineWidth = 1; x.strokeStyle = rim; x.stroke();
     });
     // the heads: the outer two in profile, the middle one looking straight at you
     HEADS.forEach(([hx, hy, dir]) => {
       const tx = gx + hx * u, ty = base + hy * u;
-      x.save(); x.translate(tx, ty); x.rotate(sway * dir); x.scale(dir ? 1.12 : 1.3, dir ? 1.12 : 1.3);
+      x.save(); x.translate(tx, ty); x.rotate(sway * dir); const hs = (dir ? 1.12 : 1.3) * (BEAST ? 1.12 : 1); x.scale(hs, hs);
       if (dir) {
-        x.scale(dir, 1);
-        S(() => {                                  // skull + muzzle, facing out
+        x.scale(dir, 1); x.rotate(-.36);
+        if (BEAST) {
+          S(() => {                                // skull and upper muzzle
+            x.beginPath(); x.moveTo(-u * 6.5, u * 1);
+            x.bezierCurveTo(-u * 7.5, -u * 5, -u * 3, -u * 8.4, u * 1.2, -u * 7.6);
+            x.bezierCurveTo(u * 4.2, -u * 7, u * 5.2, -u * 4.4, u * 9.2, -u * 3.8);
+            x.lineTo(u * 10.2, -u * .6); x.lineTo(u * 4.4, u * .4);
+            x.bezierCurveTo(u * 1.5, u * .8, -u * 3, u * 1.4, -u * 6.5, u * 1); x.closePath();
+          });
+          S(() => {                                // the lower jaw, dropped open
+            x.beginPath(); x.moveTo(-u * 4.5, u * 1.8);
+            x.lineTo(u * 4.2, u * 3.2); x.lineTo(u * 8.4, u * 4.6); x.lineTo(u * 7.4, u * 6);
+            x.bezierCurveTo(u * 2, u * 6.4, -u * 3, u * 5.4, -u * 5.6, u * 3.4); x.closePath();
+          });
+          x.save(); x.strokeStyle = 'rgba(255,200,130,.75)'; x.lineWidth = Math.max(1, u * .22);
+          x.beginPath();                            // teeth in the gap
+          for (let i = 0; i < 5; i++) { const fx = u * (1.4 + i * 1.7); x.moveTo(fx, u * (.5 + i * .18)); x.lineTo(fx + u * .5, u * (2.1 + i * .3)); }
+          x.stroke(); x.restore();
+          S(() => {                                // a heavy ear, up and out
+            x.beginPath(); x.moveTo(-u * .8, -u * 7.4); x.lineTo(u * 2.2, -u * 14.6); x.lineTo(u * 4.8, -u * 6.2); x.closePath();
+          });
+        } else {
+        S(() => {                                  // skull + muzzle, facing out and up
           x.beginPath(); x.moveTo(-u * 6, u * 1.5);
           x.bezierCurveTo(-u * 7, -u * 4, -u * 3, -u * 7, u * 1, -u * 6.5);
-          x.bezierCurveTo(u * 4, -u * 6, u * 5, -u * 3.6, u * 10, -u * 3);
-          x.lineTo(u * 11, -u * .4); x.lineTo(u * 5, u * 1.2);
+          x.bezierCurveTo(u * 4, -u * 6, u * 5, -u * 4.2, u * 9, -u * 3.4);
+          x.lineTo(u * 9.8, -u * .2); x.lineTo(u * 4.6, u * 1.6);
           x.bezierCurveTo(u * 3, u * 3.4, -u * 2, u * 4.2, -u * 6, u * 1.5); x.closePath();
         });
         S(() => { x.beginPath(); x.moveTo(-u * 3.2, -u * 6); x.lineTo(-u * 5.4, -u * 13.5); x.lineTo(u * 1, -u * 7.2); x.closePath(); });
+        }
         coal(u * 3.4, -u * 3, u * .9);
       } else {
         S(() => {                                  // face on
@@ -283,6 +326,15 @@ function gate(canvas) {
         coal(-u * 2.8, -u * 3.4, u * 1); coal(u * 2.8, -u * 3.4, u * 1);
       }
       x.restore();
+      if (BEAST && !dir && !rm()) {                 // breath off the middle head
+        for (let i = 0; i < 5; i++) {
+          const pp = ((t * .35 + i / 5) % 1);
+          x.globalAlpha = (1 - pp) * .3;
+          x.fillStyle = 'rgba(255,150,70,1)';
+          x.beginPath(); x.arc(tx + u * (2 + pp * 11), ty + u * (5 + pp * 5), u * (1.2 + pp * 3.4), 0, 7); x.fill();
+        }
+        x.globalAlpha = 1;
+      }
     });
     x.lineCap = 'round';
     if (!rm()) raf = requestAnimationFrame(frame);
