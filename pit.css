@@ -198,3 +198,7 @@ html.og.pit .lkbox .btn.go{color:#1a0a02;background:linear-gradient(180deg,#ffb0
 .fgdays button.cardio{border-color:#2e4a5e;background:linear-gradient(180deg,#0d1620,#0a0f14)}
 .fgdays button.cardio b{color:#a8cfe8}
 .fgdays button.cardio:hover{border-color:#6fa8d8;background:#111c26}
+
+/* the session screen sits at 150 — anything it opens must come out above it,
+   or the taps land on the overlay and nothing happens */
+.fgfeel,.fgsheet,.fgpick{z-index:200}
