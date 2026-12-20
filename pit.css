@@ -191,3 +191,10 @@ html.og.pit .lkbox .btn.go{color:#1a0a02;background:linear-gradient(180deg,#ffb0
 /* pin the clock to the middle of the ring whatever the box is doing */
 .frest b{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;margin:0}
 .frest.run small{top:22%}
+
+/* a grid taller than the screen scrolls from the top; only short screens centre */
+.fsbody.list{justify-content:flex-start;padding-top:4px}
+.fsbody{justify-content:safe center}
+.fgdays button.cardio{border-color:#2e4a5e;background:linear-gradient(180deg,#0d1620,#0a0f14)}
+.fgdays button.cardio b{color:#a8cfe8}
+.fgdays button.cardio:hover{border-color:#6fa8d8;background:#111c26}

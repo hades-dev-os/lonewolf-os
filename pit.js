@@ -256,7 +256,7 @@ O.page('forgehome', 'The Floor', 'The forge under the world. What the iron asks 
     </div></div>
     <div class="fgstats">${[[week, 'days this week'], [sessions().length, 'sessions forged'], [live('fex').filter(e => e.best > 0).length, 'lifts tracked'], [O.todayXP ? O.todayXP('gym') : 0, 'XP today']]
       .map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>
-    ${k ? `<h3 class="fgh">TODAY'S IRON</h3><div class="fgcards">${list.map(e => card(e, { tag: e.unit === 'bw' || e.unit === 'cardio' ? '' : ladderFor(e).join(' → ') })).join('')}</div>
+    ${k ? `<h3 class="fgh">TODAY'S IRON</h3><div class="fgcards">${list.map(e => card(e, { tag: e.unit === 'bw' || e.unit === 'cardio' ? '' : ladderFor(e).map(w => e.unit === 'pins' && w >= 99 ? 'FULL' : w).join(' → ') })).join('')}</div>
       ${(prog.extra || []).length ? `<h3 class="fgh">FINISHERS</h3><div class="fgcards">${prog.extra.map(ex).filter(Boolean).map(e => card(e, { cls: 'sm' })).join('')}</div>` : ''}` : ''}
     <h3 class="fgh">CARDIO · ANY DAY</h3>
     <p class="fgsub">Two hard sessions a week and the walk every day. That is the whole prescription.</p>
@@ -284,14 +284,18 @@ function pickDay() {
   const m = document.createElement('div'); m.className = 'lkmodal fgsheet fgpick';
   m.innerHTML = `<div class="lkbox"><h3>WHICH IRON?</h3>
     <p class="mut">${onToday ? 'Today asks for ' + esc(X().fprog[onToday].name) + '. Take whichever you want.' : 'Rest day. Pick what the body is asking for.'}</p>
-    <div class="fgdays">${ks.map(k => { const d = X().fprog[k], n = (d.ex || []).length, last = sessions().find(s => s.day === k);
+    <div class="fgdays">${['__cardio', ...ks].map(k => { if (k === '__cardio') { const lc = sessions().find(s => !s.day);
+        return `<button data-fday="__cardio" class="cardio"><b>Cardio only</b><small>${live('fex').filter(e => e.grp === 'Cardio').length} machines · no lifting</small>
+          <em>${lc ? 'last ' + esc(OG().nice(lc.d)) : 'never'}</em></button>`; }
+      const d = X().fprog[k], n = (d.ex || []).length, last = sessions().find(s => s.day === k);
       return `<button data-fday="${k}"${k === onToday ? ' class="on"' : ''}><b>${esc(d.name)}</b>
         <small>${n} lifts · ${(d.ex || []).map(ex).filter(Boolean).reduce((a, e) => a + (e.sets || 1), 0)} sets</small>
         <em>${last ? 'last ' + esc(OG().nice(last.d)) : 'never trained'}${k === onToday ? ' · today' : ''}</em></button>`; }).join('')}</div>
     <div class="row2" style="margin-top:10px"><span class="sp"></span><button class="btn" id="fpX">Not today</button></div></div>`;
   document.body.append(m); sfx('click');
   m.onclick = ev => { if (ev.target === m || ev.target.id === 'fpX') return m.remove();
-    const b = ev.target.closest('[data-fday]'); if (!b) return; m.remove(); startSession(b.dataset.fday); };
+    const b = ev.target.closest('[data-fday]'); if (!b) return; m.remove();
+    startSession(b.dataset.fday === '__cardio' ? null : b.dataset.fday); };
 }
 
 // ---------- THE RACK ----------
@@ -456,10 +460,10 @@ function paintSession() {
   if (!S.cur) {
     // the grid: tap whichever machine is free
     el.innerHTML = `<div class="fsh"><b>${esc(prog.name)}</b><span class="sp"></span><small>${mins} min · ${S.sets.length} sets</small><button class="btn sm" id="fsEnd">END</button></div>
-      <div class="fsbody"><p class="mut">Tap the one you are standing at. Any order. Come back to anything.</p>
+      <div class="fsbody list"><p class="mut">Tap the one you are standing at. Any order. Come back to anything.</p>
       <div class="fgcards big">${all.map(e => { const n = setsDone(e.id), tot = e.sets || 1, full = n >= tot;
         return `<button class="fgex${full ? ' full' : ''}" data-fpick="${e.id}"><span class="fgpic" data-fpic="${e.id}">${GLYPH[e.g] || GLYPH.press}<i class="fgrain"></i></span>
-          <b>${esc(e.name)}</b><small>${TIMED(e.unit) ? esc(presc(e)) : e.unit === 'cardio' ? esc(e.note) : e.unit === 'bw' ? 'bodyweight' : ladderFor(e).join(' → ')}</small><em>${n}/${tot}${full ? ' ✓' : ''}</em></button>`; }).join('')}</div></div>`;
+          <b>${esc(e.name)}</b><small>${TIMED(e.unit) ? esc(presc(e)) : e.unit === 'cardio' ? esc(e.note) : e.unit === 'bw' ? 'bodyweight' : ladderFor(e).map(w => e.unit === 'pins' && w >= 99 ? 'FULL' : w).join(' → ')}</small><em>${n}/${tot}${full ? ' ✓' : ''}</em></button>`; }).join('')}</div></div>`;
     el.querySelector('#fsEnd').onclick = endSession;
     el.querySelectorAll('[data-fpick]').forEach(b => b.onclick = () => { S.cur = b.dataset.fpick; S.idx = setsDone(S.cur); S.w = null; paintSession(); });
     paintPics(el);
@@ -482,7 +486,7 @@ function paintSession() {
             <button class="btn big nudge" id="fsPlus" aria-label="heavier"></button></div>`}
          <button class="btn go done" id="fsDone">DONE</button>
          <p class="mut">${esc(e.note || '')}</p>`}
-      <div class="fsladder">${lad.map((w, i) => `<span class="${i < n ? 'ok' : i === n ? 'now' : ''}">${e.unit === 'bw' || e.unit === 'cardio' ? '✓' : w}</span>`).join('')}</div>
+      <div class="fsladder">${lad.map((w, i) => `<span class="${i < n ? 'ok' : i === n ? 'now' : ''}">${e.unit === 'bw' || e.unit === 'cardio' ? '✓' : e.unit === 'pins' && w >= 99 ? 'FULL' : w}</span>`).join('')}</div>
     </div>`;
   el.querySelector('#fsEnd').onclick = endSession;
   el.querySelector('#fsBack').onclick = () => { S.cur = null; S.restEnd = 0; paintSession(); };
