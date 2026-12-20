@@ -140,3 +140,54 @@ html.og.pit .btn.go:hover{box-shadow:0 0 22px rgba(255,140,40,.55)}
 .fgcards .fgex{min-width:0}
 .fgcards .fgex b,.fsbody .fgex b{font:600 14px/1.2 'Cinzel',Georgia,serif;color:#ffd2a1;overflow-wrap:anywhere;hyphens:auto}
 .fgcards .fgex small,.fsbody .fgex small{font-size:12px;overflow-wrap:anywhere}
+
+/* picking the split — a rest day you decide to train, or a day you want to move */
+.fgswap{display:block;margin-top:10px;padding:0;border:0;background:none;cursor:pointer;
+  font:600 12px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#a7866f;text-decoration:underline dotted}
+.fgswap:hover{color:#ffb04a}
+.fgdays{display:grid;gap:8px}
+.fgdays button{display:grid;gap:3px;padding:14px;text-align:left;cursor:pointer;color:#e8d7c8;
+  border:1px solid #3a1c10;background:linear-gradient(180deg,#1b0d08,#120706)}
+.fgdays button b{font:600 16px 'Cinzel',Georgia,serif;color:#ffd2a1}
+.fgdays button small{font:400 12px 'JetBrains Mono',monospace;color:#a7866f}
+.fgdays button em{font:600 11px 'JetBrains Mono',monospace;font-style:normal;color:#8a6a56;letter-spacing:.06em}
+.fgdays button:hover{border-color:#ff6a12;background:#20100a}
+.fgdays button.on{border-color:#ff6a12;box-shadow:inset 0 0 22px rgba(255,106,18,.14)}
+.fgdays button.on em{color:#ff9b4a}
+
+/* every modal that opens in the pit wears iron, not the lock-in's blue */
+html.og.pit .lkmodal{background:rgba(6,2,2,.84)}
+html.og.pit .lkbox{background:linear-gradient(160deg,#1a0b07,#0a0403);border:1px solid #5a2a14;border-radius:4px;
+  box-shadow:0 0 60px rgba(255,106,18,.14),0 24px 60px rgba(0,0,0,.6)}
+html.og.pit .lkbox h3{font-family:'Cinzel',Georgia,serif;color:#ffd2a1;letter-spacing:.14em}
+html.og.pit .lkbox h4{font:700 11px 'Cinzel',Georgia,serif;letter-spacing:.2em;color:#ff9b4a;margin:6px 0 0}
+html.og.pit .lkbox .mut{color:#a7866f}
+html.og.pit .lkbox .inp,html.og.pit .lkbox .sel{background:#0d0504;border-color:#3a1c10;color:#f0ddcc}
+html.og.pit .lkbox .btn{border-color:#5a2a14;color:#ffb04a;background:linear-gradient(180deg,#20100a,#120706);border-radius:3px}
+html.og.pit .lkbox .btn:hover{border-color:#ff6a12;color:#fff0dc}
+html.og.pit .lkbox .btn.go{color:#1a0a02;background:linear-gradient(180deg,#ffb04a,#e0620c);border-color:#ff8c2a}
+
+/* --- the runner: intervals, countdowns, the stopwatch --- */
+.fgsub{margin:-4px 0 10px;font:400 12px 'JetBrains Mono',monospace;color:#8a6a56}
+.fgex em{white-space:nowrap}
+.fgpic.big2{width:min(220px,60vw);aspect-ratio:3/2;margin:0 auto}
+.fsrun{font:400 clamp(20px,6vw,34px)/1.2 'Cinzel',Georgia,serif;color:#ffd2a1;margin:0;letter-spacing:.04em}
+.fslast{font:600 12px 'JetBrains Mono',monospace;color:#ff9b4a;letter-spacing:.06em;margin:0}
+.fgopen{font:600 11px 'JetBrains Mono',monospace;color:#8a6a56;letter-spacing:.12em;margin:0}
+.mut.sm{font-size:11px;opacity:.75}
+.frest.run{width:min(300px,72vw)}
+.frest.run b{font:700 clamp(46px,14vw,72px) 'JetBrains Mono',monospace}
+.frest.run.work .fp{stroke:#ff3a1a;filter:drop-shadow(0 0 14px rgba(255,60,26,.75))}
+.frest.run.work small{color:#ff6a4a}
+.frest.run.work b{color:#fff0dc;text-shadow:0 0 30px rgba(255,60,26,.6)}
+.frest.run.easy .fp{stroke:#6fa8d8;filter:drop-shadow(0 0 10px rgba(110,168,216,.5))}
+.frest.run.easy small{color:#8ab4d8}
+.frest.run small{position:absolute;top:24%}
+.fsrunbtns{display:flex;gap:10px;justify-content:center;width:100%;max-width:340px}
+.fsrunbtns .btn{flex:1;height:52px;font-size:14px;letter-spacing:.16em}
+.fgex.go{border-color:#5a2a14}
+.fgex.go:hover{border-color:#ff6a12}
+
+/* pin the clock to the middle of the ring whatever the box is doing */
+.frest b{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;margin:0}
+.frest.run small{top:22%}

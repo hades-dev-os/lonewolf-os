@@ -52,7 +52,8 @@ function bloodbath(mid) {
 // =====================================================================
 // 2 · WHAT YOU LIFT — seeded once from your own plan, yours to edit after
 // =====================================================================
-const UNITS = { kg: 'kg', pins: 'pins', bw: 'bodyweight', cardio: 'cardio' };
+const UNITS = { kg: 'kg', pins: 'pins', bw: 'bodyweight', rounds: 'intervals', time: 'minutes', dist: 'distance', cardio: 'cardio' };
+const TIMED = u => u === 'rounds' || u === 'time' || u === 'dist';
 const GLYPH = {
   press: '<svg viewBox="0 0 48 32"><path d="M4 22h40M8 22v6M40 22v6M10 14h28M10 10v8M38 10v8M16 18h16"/><circle cx="24" cy="9" r="3"/></svg>',
   incline: '<svg viewBox="0 0 48 32"><path d="M6 26h36M10 26 34 10M12 20v8M32 12v6M8 8h10M8 4v8M18 4v8"/><circle cx="26" cy="16" r="3"/></svg>',
@@ -71,7 +72,17 @@ const GLYPH = {
   calf: '<svg viewBox="0 0 48 32"><path d="M18 4v18M30 4v18M12 22h24M18 26h12M20 22v4M28 22v4"/></svg>',
   run: '<svg viewBox="0 0 48 32"><circle cx="30" cy="7" r="3"/><path d="M30 10l-6 6 6 6M24 16l-8-2M30 22l4 6M24 22l-6 6M6 30h36"/></svg>',
   crunch: '<svg viewBox="0 0 48 32"><path d="M6 26h36M14 26l8-8M22 18l8 2M30 20l6-6"/><circle cx="38" cy="12" r="3"/></svg>',
-  squat: '<svg viewBox="0 0 48 32"><circle cx="24" cy="6" r="3"/><path d="M12 12h24M24 9v6M24 15l-5 7v6M24 15l5 7v6"/></svg>'
+  squat: '<svg viewBox="0 0 48 32"><circle cx="24" cy="6" r="3"/><path d="M12 12h24M24 9v6M24 15l-5 7v6M24 15l5 7v6"/></svg>',
+  row2: '<svg viewBox="0 0 48 32"><path d="M4 26h40M10 26v-4h12v4M22 22l8-6M30 16h8M34 12v8"/><circle cx="16" cy="16" r="3.5"/><path d="M16 19.5v2.5"/></svg>',
+  bike: '<svg viewBox="0 0 48 32"><circle cx="11" cy="23" r="6"/><circle cx="37" cy="23" r="6"/><path d="M11 23l8-11h8M19 12l6 11M27 12h6M33 9v6"/></svg>',
+  stair: '<svg viewBox="0 0 48 32"><path d="M4 28h8v-6h8v-6h8v-6h8v-6h8"/><circle cx="30" cy="8" r="3"/><path d="M30 11v6l-4 4"/></svg>',
+  rope2: '<svg viewBox="0 0 48 32"><circle cx="24" cy="7" r="3"/><path d="M24 10v8M24 13h-5M24 13h5M24 18l-3 8M24 18l3 8"/><path d="M19 13c-10 2-10 16 5 16s15-14 5-16"/></svg>',
+  battle: '<svg viewBox="0 0 48 32"><circle cx="8" cy="9" r="3"/><path d="M8 12v8M8 20l-3 8M8 20l3 8M8 15h5"/><path d="M13 15c5 0 5 8 10 8s5-8 10-8 5 8 10 8"/></svg>',
+  knee: '<svg viewBox="0 0 48 32"><path d="M10 3h28M24 3v5"/><circle cx="24" cy="11" r="3"/><path d="M24 14v7M24 21l-6 3M24 21l6 3M18 24l-2 5M30 24l2 5"/></svg>',
+  plank: '<svg viewBox="0 0 48 32"><path d="M4 26h40M10 26v-6M38 26v-8M10 20l28-2"/><circle cx="41" cy="16" r="3"/></svg>',
+  twist: '<svg viewBox="0 0 48 32"><circle cx="20" cy="9" r="3"/><path d="M20 12v8M20 20l-6 6M20 20l6 6M20 15l10 3M30 18l4-3"/></svg>',
+  legraise: '<svg viewBox="0 0 48 32"><path d="M4 24h28"/><circle cx="9" cy="20" r="3"/><path d="M12 22h12M24 22l8-10M32 12v-4"/></svg>',
+  swing: '<svg viewBox="0 0 48 32"><circle cx="24" cy="6" r="3"/><path d="M24 9v7M24 16l-5 8M24 16l5 8M24 12l-8 6"/><rect x="11" y="17" width="7" height="7" rx="2"/></svg>'
 };
 // id, name, group, unit, sets, top load, drop per set, glyph, note
 const EX_SEED = [
@@ -100,15 +111,42 @@ const DAY_SEED = {
   B: { name: 'Back · Traps · Rear delts',   days: [2, 5], ex: ['lat-pulldown', 'seated-row', 'roman-chair', 'shrugs', 'rev-peck-deck'],                     extra: ['treadmill', 'crunches'] },
   C: { name: 'Legs · Cardio',               days: [3, 6], ex: ['leg-ext', 'ham-curl', 'leg-press', 'calf-raise', 'treadmill'],                               extra: ['crunches', 'squats'] }
 };
+// the cardio and core work, added in stage 2 so an app already installed picks it up
+const CARDIO_SEED = [
+  ['row-int',     'Rowing intervals',    'Cardio', 'rounds', { g: 'row2',   work: 90, rest: 90,  rounds: 5, note: 'Hard pulls. Legs drive first, then the back.' }],
+  ['row-steady',  'Rowing · 2 km',       'Cardio', 'dist',   { g: 'row2',   km: 2,               note: 'One continuous effort. Hold the rhythm.' }],
+  ['bike-sprint', 'Bike sprints',        'Cardio', 'rounds', { g: 'bike',   work: 30, rest: 90,  rounds: 8, note: 'All out on the work, spin easy on the rest.' }],
+  ['tread-int',   'Treadmill intervals', 'Cardio', 'rounds', { g: 'run',    work: 60, rest: 120, rounds: 8, note: 'Run the minute, walk the two.' }],
+  ['stair',       'Stair climber',       'Cardio', 'time',   { g: 'stair',  mins: 10,            note: 'Steady. Stand tall, no leaning on the rails.' }],
+  ['rope-skip',   'Skipping rope',       'Cardio', 'rounds', { g: 'rope2',  work: 60, rest: 60,  rounds: 5, open: 1, note: 'Out on the floor. Take a corner if you would rather.' }],
+  ['battle-rope', 'Battle ropes',        'Cardio', 'rounds', { g: 'battle', work: 30, rest: 30,  rounds: 8, open: 1, note: 'Alternating waves. Drive from the hips, not the arms.' }],
+  ['knee-raise',  'Hanging knee raises', 'Core',   'bw',     { g: 'knee',   sets: 3,             note: 'No swinging. Curl the hips up.' }],
+  ['plank',       'Plank',               'Core',   'rounds', { g: 'plank',  work: 45, rest: 30,  rounds: 3, open: 1, note: 'Straight line, ribs down, glutes tight.' }],
+  ['russian-twist','Russian twists',     'Core',   'bw',     { g: 'twist',  sets: 3,  open: 1,   note: 'Turn from the ribs, not the arms.' }],
+  ['leg-raise',   'Leg raises',          'Core',   'bw',     { g: 'legraise', sets: 3, open: 1,  note: 'Lower slow. Lower back stays down.' }],
+  ['db-swing',    'Dumbbell swings',     'Legs',   'kg',     { g: 'swing',  sets: 3, top: 17.5, drop: 2.5, note: 'Hips snap it up, arms just hold on. The hinge your plan was missing.' }]
+];
 function seed() {
-  const F = (X().fprog.meta ||= { v: 0, t: 0 });
-  if (F.v >= 1) return;
-  const now = Date.now();
-  EX_SEED.forEach(([id, name, grp, unit, sets, top, drop, g, note]) => {
-    if (!X().fex['fx-' + id]) X().fex['fx-' + id] = { name, grp, unit, sets, top, drop, g, note, best: unit === 'kg' || unit === 'pins' ? top : 0, rest: 30, t: now };
-  });
-  Object.entries(DAY_SEED).forEach(([k, d]) => { if (!X().fprog[k]) X().fprog[k] = { name: d.name, days: d.days, ex: d.ex.map(e => 'fx-' + e), extra: d.extra.map(e => 'fx-' + e), t: now }; });
-  F.v = 1; F.t = now; LW.save();
+  const F = (X().fprog.meta ||= { v: 0, t: 0 }), now = Date.now(); let dirty = false;
+  if (F.v < 1) {
+    EX_SEED.forEach(([id, name, grp, unit, sets, top, drop, g, note]) => {
+      if (!X().fex['fx-' + id]) X().fex['fx-' + id] = { name, grp, unit, sets, top, drop, g, note, best: unit === 'kg' || unit === 'pins' ? top : 0, rest: 30, t: now };
+    });
+    Object.entries(DAY_SEED).forEach(([k, d]) => { if (!X().fprog[k]) X().fprog[k] = { name: d.name, days: d.days, ex: d.ex.map(e => 'fx-' + e), extra: d.extra.map(e => 'fx-' + e), t: now }; });
+    F.v = 1; dirty = true;
+  }
+  if (F.v < 2) {
+    CARDIO_SEED.forEach(([id, name, grp, unit, o]) => {
+      if (!X().fex['fx-' + id]) X().fex['fx-' + id] = Object.assign({ name, grp, unit, sets: 1, top: 0, drop: 0, g: 'run', note: '', rest: 30, best: 0, t: now }, o);
+    });
+    // your 1 km walk becomes the 20-minute version: the biggest fat-loss lever that costs no recovery
+    const tm = X().fex['fx-treadmill'];
+    if (tm && tm.unit === 'cardio') { tm.unit = 'time'; tm.mins = 20; tm.name = 'Incline walk'; tm.note = '5 km/h, incline 12. Every day if you can.'; tm.t = now; }
+    const C = X().fprog.C;   // swings belong with legs
+    if (C && !C.del && (C.ex || []).indexOf('fx-db-swing') < 0) { C.ex = [...C.ex, 'fx-db-swing']; C.t = now; }
+    F.v = 2; dirty = true;
+  }
+  if (dirty) { F.t = now; LW.save(); }
 }
 LW.on('ready', () => setTimeout(seed, 2200));
 addEventListener('lw-synced', () => setTimeout(seed, 300));
@@ -118,7 +156,14 @@ const dayKeys = () => ['A', 'B', 'C'].filter(k => X().fprog[k] && !X().fprog[k].
 const dayFor = d => { const w = OG().wd(d); return dayKeys().find(k => (X().fprog[k].days || []).includes(w)) || null; };
 const sessions = () => live('fses').sort((a, b) => (b.start || 0) - (a.start || 0));
 const sessOn = d => sessions().filter(s => s.d === d);
-const fmtW = (e, w) => e.unit === 'bw' ? 'bodyweight' : e.unit === 'cardio' ? '1 km' : e.unit === 'pins' ? (w >= 99 ? 'full stack' : w + ' pins') : w + ' kg';
+const fmtClockS = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const fmtW = (e, w) => e.unit === 'bw' ? 'bodyweight' : e.unit === 'time' ? (e.mins || 10) + ' min'
+  : e.unit === 'dist' ? (w ? fmtClockS(w) : (e.km || 1) + ' km')
+  : e.unit === 'rounds' ? `${e.rounds || 5} × ${e.work || 30}s` : e.unit === 'cardio' ? '1 km'
+  : e.unit === 'pins' ? (w >= 99 ? 'full stack' : w + ' pins') : w + ' kg';
+// what a cardio card promises before you start it
+const presc = e => e.unit === 'rounds' ? `${e.rounds || 5} rounds · ${e.work || 30}s on / ${e.rest || 30}s off`
+  : e.unit === 'time' ? `${e.mins || 10} minutes` : e.unit === 'dist' ? `${e.km || 1} km for time` : '';
 const fmtClock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 // the ladder you actually used last time, or the one your plan says
@@ -149,7 +194,7 @@ function pickPhoto(id, after) {
 }
 const card = (e, extra) => `<button class="fgex${extra && extra.cls ? ' ' + extra.cls : ''}" data-fex="${e.id}">
   <span class="fgpic" data-fpic="${e.id}">${GLYPH[e.g] || GLYPH.press}<i class="fgrain"></i></span>
-  <b>${esc(e.name)}</b><small>${e.unit === 'cardio' ? esc(e.note) : `${e.sets} sets · ${fmtW(e, e.top)}`}</small>
+  <b>${esc(e.name)}</b><small>${TIMED(e.unit) ? esc(presc(e)) : e.unit === 'cardio' ? esc(e.note) : `${e.sets} sets · ${fmtW(e, e.top)}`}</small>
   ${extra && extra.tag ? `<em>${extra.tag}</em>` : ''}</button>`;
 
 // =====================================================================
@@ -196,28 +241,58 @@ O.page('forgehome', 'The Floor', 'The forge under the world. What the iron asks 
   const T = today(), k = dayFor(T), prog = k ? X().fprog[k] : null, done = sessOn(T), mins = done.reduce((a, s) => a + (s.mins || 0), 0);
   const last = sessions().find(s => s.d !== T), week = O.daysBack(7).filter(d => sessOn(d).length).length;
   const list = prog ? prog.ex.map(ex).filter(Boolean) : [];
-  const vol = s => (s.sets || []).length;
+  const vol = s => (s.sets || []).length, plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   body.innerHTML = `<div class="fgfloor">
     <div class="fghero"><canvas id="fgHound"></canvas><div class="fghero-t">
       <small>${OG().DOWL[OG().wd(T)].toUpperCase()} · THE PIT</small>
       <h2>${k ? esc(prog.name) : 'REST'}</h2>
       ${k ? `<p>${list.length} lifts · ${list.reduce((a, e) => a + (e.sets || 1), 0)} sets waiting</p>
-        ${done.length ? `<p class="fgdone">✓ Forged today · ${mins} min · ${done.reduce((a, s) => a + vol(s), 0)} sets</p><button class="btn go big" data-fgo>⚒ BACK TO THE FIRE</button>`
-          : `<button class="btn go big" data-fgo>⚒ BEGIN</button>`}`
-        : `<p>Sunday. The fire is banked. Rest is part of the work.</p><button class="btn" data-fgany>Train anyway</button>`}
+        ${done.length ? `<p class="fgdone">✓ Forged today · ${mins} min · ${plural(done.reduce((a, s) => a + vol(s), 0), 'set')}</p><button class="btn go big" data-fgo>⚒ BACK TO THE FIRE</button>`
+          : `<button class="btn go big" data-fgo>⚒ BEGIN</button>`}
+        <button class="fgswap" data-fgswap>train a different day →</button>`
+        : `${done.length
+            ? `<p>Rest day, and you forged anyway.</p><p class="fgdone">✓ ${plural(done.reduce((a, s) => a + vol(s), 0), 'set')} · ${mins} min</p><button class="btn go big" data-fgany>⚒ BACK TO THE FIRE</button>`
+            : `<p>${OG().DOWL[OG().wd(T)]}. The fire is banked. Rest is part of the work.</p><button class="btn" data-fgany>Train anyway</button>`}`}
     </div></div>
     <div class="fgstats">${[[week, 'days this week'], [sessions().length, 'sessions forged'], [live('fex').filter(e => e.best > 0).length, 'lifts tracked'], [O.todayXP ? O.todayXP('gym') : 0, 'XP today']]
       .map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>
     ${k ? `<h3 class="fgh">TODAY'S IRON</h3><div class="fgcards">${list.map(e => card(e, { tag: e.unit === 'bw' || e.unit === 'cardio' ? '' : ladderFor(e).join(' → ') })).join('')}</div>
       ${(prog.extra || []).length ? `<h3 class="fgh">FINISHERS</h3><div class="fgcards">${prog.extra.map(ex).filter(Boolean).map(e => card(e, { cls: 'sm' })).join('')}</div>` : ''}` : ''}
-    ${last ? `<h3 class="fgh">LAST TIME</h3><div class="box fglast"><b>${esc((X().fprog[last.day] || {}).name || 'Session')}</b><small>${esc(OG().nice(last.d))} · ${last.mins || 0} min · ${vol(last)} sets</small></div>` : ''}
+    <h3 class="fgh">CARDIO · ANY DAY</h3>
+    <p class="fgsub">Two hard sessions a week and the walk every day. That is the whole prescription.</p>
+    <div class="fgcards">${live('fex').filter(e => e.grp === 'Cardio').sort((a, b) => (a.open ? 1 : 0) - (b.open ? 1 : 0)).map(e => card(e, { cls: 'go', tag: e.open ? 'on the floor' : 'on a machine' })).join('')}</div>
+    <h3 class="fgh">CORE</h3>
+    <div class="fgcards">${live('fex').filter(e => e.grp === 'Core').map(e => card(e, { cls: 'sm go' })).join('')}</div>
+    ${last ? `<h3 class="fgh">LAST TIME</h3><div class="box fglast"><b>${esc((X().fprog[last.day] || {}).name || 'Cardio')}</b><small>${esc(OG().nice(last.d))} · ${last.mins || 0} min · ${vol(last)} sets</small></div>` : ''}
   </div>`;
   const go = () => startSession(k || dayKeys()[0]);
   const b1 = body.querySelector('[data-fgo]'); if (b1) b1.onclick = go;
-  const b2 = body.querySelector('[data-fgany]'); if (b2) b2.onclick = () => startSession(dayKeys()[0]);
+  const b2 = body.querySelector('[data-fgany]'); if (b2) b2.onclick = pickDay;
+  const b3 = body.querySelector('[data-fgswap]'); if (b3) b3.onclick = pickDay;
+  body.querySelectorAll('.fgex.go').forEach(b => b.onclick = ev => {
+    ev.stopPropagation(); const id = b.dataset.fex;
+    if (S) { S.cur = id; S.idx = setsDone(id); S.w = null; S.run = null; paintSession(); }
+    else startSession(dayFor(today()), id);
+  });
   hound(body.querySelector('#fgHound'));
   paintPics(body);
 });
+
+// the split is yours to pick — a rest day you want to train, or a day you want to move
+function pickDay() {
+  const ks = dayKeys(), T = today(), onToday = dayFor(T);
+  const m = document.createElement('div'); m.className = 'lkmodal fgsheet fgpick';
+  m.innerHTML = `<div class="lkbox"><h3>WHICH IRON?</h3>
+    <p class="mut">${onToday ? 'Today asks for ' + esc(X().fprog[onToday].name) + '. Take whichever you want.' : 'Rest day. Pick what the body is asking for.'}</p>
+    <div class="fgdays">${ks.map(k => { const d = X().fprog[k], n = (d.ex || []).length, last = sessions().find(s => s.day === k);
+      return `<button data-fday="${k}"${k === onToday ? ' class="on"' : ''}><b>${esc(d.name)}</b>
+        <small>${n} lifts · ${(d.ex || []).map(ex).filter(Boolean).reduce((a, e) => a + (e.sets || 1), 0)} sets</small>
+        <em>${last ? 'last ' + esc(OG().nice(last.d)) : 'never trained'}${k === onToday ? ' · today' : ''}</em></button>`; }).join('')}</div>
+    <div class="row2" style="margin-top:10px"><span class="sp"></span><button class="btn" id="fpX">Not today</button></div></div>`;
+  document.body.append(m); sfx('click');
+  m.onclick = ev => { if (ev.target === m || ev.target.id === 'fpX') return m.remove();
+    const b = ev.target.closest('[data-fday]'); if (!b) return; m.remove(); startSession(b.dataset.fday); };
+}
 
 // ---------- THE RACK ----------
 O.page('frack', 'The Rack', 'Every lift you own. Tap one for its history, its ladder and its picture.', body => {
@@ -279,7 +354,7 @@ O.page('fledger', 'The Ledger', 'Everything you have forged. What climbs, what h
   body.innerHTML = `<div class="fgstats">${[[ss.length, 'sessions'], [ss.reduce((a, s) => a + (s.sets || []).length, 0), 'sets'], [ss.reduce((a, s) => a + (s.mins || 0), 0), 'minutes'], [climbing.length, 'lifts climbing']].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>
     <h3 class="fgh">PERSONAL BESTS</h3><div class="fgprs">${lifts.filter(e => e.best).sort((a, b) => a.grp.localeCompare(b.grp)).map(e => { const t = prCheck(e);
       return `<div class="fgpr${t ? ' hot' : ''}" data-fex="${e.id}"><span>${esc(e.name)}</span><b>${fmtW(e, e.best)}</b>${t ? `<em>→ try ${fmtW(e, t.to)}</em>` : ''}</div>`; }).join('') || '<p class="mut">Nothing yet.</p>'}</div>
-    <h3 class="fgh">SESSIONS</h3><div class="fgsess">${ss.slice(0, 40).map(s => `<div class="box"><b>${esc((X().fprog[s.day] || {}).name || 'Session')}</b>
+    <h3 class="fgh">SESSIONS</h3><div class="fgsess">${ss.slice(0, 40).map(s => `<div class="box"><b>${esc((X().fprog[s.day] || {}).name || 'Cardio')}</b>
       <small>${esc(OG().nice(s.d))} · ${s.mins || 0} min · ${(s.sets || []).length} sets</small>
       <div class="fgsrow">${[...new Set((s.sets || []).map(x => x.ex))].map(id => { const e = ex(id); if (!e) return ''; const w = (s.sets || []).filter(x => x.ex === id).map(x => x.w);
         return `<span>${esc(e.name)} <b>${e.unit === 'bw' || e.unit === 'cardio' ? '✓' : w.join('→')}</b></span>`; }).join('')}</div>
@@ -305,22 +380,78 @@ O.page('fbody', 'The Body', 'What the iron is doing to you. Weight, measurements
 });
 
 // =====================================================================
+// 5b · ALERTS — a popup, a sound and a buzz, because the phone is on the
+// treadmill tray and you are watching something else
+// =====================================================================
+async function askNote() {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied') return false;
+  try { return (await Notification.requestPermission()) === 'granted'; } catch (e) { return false; }
+}
+// a horn you can hear over headphones — not the little UI blips
+function horn(n) {
+  try {
+    const A = window.SFX && typeof SFX.ac === 'function' ? SFX.ac() : null; if (!A) return;
+    const vol = Math.max(.06, .34 * (window.SFX ? SFX.volume() : 1));
+    for (let i = 0; i < (n || 1); i++) {
+      const t0 = A.currentTime + i * .34, o = A.createOscillator(), o2 = A.createOscillator(), g = A.createGain();
+      o.type = 'square'; o2.type = 'sawtooth';
+      o.frequency.setValueAtTime(n > 1 ? 740 : 420, t0); o2.frequency.setValueAtTime(n > 1 ? 370 : 210, t0);
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .02);
+      g.gain.setValueAtTime(vol, t0 + .2); g.gain.exponentialRampToValueAtTime(.0001, t0 + .3);
+      o.connect(g); o2.connect(g); g.connect(A.destination); o.start(t0); o2.start(t0); o.stop(t0 + .32); o2.stop(t0 + .32);
+    }
+  } catch (e) {}
+}
+function alert3(title, body, hard) {
+  horn(hard ? 2 : 1);
+  try { navigator.vibrate && navigator.vibrate(hard ? [260, 90, 260, 90, 400] : [200, 120, 200]); } catch (e) {}
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    navigator.serviceWorker.ready.then(r => r.showNotification(title, {
+      body, tag: 'lw-forge-run', renotify: true, silent: true, requireInteraction: false,
+      icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { hash: '' }
+    })).catch(() => {});
+  } catch (e) {}
+}
+// Android stops trusting a backgrounded page's timers after a few minutes unless it is
+// making sound. This keeps a whisper running so the clock stays honest while you scroll.
+let KA = null;
+function keepAlive(on) {
+  try {
+    const A = window.SFX && typeof SFX.ac === 'function' ? SFX.ac() : null; if (!A) return;
+    if (on && !KA) {
+      const buf = A.createBuffer(1, A.sampleRate, A.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * .0012;
+      const src = A.createBufferSource(), g = A.createGain();
+      src.buffer = buf; src.loop = true; g.gain.value = 1; src.connect(g); g.connect(A.destination); src.start();
+      KA = { src, g };
+    } else if (!on && KA) { try { KA.src.stop(); } catch (e) {} KA = null; }
+  } catch (e) {}
+}
+
+// =====================================================================
 // 6 · THE SESSION — one line, one tap, 30 seconds of rest
 // =====================================================================
 let S = null;
-function startSession(dayKey) {
+const cardioIds = () => live('fex').filter(e => e.grp === 'Cardio' || e.grp === 'Core').map(e => e.id);
+const CARDIO_DAY = { name: 'Cardio', ex: [], extra: [] };
+function startSession(dayKey, startWith) {
   if (S) return;
-  const prog = X().fprog[dayKey]; if (!prog) return LW.toast('No programme for today');
+  const prog = dayKey ? X().fprog[dayKey] : CARDIO_DAY; if (!prog) return LW.toast('No programme for today');
   S = { day: dayKey, start: Date.now(), sets: [], cur: null, idx: 0, rest: 0, restEnd: 0, el: null, lock: null };
   try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => { if (S) S.lock = l; }).catch(() => {}); } catch (e) {}
   const el = document.createElement('div'); el.className = 'fsesh'; document.body.append(el); S.el = el;
-  sfx('granted'); paintSession();
+  sfx('granted'); askNote(); keepAlive(true);
+  if (startWith) { S.cur = startWith; S.idx = 0; S.w = null; }
+  paintSession();
   S.tick = setInterval(tickSession, 250);
 }
 const setsDone = id => S.sets.filter(x => x.ex === id).length;
 function paintSession() {
-  if (!S) return; const prog = X().fprog[S.day], el = S.el;
-  const all = [...(prog.ex || []), ...(prog.extra || [])].map(ex).filter(Boolean);
+  if (!S) return; const prog = (S.day ? X().fprog[S.day] : CARDIO_DAY) || CARDIO_DAY, el = S.el;
+  const all = [...new Set([...(prog.ex || []), ...(prog.extra || []), ...cardioIds()])].map(ex).filter(Boolean);
   const mins = Math.round((Date.now() - S.start) / 60000);
   if (!S.cur) {
     // the grid: tap whichever machine is free
@@ -328,13 +459,15 @@ function paintSession() {
       <div class="fsbody"><p class="mut">Tap the one you are standing at. Any order. Come back to anything.</p>
       <div class="fgcards big">${all.map(e => { const n = setsDone(e.id), tot = e.sets || 1, full = n >= tot;
         return `<button class="fgex${full ? ' full' : ''}" data-fpick="${e.id}"><span class="fgpic" data-fpic="${e.id}">${GLYPH[e.g] || GLYPH.press}<i class="fgrain"></i></span>
-          <b>${esc(e.name)}</b><small>${e.unit === 'cardio' ? esc(e.note) : e.unit === 'bw' ? 'bodyweight' : ladderFor(e).join(' → ')}</small><em>${n}/${tot}${full ? ' ✓' : ''}</em></button>`; }).join('')}</div></div>`;
+          <b>${esc(e.name)}</b><small>${TIMED(e.unit) ? esc(presc(e)) : e.unit === 'cardio' ? esc(e.note) : e.unit === 'bw' ? 'bodyweight' : ladderFor(e).join(' → ')}</small><em>${n}/${tot}${full ? ' ✓' : ''}</em></button>`; }).join('')}</div></div>`;
     el.querySelector('#fsEnd').onclick = endSession;
     el.querySelectorAll('[data-fpick]').forEach(b => b.onclick = () => { S.cur = b.dataset.fpick; S.idx = setsDone(S.cur); S.w = null; paintSession(); });
     paintPics(el);
     return;
   }
-  const e = ex(S.cur), lad = ladderFor(e), n = S.idx, tot = e.sets || 1;
+  const e = ex(S.cur);
+  if (TIMED(e.unit)) return paintRun(e, prog, mins);
+  const lad = ladderFor(e), n = S.idx, tot = e.sets || 1;
   if (S.w == null) S.w = lad[Math.min(n, lad.length - 1)] != null ? lad[Math.min(n, lad.length - 1)] : e.top;
   const resting = S.restEnd > Date.now();
   el.innerHTML = `<div class="fsh"><button class="btn sm" id="fsBack">◂ ALL</button><b>${esc(e.name)}</b><span class="sp"></span><small>${mins} min</small><button class="btn sm" id="fsEnd">END</button></div>
@@ -359,6 +492,90 @@ function paintSession() {
   const dn = el.querySelector('#fsDone'); if (dn) dn.onclick = () => logSet(e);
   const sk = el.querySelector('#fsSkip'); if (sk) sk.onclick = () => { S.restEnd = 0; paintSession(); };
 }
+// ---------- the runner: intervals, a countdown, or a stopwatch ----------
+function phasesFor(e) {
+  if (e.unit === 'rounds') { const out = [], R = e.rounds || 5;
+    for (let i = 0; i < R; i++) { out.push({ k: 'work', s: e.work || 30, r: i + 1, of: R }); if (i < R - 1) out.push({ k: 'rest', s: e.rest || 30, r: i + 1, of: R }); }
+    return out; }
+  if (e.unit === 'time') return [{ k: 'go', s: (e.mins || 10) * 60, r: 1, of: 1 }];
+  return null;                                   // dist counts up instead
+}
+function startRun(e) {
+  const ph = phasesFor(e);
+  S.run = { ph, i: 0, end: ph ? Date.now() + ph[0].s * 1000 : 0, up: !ph ? Date.now() : 0, paused: 0, left: 0, done: 0 };
+  horn(2); paintSession();
+}
+function paintRun(e, prog, mins) {
+  const el = S.el, R = S.run, last = sessions().find(s => (s.sets || []).some(x => x.ex === e.id));
+  const lastTxt = last ? (last.sets.filter(x => x.ex === e.id)[0] || {}) : null;
+  const head = `<div class="fsh"><button class="btn sm" id="fsBack">◂ ALL</button><b>${esc(e.name)}</b><span class="sp"></span><small>${mins} min</small><button class="btn sm" id="fsEnd">END</button></div>`;
+  if (!R) {                                       // the brief, before you press go
+    el.innerHTML = head + `<div class="fsbody">
+      <span class="fgpic big2" data-fpic="${e.id}">${GLYPH[e.g] || GLYPH.run}<i class="fgrain"></i></span>
+      <h2 class="fsrun">${esc(presc(e))}</h2>
+      <p class="mut">${esc(e.note || '')}</p>
+      ${e.open ? '<p class="fgopen">· out on the floor, not on a machine ·</p>' : ''}
+      ${lastTxt ? `<p class="fslast">last time · ${e.unit === 'dist' ? fmtClockS(lastTxt.w) : Math.round(lastTxt.secs / 60) + ' min'}${e.best && e.unit === 'dist' ? ' · best ' + fmtClockS(e.best) : ''}</p>` : ''}
+      <button class="btn go done" id="fsGo">${e.unit === 'dist' ? 'START THE CLOCK' : 'START'}</button>
+      <p class="mut sm">Alerts reach you even in another app.</p></div>`;
+    el.querySelector('#fsGo').onclick = () => startRun(e);
+    paintPics(el); wire(el, e); return;
+  }
+  if (!R.ph) {                                    // distance: a stopwatch, you stop it at the line
+    const sec = (Date.now() - R.up) / 1000;
+    el.innerHTML = head + `<div class="fsbody">
+      <small class="fsstep">${(e.km || 1)} KM · FOR TIME</small>
+      <div class="frest run"><b id="fsT">${fmtClockS(sec)}</b></div>
+      <button class="btn go done" id="fsStop">DONE</button>
+      ${e.best ? `<p class="fslast">best · ${fmtClockS(e.best)}</p>` : ''}</div>`;
+    el.querySelector('#fsStop').onclick = () => { const sc = Math.max(1, Math.round((Date.now() - R.up) / 1000)); alert3('⚒ ' + e.name, fmtClockS(sc) + ' on the clock.', true); finishRun(e, sc, sc); };
+    wire(el, e); return;
+  }
+  const p = R.ph[R.i], left = R.paused ? R.left : (R.end - Date.now()) / 1000;
+  const work = p.k === 'work', go = p.k === 'go';
+  el.innerHTML = head + `<div class="fsbody">
+    <small class="fsstep">${go ? esc(e.name).toUpperCase() : `ROUND ${p.r} OF ${p.of}`}</small>
+    <div class="frest run ${work || go ? 'work' : 'easy'}"><small>${go ? 'KEEP GOING' : work ? 'WORK' : 'REST'}</small>
+      <b id="fsT">${fmtClockS(Math.max(0, left))}</b>
+      <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54"/><circle class="fp" cx="60" cy="60" r="54"/></svg></div>
+    <div class="row2 fsrunbtns"><button class="btn" id="fsPause">${R.paused ? 'RESUME' : 'PAUSE'}</button><button class="btn" id="fsNext">SKIP ▸</button></div>
+    <p class="mut">${esc(e.note || '')}</p></div>`;
+  el.querySelector('#fsPause').onclick = () => {
+    if (R.paused) { R.end = Date.now() + R.left * 1000; R.paused = 0; } else { R.left = (R.end - Date.now()) / 1000; R.paused = 1; }
+    sfx('click'); paintSession();
+  };
+  el.querySelector('#fsNext').onclick = () => nextPhase(e, true);
+  wire(el, e);
+}
+function wire(el, e) {
+  const bk = el.querySelector('#fsBack'); if (bk) bk.onclick = () => { if (S.run && !S.run.done && !confirmDrop()) return; S.cur = null; S.run = null; S.restEnd = 0; paintSession(); };
+  const en = el.querySelector('#fsEnd'); if (en) en.onclick = endSession;
+}
+const confirmDrop = () => true;                   // leaving a run simply abandons it; nothing is logged
+function nextPhase(e, skipped) {
+  const R = S.run; if (!R) return;
+  R.i++;
+  if (R.i >= R.ph.length) {
+    const total = R.ph.reduce((a, p) => a + p.s, 0);
+    alert3('⚒ DONE · ' + e.name, `${e.unit === 'rounds' ? (e.rounds || 5) + ' rounds' : Math.round(total / 60) + ' min'} finished. Back to the floor.`, true);
+    return finishRun(e, Math.round(total / 60 * 10) / 10, total);
+  }
+  const p = R.ph[R.i];
+  R.end = Date.now() + p.s * 1000; R.paused = 0;
+  if (!skipped) alert3(p.k === 'work' ? `🔥 WORK · round ${p.r} of ${p.of}` : `· REST · ${p.s}s`,
+    p.k === 'work' ? `${p.s} seconds. Go.` : `Round ${p.r} done. ${p.of - p.r} to go.`, p.k === 'work');
+  else sfx('click');
+  paintSession();
+}
+function finishRun(e, value, secs) {
+  S.sets.push({ ex: e.id, w: value, secs, feel: '', t: Date.now() });
+  // on a distance piece a faster time is the record
+  if (e.unit === 'dist' && secs > 0 && (!e.best || secs < e.best)) {
+    X().fex[e.id].best = secs; LW.save(); O.addT('gym', 20, `NEW BEST · ${e.name} ${fmtClockS(secs)}`); LW.toast(`🏆 ${e.name} · ${fmtClockS(secs)}`);
+  }
+  S.run = null; S.cur = null; sfx('granted'); paintSession();
+}
+
 function logSet(e) {
   const top = S.idx === 0;
   const save = feel => {
@@ -382,6 +599,19 @@ function logSet(e) {
 }
 function tickSession() {
   if (!S || !S.el) return;
+  const R = S.run;
+  if (R) {
+    const t2 = S.el.querySelector('#fsT'); if (!t2) return;
+    if (!R.ph) { t2.textContent = fmtClockS((Date.now() - R.up) / 1000); return; }
+    if (R.paused) return;
+    const p = R.ph[R.i], left = (R.end - Date.now()) / 1000;
+    t2.textContent = fmtClockS(Math.max(0, left));
+    const ring = S.el.querySelector('.fp'); if (ring) ring.style.strokeDashoffset = (1 - Math.max(0, left) / p.s) * 340;
+    // the last three seconds get a tick so you can brace for the switch
+    if (left <= 3 && left > 0 && Math.ceil(left) !== R.lastBeep) { R.lastBeep = Math.ceil(left); sfx('tick'); }
+    if (left <= 0) nextPhase(e2(S.cur), false);
+    return;
+  }
   const t = S.el.querySelector('#fsT'); if (!t) return;
   const left = (S.restEnd - Date.now()) / 1000;
   t.textContent = fmtClock(Math.max(0, left));
@@ -394,7 +624,7 @@ function endSession() {
   if (!S.sets.length) { closeSession(); return; }
   const mins = Math.max(1, Math.round((Date.now() - S.start) / 60000));
   const id = uid();
-  X().fses[id] = { d: today(), day: S.day, start: S.start, end: Date.now(), mins, sets: S.sets.slice(), t: Date.now() };
+  X().fses[id] = { d: today(), day: S.day || '', start: S.start, end: Date.now(), mins, sets: S.sets.slice(), t: Date.now() };
   LW.save();
   // this is the clock-in: OFF-GRID now knows what you trained and for how long
   try { OG().logGym(today(), mins); } catch (e) {}
@@ -402,8 +632,9 @@ function endSession() {
   LW.toast(`⚒ ${n} sets · ${mins} min · clocked in on OFF-GRID`);
   if (O.onOp('forgehome')) O.open('forgehome');
 }
+const e2 = id => ex(id) || { name: '', unit: 'rounds' };
 function closeSession() {
-  if (!S) return; clearInterval(S.tick); try { S.lock && S.lock.release(); } catch (e) {}
+  if (!S) return; clearInterval(S.tick); keepAlive(false); try { S.lock && S.lock.release(); } catch (e) {}
   S.el.remove(); S = null;
 }
 (window.LWBACK ||= []).unshift(() => { if (!S) return false; if (S.cur) { S.cur = null; S.restEnd = 0; paintSession(); return true; } endSession(); return true; });
