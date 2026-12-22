@@ -202,3 +202,48 @@ html.og.pit .lkbox .btn.go{color:#1a0a02;background:linear-gradient(180deg,#ffb0
 /* the session screen sits at 150 — anything it opens must come out above it,
    or the taps land on the overlay and nothing happens */
 .fgfeel,.fgsheet,.fgpick{z-index:200}
+
+/* ===== THE VOICE ===== */
+.fgvoice{margin:10px 0 0;font:italic 400 13px/1.5 'Cinzel',Georgia,serif;color:#b98a6a;letter-spacing:.02em;max-width:34ch}
+.fsbody .fgvoice{text-align:center;margin:14px auto 0;opacity:.85}
+.fgwhy{margin:0 0 10px;font:400 12px 'JetBrains Mono',monospace;color:#8a6a56}
+.fgwhy b{color:#ff9b4a}
+
+/* ===== the treadmill log form ===== */
+.fglog{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(420px,88vw);text-align:left}
+.fglog label{display:grid;gap:4px;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#a7866f}
+.fglog .inp{background:#0d0504;border:1px solid #3a1c10;color:#f0ddcc;padding:12px;font:700 18px 'JetBrains Mono',monospace;width:100%}
+.fglog .inp:focus{border-color:#ff6a12;outline:none}
+
+/* ===== PHONE: the header was eating a quarter of the screen ===== */
+@media(max-width:600px){
+  html.og.pit .ophead{padding:10px 12px 8px}
+  html.og.pit .ophead h1{font-size:clamp(20px,6.4vw,28px);margin:2px 0}
+  html.og.pit .ophead #opSub,html.og.pit .ophead .hint2{display:none}   /* read once, never again */
+  html.og.pit .ophead{padding:8px 12px 6px;gap:2px}
+  html.og.pit .ophead #opBack{margin-bottom:2px}
+  html.og.pit .fgh{margin:14px 0 6px}
+  .fgcards{grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px}
+  .fgcards.big{grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px}
+  .fgpic{aspect-ratio:16/10}
+  .fgex{padding:8px;gap:3px}
+  .fghero{padding:12px;gap:12px}
+  .fghero-t h2{font-size:clamp(22px,7.6vw,34px);margin:4px 0 6px}
+  .fgstats{gap:6px;margin:10px 0}
+  .fgstats div{padding:8px}
+  .fgstats b{font-size:18px}
+  .fglog{grid-template-columns:1fr 1fr;gap:8px}
+  .fgvoice{font-size:12px}
+  /* the last thing on a page must clear the tab bar, not hide behind it */
+  html.og.pit #opBody{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+  html.og.pit .fghero canvas{max-width:230px}
+  html.og.pit .fghero-t h2{font-size:clamp(20px,6.8vw,30px)}
+}
+
+/* ===== every label dead centre in its button, whatever the base styles do ===== */
+.btn.go.big,.btn.big,.btn.go.done,.fgdays button,.ffrow button{line-height:1.1}
+.btn.go.big,.btn.go.done{display:inline-flex;align-items:center;justify-content:center;padding-top:0;padding-bottom:0}
+.fgswap{text-decoration:none;border-bottom:1px dotted currentColor;padding-bottom:1px}
+/* cards in a row match height so the grid never goes ragged */
+.fgcards{align-items:stretch}
+.fgcards .fgex{height:100%}
