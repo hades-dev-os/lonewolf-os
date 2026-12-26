@@ -536,8 +536,7 @@ page('boss', 'Exam Bosses', 'Every exam is a target. Cards, drills, missions and
   for (const m of LW.modules()) {
     let mod; try { mod = await LW.getModule(m.id); } catch (e) { continue; }
     const hp = Math.round((1 - mastery(mod)) * 1000);
-    const ex = (LW.S.exams || {})[m.id];
-    const days = ex ? Math.ceil((new Date(ex + 'T09:00') - new Date()) / LW.DAY) : null;
+    const days = LW.examDays ? LW.examDays(m.id) : null;
     const sn = X().snap[m.id];
     if (!sn || sn.d !== day()) X().snap[m.id] = { d: day(), hp };
     rows.push({ m, mod, hp, days, dmg: Math.max(0, X().snap[m.id].hp - hp) });
@@ -1137,7 +1136,11 @@ const CMDS = {
   log: a => { const tr = findTr(a[0]), m = Math.round(+a[1]); if (!tr || !(m > 0)) return shOut(sp('r', 'usage: log <gym|read|write|life|uni> <minutes>')); const mm = Math.min(300, m); addSession(tr, mm, tr === 'uni' ? Math.round(mm / 2) : Math.min(180, mm), 'log', null, `${mm} min logged`); shOut(sp('g', `logged ${mm} min → ${TRACKS[tr].name}`)); },
   focus: a => { const m = Math.round(+a[0]) || 25, tr = findTr(a[1]) || 'uni'; if (F.on) return shOut(sp('a', 'a run is already active')); focusStart(Math.min(180, m), tr, true, false); shOut(sp('g', `going dark: ${m} min on ${TRACKS[tr].name}`)); openOp('focus'); },
   due: async () => { const rows = []; for (const m of LW.modules()) { try { const mod = await LW.getModule(m.id); const st = (LW.S.mods[m.id] || {}).cards || {}; rows.push(`${m.code.padEnd(10)} ${String(mod.cards.filter(k => !st[k.id] || st[k.id].d <= Date.now()).length).padStart(4)} due / ${mod.cards.length}`); } catch (e) {} } shOut(esc(rows.join('\n') || 'no modules')); },
-  exam: () => { const ex = Object.entries(LW.S.exams || {}); shOut(ex.length ? ex.map(([id, d]) => { const m = LW.modules().find(x => x.id === id); const n = Math.ceil((new Date(d + 'T09:00') - new Date()) / LW.DAY); return `${esc((m ? m.code : id).padEnd(10))} ${d}  ${n > 0 ? sp(n <= 7 ? 'r' : 'a', n + 'd') : sp('d', n === 0 ? 'TODAY' : 'done')}`; }).join('\n') : sp('d', 'no exam dates (set them in Rig)')); },
+  exam: () => { const rows = [];
+    (LW.modules() || []).forEach(m => (LW.examList ? LW.examList(m.id) : []).forEach(x => {
+      const n = Math.ceil((new Date(x.d + 'T09:00') - new Date()) / LW.DAY);
+      rows.push(`${m.code.padEnd(10)} ${(x.n || 'exam').padEnd(12)} ${x.d}  ${n >= 0 ? n + 'd' : 'done'}`); }));
+    rows.sort(); shOut(rows.length ? rows.join('\n') : sp('a', 'no exam dates set — add them in Rig')); },
   go: a => { const p = (a[0] || '').toLowerCase(); if (['home', 'net', 'intel', 'burner', 'blackbook', 'terminal', 'log', 'forge', 'rig'].includes(p)) return LW.go(p); if (PAGES[p]) return openOp(p); if (p === 'cipher') return openOp('cipher', 'ciphers'); shOut(sp('r', 'unknown place: ' + p)); },
   tip: () => { const i = rnd(MAN.length), m = MAN[i]; shOut(`${sp('a', '[' + m[0] + ']')} ${sp('g', m[1])}\n${esc(m[2].replace(/`/g, ''))}\n${sp('c', '▸ ' + m[3].replace(/`/g, ''))}`); },
   caesar: a => { const k = parseInt(a[0], 10); if (isNaN(k)) return shOut(sp('r', 'usage: caesar <shift> <text>')); shOut(esc(caesar(a.slice(1).join(' '), k))); count('cipher'); },

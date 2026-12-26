@@ -13,7 +13,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '6.7.0';
+const APP_VERSION = '6.8.0';
 // this device's id (shared by the browser and the installed app on the same device)
 const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
@@ -114,11 +114,13 @@ function topbar() {
     $('#xpBar').style.width = next ? Math.min(100, (S.xp - base) / (next[0] - base) * 100) + '%' : '100%';
   }
   const chip = $('#examChip');
-  const ex = MOD && S.exams && S.exams[MOD.id];
+  const nx = MOD && nextExam(MOD.id), ex = MOD && examList(MOD.id).length;
   if (ex) {
-    const days = Math.ceil((new Date(ex + 'T09:00') - new Date()) / DAY);
+    const days = examDays(MOD.id), more = MOD ? examLeft(MOD.id) : 0;
+    const label = nx && nx.n ? nx.n : 'exam';
     chip.hidden = false;
-    chip.querySelector('.lng').textContent = days > 0 ? `${MOD.code} exam in ${days}d` : days === 0 ? `${MOD.code} exam TODAY` : `${MOD.code} exam done`;
+    chip.querySelector('.lng').textContent = days > 0 ? `${MOD.code} ${label} in ${days}d${more > 1 ? ` · ${more} to go` : ''}`
+      : days === 0 ? `${MOD.code} ${label} TODAY` : `${MOD.code} all exams done`;
     chip.querySelector('.sht').textContent = days > 0 ? `⏱ ${days}d` : days === 0 ? '⏱ TODAY' : '✓';
     chip.className = 'pill' + (days <= 7 && days >= 0 ? ' red' : '');
   } else chip.hidden = true;
@@ -762,7 +764,23 @@ function registry() {
   return list.sort((a, b) => a.code.localeCompare(b.code));
 }
 // exam tiers: 'up' (dated, not over) · 'none' (no date yet) · 'done' (exam over). Exam day itself still counts as 'up'.
-function examDays(id) { const ex = S.exams && S.exams[id]; return ex ? Math.ceil((new Date(ex + 'T09:00') - new Date()) / DAY) : null; }
+// A module holds a LIST of exams: [{n:'Final', d:'2027-01-15'}, ...].
+// A plain date string from an older save still reads as a single unnamed exam, so nothing is lost.
+function examList(id) {
+  const e = (S.exams || {})[id]; if (!e) return [];
+  const a = typeof e === 'string' ? [{ n: '', d: e }] : Array.isArray(e) ? e : [];
+  return a.filter(x => x && x.d).slice().sort((p, q) => p.d < q.d ? -1 : 1);
+}
+const TODAY = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+// the next one you have NOT sat yet
+function nextExam(id) { return examList(id).find(x => x.d >= TODAY()) || null; }
+// days to that next exam. Negative only once every exam on the module is behind you.
+function examDays(id) {
+  const L = examList(id); if (!L.length) return null;
+  const nx = L.find(x => x.d >= TODAY()) || L[L.length - 1];
+  return Math.ceil((new Date(nx.d + 'T09:00') - new Date()) / DAY);
+}
+function examLeft(id) { const t = TODAY(); return examList(id).filter(x => x.d >= t).length; }
 function modsByExam(list) {
   const cur = MOD ? MOD.id : null;
   const rows = (list || registry()).map(m => { const d = examDays(m.id); return { m, d, tier: d == null ? 'none' : d >= 0 ? 'up' : 'done' }; });
@@ -924,10 +942,16 @@ async function renderHome() {
     (ctTotal ? `<span>contract <b>${ctDone}/${ctTotal}</b>${S.contractPaid[today()] ? ' ✓' : ''}</span>` : '') +
     `<span>${navigator.onLine ? (lastSync ? 'synced <b>' + new Date(lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</b>' : 'online') : '<b>offline mode</b>'}</span>`;
   let last = null; try { last = JSON.parse(localStorage.getItem('lw-last') || 'null'); } catch (e) {}
-  const lastMod = last && MODS.find(m => m.id === last.mod);
+  let lastMod = last && MODS.find(m => m.id === last.mod), moved = false;
+  // every exam on that module is behind you — point at the nearest one still ahead instead
+  if (lastMod) { const d = examDays(lastMod.id);
+    if (d != null && d < 0) {
+      const up = MODS.map(m => ({ m, d: examDays(m.id) })).filter(r => r.d != null && r.d >= 0).sort((a, b) => a.d - b.d)[0];
+      lastMod = up ? up.m : null; if (lastMod) { last = { mod: lastMod.id, view: 'intel' }; moved = true; }
+    } }
   const VNAME = { intel: 'Intel', burner: 'Burner', blackbook: 'Blackbook', terminal: 'Terminal', log: 'Breach log', forge: 'Forge', rig: 'Rig' };
   $('#hActs').innerHTML =
-    (lastMod ? `<button class="btn go" data-act="resume">▶ Resume · ${esc(lastMod.code)} ${esc(VNAME[last.view] || '')}</button>` : '') +
+    (lastMod ? `<button class="btn go" data-act="resume" data-mod="${esc(lastMod.id)}" data-view="${esc(last.view)}">▶ ${moved ? 'Next up' : 'Resume'} · ${esc(lastMod.code)} ${esc(VNAME[last.view] || '')}</button>` : '') +
     `<button class="btn" data-act="burn">Burn due cards</button><button class="btn" data-act="log">Daily contract</button><button class="btn" data-act="forge">Forge</button><button class="btn ghostbtn" data-act="ghost" data-t="GHOST MODE">GHOST MODE</button>`;
   // module targets
   const box = $('#hTargets');
@@ -937,8 +961,7 @@ async function renderHome() {
     const st = S.mods[m.id] || { nodes: {}, cards: {} };
     const hacked = mod.nodes.filter(n => (st.nodes[n.id] || {}).hacked).length;
     const due = mod.cards.filter(k => !(st.cards || {})[k.id] || st.cards[k.id].d <= Date.now()).length;
-    const ex = S.exams && S.exams[m.id];
-    const days = ex ? Math.ceil((new Date(ex + 'T09:00') - new Date()) / DAY) : null;
+    const days = examDays(m.id);
     const prog = mod.nodes.length ? Math.round(hacked / mod.nodes.length * 100) : 0;
     return `<button class="tgt" data-mod="${esc(m.id)}"><div class="tc"><b>${esc(m.code)}</b>${days != null ? `<span class="pill${days <= 7 && days >= 0 ? ' red' : ''}">${days > 0 ? 'exam ' + days + 'd' : days === 0 ? 'exam TODAY' : 'done'}</span>` : ''}</div>` +
       `<span class="tn">${esc(m.name)}</span><div class="meter" title="${prog}% hacked"><i style="width:${prog}%"></i></div>` +
@@ -950,7 +973,12 @@ $('#hActs').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
   if (a === 'ghost') { setTimeout(() => LW.ghost && LW.ghost.on(), 150); return; }
-  if (a === 'resume') { let l = null; try { l = JSON.parse(localStorage.getItem('lw-last')); } catch (er) {} if (l) { if (!MOD || MOD.id !== l.mod) await loadModule(l.mod); go(l.view); } }
+  if (a === 'resume') {
+    // the button carries its own target, so a redirected one does not drop you back on a finished module
+    let l = b.dataset.mod ? { mod: b.dataset.mod, view: b.dataset.view || 'intel' } : null;
+    if (!l) { try { l = JSON.parse(localStorage.getItem('lw-last')); } catch (er) {} }
+    if (l) { if (!MOD || MOD.id !== l.mod) await loadModule(l.mod); go(l.view); }
+  }
   if (a === 'burn') { cardFilter = 'due'; go('burner'); }
   if (a === 'log') go('log');
   if (a === 'forge') go('forge');
@@ -1020,7 +1048,7 @@ window.LW = {
     const st = ((S.mods[l.mod] || {}).nodes || {})[l.id] || {};
     return { code: code || l.id, name: name || '', mc: mc || '', t: l.t || 0, read: !!st.read };
   },
-  examDays, modsByExam, fillModSel: () => fillModSel(),
+  examDays, examList, nextExam, examLeft, modsByExam, fillModSel: () => fillModSel(),
   get NODE() { return NODE; },
   // mark any module's node read / hacked from anywhere (Official notes, Radio). Same XP rules as the buttons.
   async markNode(modId, nodeId, kind) {

@@ -191,3 +191,17 @@ html.rm .hx .scan::after,html.rm .ticker .tk,html.rm .hx .meter i,html.rm .hx .b
 /* v3.1.1: exam chip never squeezes; its box always wraps the text */
 #examChip{flex:none!important;display:inline-flex;align-items:center;min-width:max-content;line-height:1.4}
 #examChip[hidden]{display:none}
+
+/* a module can hold several exams — midterm, final, resit */
+.exmod{display:grid;gap:6px;padding:10px;border:1px solid var(--ln,#1e3a44);border-radius:4px;margin-bottom:8px}
+.exmod>b{font-size:13px;letter-spacing:.1em;opacity:.85}
+.exrows{display:grid;gap:6px}
+.exrow{display:grid;grid-template-columns:1fr 160px auto;gap:6px;align-items:center}
+.exrow .inp{width:100%;min-width:0}
+.exrow .exn{font-size:13px}
+@media(max-width:600px){
+  .exrow{display:flex;flex-wrap:wrap;gap:6px}
+  .exrow .exn{flex:1 1 100%}
+  .exrow input[type=date]{flex:1 1 60%;min-width:0}
+  .exrow .btn{flex:0 0 auto}
+}

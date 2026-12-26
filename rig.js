@@ -138,10 +138,27 @@ $('#rWipeAll').addEventListener('click', e => {
 });
 
 // ================= exams + contract =================
+// a module keeps a list of exams; this reads whatever shape is stored and writes back a list
+function exGet(id) { const e = (LW.S.exams || {})[id];
+  return !e ? [] : typeof e === 'string' ? [{ n: '', d: e }] : Array.isArray(e) ? e.slice() : []; }
+function exPut(id, list) {
+  LW.S.exams = LW.S.exams || {};
+  // keep a half-filled row: typing the name before the date must not throw the name away
+  const clean = list.filter(x => x && (x.d || x.n));
+  if (clean.length) LW.S.exams[id] = clean.sort((a, b) => (a.d || '9') < (b.d || '9') ? -1 : 1); else delete LW.S.exams[id];
+  (LW.S.stamps ||= {})['exam:' + id] = Date.now();
+  LW.save(); LW.topbar(); LW.fillModSel && LW.fillModSel();
+}
 function renderRig() {
   const S = LW.S;
-  $('#rExams').innerHTML = LW.modules().map(m => `<label>${esc(m.code)} exam date<input class="inp" type="date" data-exam="${esc(m.id)}" value="${esc((S.exams || {})[m.id] || '')}"></label>`).join('') || '<p class="hint2">No modules yet.</p>';
-  document.querySelectorAll('#rExams input[data-exam]').forEach(i => { i.value = (S.exams || {})[i.dataset.exam] || ''; });
+  $('#rExams').innerHTML = LW.modules().map(m => { const L = exGet(m.id);   // unfiltered: a blank new row must survive the redraw
+    return `<div class="exmod"><b>${esc(m.code)}</b>
+      <div class="exrows">${L.map((x, i) => `<div class="exrow">
+        <input class="inp exn" data-exn="${esc(m.id)}|${i}" placeholder="Final, Midterm, Resit…" value="${esc(x.n || '')}">
+        <input class="inp" type="date" data-exd="${esc(m.id)}|${i}" value="${esc(x.d || '')}">
+        <button class="btn sm" data-exdel="${esc(m.id)}|${i}" title="remove">✕</button></div>`).join('')}</div>
+      <button class="btn sm" data-exadd="${esc(m.id)}">＋ add an exam</button></div>`; }).join('') || '<p class="hint2">No modules yet.</p>';
+
   $('#rcCards').value = (S.contract || {}).cards ?? 20;
   $('#rcDrills').value = (S.contract || {}).drills ?? 1;
   $('#rcMissions').value = (S.contract || {}).missions ?? 1;
@@ -153,11 +170,18 @@ function renderRig() {
   about();
 }
 $('#rExams').addEventListener('change', e => {
-  const id = e.target.dataset.exam; if (!id) return;
-  LW.S.exams = LW.S.exams || {};
-  if (e.target.value) LW.S.exams[id] = e.target.value; else delete LW.S.exams[id];
-  (LW.S.stamps ||= {})['exam:' + id] = Date.now();
-  LW.save(); LW.topbar(); LW.fillModSel && LW.fillModSel(); LW.toast('Exam date saved');
+  const dn = e.target.dataset.exn, dd = e.target.dataset.exd; if (!dn && !dd) return;
+  const [id, i] = (dn || dd).split('|'), L = exGet(id), k = +i;
+  if (!L[k]) L[k] = { n: '', d: '' };
+  if (dn) L[k].n = e.target.value.trim(); else L[k].d = e.target.value;
+  exPut(id, L); if (dd) renderRig(); LW.toast('Exam saved');
+});
+$('#rExams').addEventListener('click', e => {
+  const add = e.target.closest('[data-exadd]'), del = e.target.closest('[data-exdel]');
+  if (add) { const id = add.dataset.exadd, L = exGet(id);
+    L.push({ n: '', d: '' }); LW.S.exams = LW.S.exams || {}; LW.S.exams[id] = L; LW.save(); return renderRig(); }
+  if (del) { const [id, i] = del.dataset.exdel.split('|'), L = exGet(id);
+    L.splice(+i, 1); exPut(id, L); renderRig(); LW.toast('Exam removed'); }
 });
 ['rcCards', 'rcDrills', 'rcMissions'].forEach(id => $('#' + id).addEventListener('change', () => {
   LW.S.contract = { cards: Math.max(0, +$('#rcCards').value || 0), drills: Math.max(0, +$('#rcDrills').value || 0), missions: Math.max(0, +$('#rcMissions').value || 0) };

@@ -271,7 +271,8 @@ LW.papersHome = () => {
   if (O.hidden('papers')) return '';
   const all = papers(); if (!all.length) return '';
   if (SIM && SIM.phase === 'write') return `<div class="box"><h3>⏱ EXAM SIM RUNNING</h3><p class="mut">${esc(X().papers[SIM.pid].title)} · ${O.fmt((SIM.end - Date.now()) / 1000)} left</p><button class="btn go" onclick="LW.ops.open('papers',{sim:'${SIM.pid}'})">Back to the exam</button></div>`;
-  const ex = LW.S.exams || {}, next = LW.modules().filter(m => ex[m.id] && ex[m.id] >= day() && all.some(p => p.mod === m.id)).sort((a, b) => ex[a.id].localeCompare(ex[b.id]))[0];
+  const nxOf = m => { const x = LW.nextExam ? LW.nextExam(m.id) : null; return x ? x.d : null; };
+  const next = LW.modules().filter(m => nxOf(m) && all.some(p => p.mod === m.id)).sort((a, b) => nxOf(a).localeCompare(nxOf(b)))[0];
   const show = next ? all.filter(p => p.mod === next.id) : all.slice(0, 3);
   return `<div class="box"><div class="row2" style="justify-content:space-between"><h3 style="margin:0">PAST PAPERS${next ? ' · ' + esc(next.code) : ''}</h3><button class="btn sm" onclick="LW.ops.open('papers')">All</button></div>${show.slice(0, 3).map(p => { const at = attempts(p.id), best = at.length ? Math.max(...at.map(a => a.pct)) + '%' : 'not sat'; return `<div class="row2" style="justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)"><span>${esc(clip(p.title, 32))}</span><span class="row2"><span class="mut">${best}</span><button class="btn sm" data-psim="${p.id}">⏱</button></span></div>`; }).join('')}</div>`;
 };

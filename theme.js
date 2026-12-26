@@ -52,7 +52,9 @@ function tickerText() {
   try {
     bits.push(`operator <b>HADES</b>`);
     if (O) O.TR.filter(t => !O.isPaused(t)).forEach(t => bits.push(`${O.TRACKS[t].name} <b>+${O.todayXP(t)}</b>`));
-    const ex = S.exams || {}; Object.entries(ex).filter(([, d]) => d >= LW.today()).sort((a, b) => a[1].localeCompare(b[1])).slice(0, 3).forEach(([id, d]) => { const m = LW.modules().find(x => x.id === id); const n = Math.ceil((new Date(d + 'T09:00') - new Date()) / LW.DAY); bits.push(`<i>target</i> ${m ? m.code : id} <b>T-${n}d</b>`); });
+    (LW.modules() || []).map(m => { const x = LW.nextExam ? LW.nextExam(m.id) : null; return x ? { m, x } : null; })
+      .filter(Boolean).sort((a, b) => a.x.d.localeCompare(b.x.d)).slice(0, 3)
+      .forEach(({ m, x }) => { const n = Math.ceil((new Date(x.d + 'T09:00') - new Date()) / 864e5); bits.push(`${m.code}${x.n ? ' ' + x.n : ''} <b>${n}d</b>`); });
     if (O) { const op = O.opsState(); bits.push(`daily ops <b>${op.done}/3</b>`); }
     bits.push(`streak <b>${LW.streak()}d</b>`);
   } catch (e) {}
