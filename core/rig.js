@@ -25,9 +25,19 @@ LW.gemini = {
     // retry automatically when Google is busy (429 / 503 / "high demand")
     let r, data;
     for (let attempt = 0; attempt < 3; attempt++) {
-      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model())}:generateContent`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
-      });
+      // a stalled connection never rejects on its own — without this the caller waits forever
+      const ac = new AbortController(), bail = setTimeout(() => ac.abort(), 45000);
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model())}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ac.signal
+        });
+      } catch (err) {
+        clearTimeout(bail);
+        if (attempt === 2) throw new Error(err.name === 'AbortError' ? 'took too long — the model did not answer' : 'could not reach the model');
+        await new Promise(res => setTimeout(res, [2500, 6000][attempt]));
+        continue;
+      }
+      clearTimeout(bail);
       data = await r.json().catch(() => ({}));
       const busy = r.status === 429 || r.status === 503 || /high demand|overloaded|try again/i.test((data.error && data.error.message) || '');
       if (r.ok || !busy || attempt === 2) break;

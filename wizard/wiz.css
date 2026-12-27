@@ -207,3 +207,10 @@ html.og.wiz #cbBtn{display:none}
 .bsout{margin:0;padding:12px;max-height:46vh;overflow:auto;white-space:pre;font:400 12px/1.6 'JetBrains Mono',monospace;
   background:rgba(0,0,0,.35);border:1px solid var(--ln,#3a2a10);border-radius:3px}
 @media(max-width:600px){.bsout{font-size:11px;max-height:38vh}}
+
+/* fast sweep through the unchecked jars */
+.wzsweep .lkbox{max-width:420px;width:100%;text-align:center}
+.swn{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.2em;opacity:.6}
+.swbox h3{font-family:'Cinzel',Georgia,serif;font-size:clamp(20px,5vw,28px);margin:6px 0 2px}
+.swrow{display:grid;gap:8px;margin-top:14px}
+.swrow .btn{height:52px;font-size:14px;letter-spacing:.14em}

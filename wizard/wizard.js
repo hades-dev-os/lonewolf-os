@@ -513,6 +513,30 @@ function buyText(groups, head) {
   });
   return L.join('\n').trim() + '\n';
 }
+// 19 taps is friction; this makes it 19 fast ones, auto-advancing
+function stockSweep() {
+  const todo = live('wing').filter(i => i.stock === 'unk');
+  if (!todo.length) return LW.toast('Every jar is already checked');
+  let i = 0;
+  const m = document.createElement('div'); m.className = 'lkmodal wzsweep'; m.style.zIndex = 130;
+  document.body.append(m);
+  const draw = () => {
+    if (i >= todo.length) { LW.save(); m.remove(); LW.toast(`Shelf checked · ${todo.length} jars`); if (O.onOp('apoth')) O.open('apoth'); return; }
+    const ing = todo[i];
+    m.innerHTML = `<div class="lkbox swbox"><small class="swn">${i + 1} / ${todo.length}</small>
+      <h3>${esc(ing.name)}</h3>${ing.where ? `<p class="mut">${esc(ing.where)}</p>` : ''}
+      <div class="swrow"><button class="btn go" data-sw="have">HAVE IT</button>
+        <button class="btn" data-sw="low">RUNNING LOW</button>
+        <button class="btn" data-sw="out">OUT</button></div>
+      <div class="row2" style="margin-top:10px"><button class="btn sm" data-sw="skip">skip</button><span class="sp"></span><button class="btn sm" id="swX">stop</button></div></div>`;
+    m.querySelector('#swX').onclick = () => { LW.save(); m.remove(); if (O.onOp('apoth')) O.open('apoth'); };
+    m.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => {
+      if (b.dataset.sw !== 'skip') { X().wing[ing.id].stock = b.dataset.sw; X().wing[ing.id].t = Date.now(); }
+      i++; try { sfx('tick'); } catch (e) {} draw();
+    });
+  };
+  draw();
+}
 function buySheet(forId) {
   const m = document.createElement('div'); m.className = 'lkmodal wzbuy'; m.style.zIndex = 130;
   const recs = live('wrec').filter(r => (r.ings || []).length).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -559,12 +583,14 @@ O.page('apoth', 'Apothecary', 'Your shelf: what you have, what it does, where to
       <div class="wzstock">${['have', 'low', 'out'].map(s => `<button class="s-${s}${i.stock === s ? ' on' : ''}" data-ist="${i.id}" data-s="${s}">${STOCK[s]}</button>`).join('')}<button class="btn sm" data-ied="${i.id}" title="Edit">✎</button></div></div>`; }).join('') : '<p class="mut">Nothing here.</p>';
   };
   const short = live('wing').filter(i => i.stock === 'out' || i.stock === 'low');
-  body.innerHTML = `<div class="row2" style="flex-wrap:wrap;gap:8px"><button class="btn go" id="apN">＋ Add ingredient</button><button class="btn" id="apExp">🛒 Shopping list</button>${short.length ? `<button class="btn" id="apBuy">→ Plan (${short.length})</button>` : ''}</div>
+  const unk = live('wing').filter(i => i.stock === 'unk').length;
+  body.innerHTML = `<div class="row2" style="flex-wrap:wrap;gap:8px"><button class="btn go" id="apN">＋ Add ingredient</button>${unk ? `<button class="btn go" id="apSweep">？ Check ${unk} jars</button>` : ''}<button class="btn" id="apExp">🛒 Shopping list</button>${short.length ? `<button class="btn" id="apBuy">→ Plan (${short.length})</button>` : ''}</div>
     <div class="chips" id="apF" style="margin:10px 0">${[['all', 'All'], ['unk', '? unchecked'], ['have', 'Have'], ['low', 'Low'], ['out', 'Out'], ...Object.entries(CATS)].map(([k, l]) => `<button class="chip${AF === k ? ' on' : ''}" data-f="${k}">${esc(l)}</button>`).join('')}</div><div id="apL" class="wzings2"></div>`;
   body.querySelector('#apF').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; AF = b.dataset.f; body.querySelectorAll('#apF .chip').forEach(c => c.classList.toggle('on', c === b)); draw(); };
   body.querySelector('#apL').onclick = e => { const s = e.target.closest('[data-ist]'); if (s) { const i = X().wing[s.dataset.ist]; i.stock = s.dataset.s; touch(i); sfx('tick'); draw(); return; } const ed = e.target.closest('[data-ied]'); if (ed) editIng(ed.dataset.ied); };
   body.querySelector('#apN').onclick = () => editIng(null);
   body.querySelector('#apExp').onclick = buySheet;
+  const sw = body.querySelector('#apSweep'); if (sw) sw.onclick = stockSweep;
   if (body.querySelector('#apBuy')) body.querySelector('#apBuy').onclick = () => { LW.og.addTask({ title: 'Apothecary run: ' + short.map(i => i.name).join(', '), side: 'og', tr: 'life', due: today() }); LW.toast('🛒 Added to today\'s Plan'); };
   draw();
 });
@@ -667,11 +693,20 @@ async function askFlora(q, body) {
   const msgs = fload(); msgs.push({ who: 'u', text: q, t: Date.now() }); fsave(msgs);
   const L = body.querySelector('#fL'); body.querySelector('#fI').value = '';
   L.insertAdjacentHTML('beforeend', `<div class="fmsg u"><p>${esc(q)}</p></div><div class="fmsg f think"><p>Flora stirs the cauldron…</p></div>`); L.scrollTop = L.scrollHeight;
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    const th = L.querySelector('.fmsg.think p'); if (!th) return clearInterval(tick);
+    const n = Math.round((Date.now() - t0) / 1000);
+    th.textContent = n < 8 ? 'Flora stirs the cauldron…' : n < 25 ? `Flora stirs the cauldron… ${n}s` : `Still stirring… ${n}s · the mist is thick tonight`;
+  }, 1000);
   let a;
   try { a = { who: 'f', text: (await LW.gemini.ask(floraPrompt(q))).trim(), t: Date.now() }; }
   catch (e) { const nokey = /no API key/i.test(e.message || ''); a = { who: 'f', err: 1, nokey, text: nokey ? 'I am asleep, my child: put your Gemini key in Rig (AI) and I will wake. Or copy the question to Claude.' : 'The mist is too thick (' + (e.message || e) + '). Try again in a moment.', t: Date.now() }; }
+  clearInterval(tick);
   const all = fload(); all.push(a); fsave(all);
+  // repaint whatever page we are on, so the bubble can never be left stirring
   if (O.onOp('flora') || O.onOp('wizhome')) floraPage(body);
+  else { const th = L.querySelector('.fmsg.think'); if (th) { th.classList.remove('think'); th.innerHTML = `<p>${esc(a.text)}</p>`; } }
 }
 // ask Flora to turn an answer into a structured recipe card
 async function makeCard(m, btn) {
