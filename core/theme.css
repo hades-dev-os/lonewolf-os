@@ -205,3 +205,19 @@ html.rm .hx .scan::after,html.rm .ticker .tk,html.rm .hx .meter i,html.rm .hx .b
   .exrow input[type=date]{flex:1 1 60%;min-width:0}
   .exrow .btn{flex:0 0 auto}
 }
+
+/* ===== PHONE TOP BAR =====
+   With OFF-GRID live there are 8 buttons up there. On a 412px screen the row
+   ran 50px past the edge and pushed LOCK-IN and ASK AI off it entirely, while
+   squeezing the Forge button down to an 18px empty box. Pack it, don't squash it. */
+@media(max-width:600px){
+  .app>header{gap:5px;padding-left:6px;padding-right:6px}
+  .app>header>*:not(.sp){flex:0 0 auto;min-width:0}
+  .app>header .hbtn,.app>header .forgebtn,.app>header #realmBtn,
+  .app>header #cbBtn,.app>header #hubBtn,.app>header #floraBtn{
+    min-width:34px;padding:0 7px;flex:0 0 auto}
+  .app>header .rank{display:none}   /* an 8px sliver of nothing, eating a gap */
+  .app>header #sideBtn{max-width:98px}
+  .app>header #brandBtn{max-width:34px;overflow:hidden;padding:0}
+  .app>header .forgebtn svg,.app>header #realmBtn svg{width:17px;height:17px}
+}
