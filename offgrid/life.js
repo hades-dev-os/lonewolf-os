@@ -166,6 +166,50 @@ const BookDB = (() => {
   return { get: (st, k) => op(st, 'readonly', s => s.get(k)), put: (st, k, v) => op(st, 'readwrite', s => s.put(v, k)), del: (st, k) => op(st, 'readwrite', s => s.delete(k)) };
 })();
 const books = () => O.live(X().books).map(([id, b]) => Object.assign({ id }, b));
+
+// ---------------------------------------------------------------------
+// HARDCOPY MAP. A PDF made from an ebook has its own arbitrary pagination,
+// so a flat ratio drifts — worst at the two ends. Anchors fix that: pairs of
+// (pdf page, hardcopy page) you read off the real book, usually chapter
+// starts. Between anchors we interpolate; outside them we carry the nearest
+// segment's slope. Two anchors is already far better than a ratio.
+// Pure arithmetic: works offline, no AI.
+// ---------------------------------------------------------------------
+const hcAnchors = b => ((b && b.hcA) || []).filter(a => a && a[0] > 0 && a[1] > 0)
+  .slice().sort((x, y) => x[0] - y[0]);
+function hcPage(b, pdfPage, pdfTotal) {
+  if (!b) return null;
+  const A = hcAnchors(b);
+  if (A.length >= 2) {
+    let i = 0;
+    while (i < A.length - 2 && pdfPage > A[i + 1][0]) i++;      // the segment it falls in
+    const [x1, y1] = A[i], [x2, y2] = A[i + 1];
+    if (x2 === x1) return y1;
+    return Math.round(y1 + (pdfPage - x1) * (y2 - y1) / (x2 - x1));
+  }
+  if (A.length === 1 && b.hc && pdfTotal > 0) {                 // one anchor + both totals
+    const [x1, y1] = A[0];
+    const m = (b.hc - y1) / Math.max(1, pdfTotal - x1);
+    return Math.round(y1 + (pdfPage - x1) * m);
+  }
+  if (b.hc && pdfTotal > 0) return Math.round(pdfPage * b.hc / pdfTotal);  // last resort
+  return null;
+}
+// the other way round: hardcopy page in hand -> which PDF page to open
+function hcToPdf(b, hcP, pdfTotal) {
+  if (!b) return null;
+  const A = hcAnchors(b);
+  if (A.length >= 2) {
+    let i = 0;
+    while (i < A.length - 2 && hcP > A[i + 1][1]) i++;
+    const [x1, y1] = A[i], [x2, y2] = A[i + 1];
+    if (y2 === y1) return x1;
+    return Math.max(1, Math.min(pdfTotal, Math.round(x1 + (hcP - y1) * (x2 - x1) / (y2 - y1))));
+  }
+  if (b.hc && pdfTotal > 0) return Math.max(1, Math.min(pdfTotal, Math.round(hcP * pdfTotal / b.hc)));
+  return null;
+}
+const hcOn = b => !!(b && (b.hc || hcAnchors(b).length >= 2));
 function creditPages(id, n, quiet) {
   if (n <= 0) return;
   const b = X().books[id]; if (!b) return;
@@ -389,6 +433,13 @@ const Reader = (() => {
   function hud() {
     const b = X().books[R.id], vp = visiblePages(), pct = Math.round((b.furthest || 0) / R.doc.numPages * 100), ch = chapterAt(Math.max(...vp)), nxt = (R.toc || []).filter(t => t.page > Math.max(...vp)).sort((a, z) => a.page - z.page)[0];
     $('#rdPg').textContent = `${vp.join('–')} / ${R.doc.numPages}`;
+    const hcEl = $('#rdHc');
+    if (hcEl) {
+      // mirrors the spread: two pages showing means two hardcopy numbers
+      const hs = vp.map(p => hcPage(b, p, R.doc.numPages)).filter(n => n != null);
+      hcEl.textContent = hs.length ? `Hardcopy: about p. ${[...new Set(hs)].join('–')}` : '';
+      hcEl.hidden = !hs.length;
+    }
     $('#rdPct').textContent = `${pct}% read${R.gained ? ` · +${R.gained} pages this sitting` : ''}`;
     $('#rdCh').textContent = ch ? clip(ch.title, 50) : '';
     const last = Math.max(...vp), toCh = nxt ? nxt.page - last : null, toEnd = R.doc.numPages - last, sp = speed() / 60;
@@ -415,6 +466,37 @@ const Reader = (() => {
     if (kind === 'toc') m.innerHTML = `<h4>CHAPTERS</h4>${(R.toc || []).map(t => `<button data-go="${t.page}" style="padding-left:${10 + t.lvl * 14}px" class="${chapterAt(R.s) === t ? 'on' : ''}"><span>${esc(t.title)}</span><small>${t.page}</small></button>`).join('') || '<p class="mut">This PDF has no chapter list inside it. Use bookmarks instead.</p>'}`;
     if (kind === 'marks') m.innerHTML = `<h4>BOOKMARKS</h4>${Object.entries(b.marks || {}).sort((a, z) => +a[0] - +z[0]).map(([p, v]) => `<button data-go="${p}"><span>Page ${p}${v.note ? ' · ' + esc(clip(v.note, 40)) : ''}</span><small>${new Date(v.t).toLocaleDateString()}</small></button>`).join('') || '<p class="mut">No bookmarks yet. Tap 🔖 Mark on a page.</p>'}`;
     if (kind === 'find') { m.innerHTML = `<h4>SEARCH THE BOOK</h4><input class="inp" id="rdQ" placeholder="A word or a line…" style="margin:0 0 8px"><div id="rdQr"></div>`; const q = m.querySelector('#rdQ'); setTimeout(() => q.focus(), 30); q.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') find(q.value.trim()); }; }
+    if (kind === 'paper') {
+      const A = hcAnchors(b), tot = R.doc.numPages;
+      m.innerHTML = `<h4>HARDCOPY</h4>
+        <p class="mut sm">Reading the same book on paper? Give it the real page numbers and the reader shows where you are in it.</p>
+        <label class="hcf">Pages in the hardcopy<input class="inp" id="hcT" type="number" inputmode="numeric" value="${b.hc || ''}" placeholder="e.g. 605"></label>
+        <h4 style="margin-top:12px">ANCHORS</h4>
+        <p class="mut sm">A pair you can see on both: open a chapter in each and type the two page numbers. Two pairs is usually enough; three is plenty.</p>
+        <div id="hcA">${(A.length ? A : []).map(([x, y], i) => `<div class="hcrow"><span>app</span><input class="inp" type="number" data-ax="${i}" value="${x}">
+          <span>paper</span><input class="inp" type="number" data-ay="${i}" value="${y}"><button class="btn sm" data-adel="${i}">✕</button></div>`).join('')}</div>
+        <div class="row2" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="hcAdd">＋ add a pair</button>
+          <button class="btn sm" id="hcHere">use this page</button></div>
+        ${hcOn(b) ? `<p class="hcnow">Right now · app p.${R.s} = about hardcopy p.${hcPage(b, R.s, tot)}</p>` : ''}
+        <h4 style="margin-top:12px">GO TO A HARDCOPY PAGE</h4>
+        <div class="row2" style="gap:8px"><input class="inp" id="hcGo" type="number" inputmode="numeric" placeholder="paper page" style="flex:1">
+          <button class="btn go" id="hcGoB">Open it</button></div>`;
+      const save = () => { b.t = Date.now(); LW.save(); hud(); };
+      const readRows = () => { const rows = [];
+        m.querySelectorAll('.hcrow').forEach((r2, i) => { const x = +r2.querySelector(`[data-ax="${i}"]`).value, y = +r2.querySelector(`[data-ay="${i}"]`).value;
+          if (x > 0 && y > 0) rows.push([x, y]); });
+        b.hcA = rows; };
+      m.querySelector('#hcT').onchange = e => { const v = Math.round(+e.target.value); if (v > 0) b.hc = v; else delete b.hc; save(); menu('paper'); menu('paper'); };
+      m.querySelectorAll('[data-ax],[data-ay]').forEach(i => i.onchange = () => { readRows(); save(); });
+      m.querySelector('#hcAdd').onclick = () => { readRows(); (b.hcA ||= []).push([R.s, '']); save(); m.dataset.k = ''; menu('paper'); };
+      m.querySelector('#hcHere').onclick = () => { readRows(); (b.hcA ||= []).push([R.s, '']); save(); m.dataset.k = ''; menu('paper');
+        setTimeout(() => { const last = m.querySelectorAll('[data-ay]'); if (last.length) last[last.length - 1].focus(); }, 40); };
+      m.querySelectorAll('[data-adel]').forEach(bt => bt.onclick = () => { readRows(); b.hcA.splice(+bt.dataset.adel, 1); save(); m.dataset.k = ''; menu('paper'); });
+      const go = () => { const v = Math.round(+m.querySelector('#hcGo').value); if (!(v > 0)) return;
+        const t = hcToPdf(b, v, tot); if (t) { m.hidden = true; show(t, 0); LW.toast(`Paper p.${v} → app p.${t}`); } else LW.toast('Set the hardcopy pages first', true); };
+      m.querySelector('#hcGoB').onclick = go;
+      m.querySelector('#hcGo').onkeydown = e => { if (e.key === 'Enter') go(); };
+    }
     if (kind === 'look') m.innerHTML = `<h4>PAPER</h4><div class="chips" id="rdTh" style="margin:0 0 10px">${['paper', 'sepia', 'night', 'ink'].map(t => `<button class="chip${R.el.classList.contains('t-' + t) ? ' on' : ''}" data-th="${t}">${t}</button>`).join('')}</div><label>Brightness<input type="range" id="rdBr" min="35" max="100" value="${local.get('lw-rd-br') || 100}"></label><label class="row2"><input type="checkbox" id="rdCrop" ${local.get('lw-rd-crop') === '0' ? '' : 'checked'}> Crop page margins (bigger text)</label><h4>ZOOM</h4><div class="chips" id="rdZm" style="margin:0 0 10px">${ZOOMS.map(z => `<button class="chip${ZM() === z ? ' on' : ''}" data-zm="${z}">${z === 1 ? 'Fit' : Math.round(z * 100) + '%'}</button>`).join('')}</div><h4>PAGES</h4><div class="chips" id="rdLay" style="margin:0 0 10px">${[['auto', 'Auto'], ['1', 'One page'], ['2', 'Two pages']].map(([k, l]) => `<button class="chip${(local.get('lw-rd-lay') || 'auto') === k ? ' on' : ''}" data-lay="${k}">${l}</button>`).join('')}</div><label>Warmth<input type="range" id="rdWm" min="0" max="60" value="${local.get('lw-rd-wm') || 0}"></label>`;
     m.onclick = e => { const g = e.target.closest('[data-go]'); if (g) { m.hidden = true; show(+g.dataset.go, 0); return; } const t = e.target.closest('[data-th]'); if (t) { local.set('lw-rd-theme', t.dataset.th); R.el.className = R.el.className.replace(/\bt-\w+/, 't-' + t.dataset.th); m.querySelectorAll('[data-th]').forEach(c => c.classList.toggle('on', c === t)); } };
     const cr = m.querySelector('#rdCrop'); if (cr) cr.onchange = () => { local.set('lw-rd-crop', cr.checked ? '1' : '0'); R.bb = {}; show(R.s, 0); };
@@ -422,13 +504,22 @@ const Reader = (() => {
     const ly = m.querySelector('#rdLay'); if (ly) ly.onclick = e => { const b2 = e.target.closest('[data-lay]'); if (!b2) return; local.set('lw-rd-lay', b2.dataset.lay); const id = R.id; close(); open(id); };
     const br = m.querySelector('#rdBr'); if (br) { br.oninput = () => { local.set('lw-rd-br', br.value); light(); }; m.querySelector('#rdWm').oninput = e => { local.set('lw-rd-wm', e.target.value); light(); } }
   }
+  // curly vs straight quotes, the three dashes, ellipses — all the same thing to a reader.
+  // Both the needle and the haystack go through this, or the match and the highlight disagree.
+  const normQ = t => String(t || '')
+    .replace(/[\u2018\u2019\u201A\u201B\u2032\u00B4`]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ');
   async function find(q) {
     const out = R.el.querySelector('#rdQr'); if (!q || q.length < 2) return; out.innerHTML = '<p class="mut">Searching…</p>';
-    R.txt ||= {}; const hits = [], ql = q.toLowerCase();
+    R.txt ||= {}; const hits = [], ql = normQ(q).toLowerCase(), qh = normQ(q);
     for (let n = 1; n <= R.doc.numPages && hits.length < 60; n++) { if (!R) return; if (!(n in R.txt)) { try { const p = await R.doc.getPage(n); R.txt[n] = (await p.getTextContent()).items.map(i => i.str).join(' ').replace(/\s+/g, ' '); } catch (e) { R.txt[n] = ''; } }
-      const t = R.txt[n], i = t.toLowerCase().indexOf(ql); if (i >= 0) hits.push({ n, s: t.slice(Math.max(0, i - 40), i + q.length + 50) });
+      const t = normQ(R.txt[n]), i = t.toLowerCase().indexOf(ql); if (i >= 0) hits.push({ n, s: t.slice(Math.max(0, i - 40), i + q.length + 50) });
       if (n % 25 === 0) out.innerHTML = `<p class="mut">Searching… page ${n} / ${R.doc.numPages}</p>`; }
-    out.innerHTML = hits.map(h => `<button data-go="${h.n}"><span>…${esc(h.s).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), x => `<mark>${x}</mark>`)}…</span><small>p.${h.n}</small></button>`).join('') || '<p class="mut">No match.</p>';
+    out.innerHTML = hits.map(h => `<button data-go="${h.n}"><span>…${esc(h.s).replace(new RegExp(qh.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), x => `<mark>${x}</mark>`)}…</span><small>p.${h.n}</small></button>`).join('') || '<p class="mut">No match.</p>';
   }
   function light() { if (!R) return; R.el.style.setProperty('--dim', String(1 - (+(local.get('lw-rd-br') || 100)) / 100)); R.el.style.setProperty('--warm', String((+(local.get('lw-rd-wm') || 0)) / 100)); }
   async function open(id) {
@@ -438,7 +529,7 @@ const Reader = (() => {
     const doc = await lib.getDocument({ data: buf.slice(0) }).promise;
     const theme = local.get('lw-rd-theme') || 'paper';
     const el = document.createElement('div'); el.className = 'reader ebook t-' + theme;
-    el.innerHTML = `<div class="rtop"><button class="btn sm" id="rdX">✕</button><b class="rtt">${esc(clip(b.title, 60))}</b><span id="rdPg" class="mut"></span><span id="rdPct" class="mut"></span><span class="sp"></span><button class="btn sm" data-rm="toc">☰ Chapters</button><button class="btn sm" data-rm="marks">🔖 List</button><button class="btn sm" id="rdMark">🔖 Mark</button><button class="btn sm" id="rdQuote">❝ Quote</button><button class="btn sm" data-rm="find">🔍</button><button class="btn sm" data-rm="look">Aa</button></div>
+    el.innerHTML = `<div class="rtop"><button class="btn sm" id="rdX">✕</button><b class="rtt">${esc(clip(b.title, 60))}</b><span id="rdPg" class="mut"></span><span id="rdHc" class="mut hcpill" hidden></span><span id="rdPct" class="mut"></span><span class="sp"></span><button class="btn sm" data-rm="toc">☰ Chapters</button><button class="btn sm" data-rm="marks">🔖 List</button><button class="btn sm" id="rdMark">🔖 Mark</button><button class="btn sm" id="rdQuote">❝ Quote</button><button class="btn sm" data-rm="find">🔍</button><button class="btn sm" data-rm="paper">📖</button><button class="btn sm" data-rm="look">Aa</button></div>
       <div class="rmenu" hidden></div>
       <div class="desk"><div class="bookv${spread() ? '' : ' single'}"><div class="leaf l"><canvas></canvas><i class="grain"></i><i class="curve"></i></div>${spread() ? '<div class="leaf r"><canvas></canvas><i class="grain"></i><i class="curve"></i><i class="ribbon"></i></div>' : ''}<div class="spine"></div><div class="flip" hidden><div class="ff"></div><div class="fb"></div></div><button class="tz tl" aria-label="Previous page"></button><button class="tz tm" aria-label="Show controls"></button><button class="tz tr" aria-label="Next page"></button></div><i class="rdim"></i></div><button class="rpill" id="rdHud" aria-label="Show controls">☰</button><div class="rfoot"></div>
       <div class="rbot"><button class="btn sm" id="rdP">◀</button><div class="rsl"><small id="rdCh"></small><input type="range" id="rdSl" min="1" max="${doc.numPages}" value="1"></div><button class="btn sm" id="rdN">▶</button><button class="btn sm" id="rdZ" title="Zoom: Fit → 125% → 150% → 175% → 200%">🔍</button><button class="btn sm go" id="rdAhead" hidden title="Pages ahead of your progress don't earn XP">I've read up to here</button></div>`;

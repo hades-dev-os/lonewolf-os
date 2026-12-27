@@ -549,3 +549,13 @@ body.cx-sheet-open.cx-on #iCode{margin-right:min(440px,40vw)}
 }
 
 .cxcloud{font:12px var(--mono);color:var(--amber)}.cxcloud.ok{color:var(--go)}#cxUpErr{color:var(--red,#ff4d6d);word-break:break-word}
+
+/* hardcopy page readout + its setup panel */
+.hcpill{opacity:.85}
+.hcf{display:grid;gap:4px;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.06em;opacity:.8}
+.hcrow{display:grid;grid-template-columns:auto 1fr auto 1fr auto;gap:6px;align-items:center;margin-bottom:6px}
+.hcrow span{font:600 10px 'JetBrains Mono',monospace;opacity:.6;letter-spacing:.08em}
+.hcrow .inp{width:100%;min-width:0;padding:6px 8px}
+.hcnow{margin:10px 0 0;font:600 12px 'JetBrains Mono',monospace;opacity:.9}
+.rmenu .mut.sm{font-size:11px;line-height:1.5}
+@media(max-width:600px){.hcrow{grid-template-columns:auto 1fr auto 1fr;row-gap:4px}.hcrow .btn{grid-column:1/-1;justify-self:end}}

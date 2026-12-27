@@ -2,3 +2,9 @@
 *.log
 Thumbs.db
 desktop.ini
+
+# never commit book files — this repo is public
+*.pdf
+*.epub
+*.mobi
+*.azw3
