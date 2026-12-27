@@ -320,13 +320,14 @@ O.page('wrec', 'Recipe', '', (body, id) => {
     ${r.kind === 'device' || dev ? `<div class="wzsec wzdev"><h4>⚙ HARDWARE · OFF-GRID WORKSHOP</h4>${dev ? `<p>The electronics live in your Workshop build <b>${esc(dev.name)}</b> · ${esc(dev.stage || '')}${dev.next ? ' · next: ' + esc(dev.next) : ''} · ${circs.length} circuit${circs.length === 1 ? '' : 's'}.</p><div class="row2"><button class="btn sm go" id="wzCb">🐺 Design with Cerberus ☣</button><button class="btn sm" id="wzDevO">☣ Go to the build</button></div>` : `<p class="mut">The potion lives here; the hardware is built in the OFF-GRID Workshop, where Cerberus designs it.</p><button class="btn sm go" id="wzMkDev">⚙ Start the hardware build ☣</button>`}</div>` : ''}
     ${(r.notes || []).length ? `<div class="wzsec"><h4>FLORA'S NOTES</h4>${r.notes.slice().reverse().map((n, i) => `<div class="wznote"><small>${new Date(n.t).toLocaleDateString()}</small>${md(n.text)}<button class="btn sm" data-nrm="${r.notes.length - 1 - i}" title="Remove">✕</button></div>`).join('')}</div>` : ''}
     <div class="wzsec"><h4>BATCHES · ${bs.length}</h4>${bs.length ? bs.map(b => `<div class="wzbat"><b>#${b.n || 1}</b> <span class="wzst">${stars(b.rating || 0)}</span> <small>${esc(b.d || '')}</small>${b.perfect ? ' <em>✓ perfected</em>' : ''}${b.changed ? `<p>Changed: ${esc(b.changed)}</p>` : ''}${b.result ? `<p>${esc(b.result)}</p>` : ''}</div>`).join('') : '<p class="mut">Brew it once and the batch appears here.</p>'}</div>
-    <div class="wzact"><button class="btn go" data-wzbrew="${id}">🜂 Begin ${r.kind === 'device' ? 'forging' : 'brewing'}</button><button class="btn" id="wzAsk">🌙 Ask Flora</button><button class="btn" id="wzPlan">📅 Plan a brew</button><button class="btn" id="wzEd">✎ Edit</button><button class="btn" id="wzDel">🗑</button></div></div>`;
+    <div class="wzact"><button class="btn go" data-wzbrew="${id}">🜂 Begin ${r.kind === 'device' ? 'forging' : 'brewing'}</button>${missing.length ? `<button class="btn" id="wzBuy">🛒 What I need (${missing.length})</button>` : ''}<button class="btn" id="wzAsk">🌙 Ask Flora</button><button class="btn" id="wzPlan">📅 Plan a brew</button><button class="btn" id="wzEd">✎ Edit</button><button class="btn" id="wzDel">🗑</button></div></div>`;
   const q = s => body.querySelector(s);
   q('#wzSt').onclick = e => { const b = e.target.closest('[data-st]'); if (!b) return; r.status = b.dataset.st; touch(r); sfx(r.status === 'perfected' ? 'granted' : 'tick'); O.PAGES.wrec.r(body, id); };
   body.onclick = e => { const c = e.target.closest('[data-cyc]'); if (c) { const i = X().wing[c.dataset.cyc], order = ['have', 'low', 'out', 'unk']; i.stock = order[(order.indexOf(i.stock) + 1) % 4]; touch(i); O.PAGES.wrec.r(body, id); return; } const n = e.target.closest('[data-nrm]'); if (n) { r.notes.splice(+n.dataset.nrm, 1); touch(r); O.PAGES.wrec.r(body, id); } };
   if (q('#wzBuy')) q('#wzBuy').onclick = () => { LW.og.addTask({ title: 'Buy for ' + r.name + ': ' + missing.map(g => g.n).join(', '), side: 'og', tr: 'life', due: today() }); LW.toast('🛒 Added to today\'s Plan'); };
   q('#wzEd').onclick = () => editRecipe(id);
   q('#wzAsk').onclick = () => O.open('flora', id);
+  const bb = q('#wzBuy'); if (bb) bb.onclick = () => buySheet(id);
   q('#wzPlan').onclick = () => { LW.og.addTask({ title: (r.kind === 'device' ? 'Forge: ' : 'Brew: ') + r.name, side: 'og', tr: 'life', due: LW.og.addDays(today(), 1) }); LW.toast('📅 On tomorrow\'s Plan'); };
   q('#wzDel').onclick = () => { if (q('#wzDel').dataset.arm !== '1') { q('#wzDel').dataset.arm = '1'; q('#wzDel').textContent = 'Delete?'; return; } X().wrec[id] = { del: 1, t: Date.now() }; LW.save(); LW.toast('Recipe deleted'); O.open('grimoire'); };
   if (q('#wzMkDev')) q('#wzMkDev').onclick = () => { r.dev = makeDevice(r.name); touch(r); toHack(() => LW.shop.open(r.dev)); };
@@ -463,6 +464,93 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-wzbr
 // 6. APOTHECARY (ingredient shelf)
 // =====================================================================
 let AF = 'all';
+
+// =====================================================================
+// SHOPPING LIST: what is low or out, and which brew each thing is for.
+// Either the whole shelf, or just the one you are about to make.
+// =====================================================================
+const SHORT = i => i.stock === 'out' || i.stock === 'low';
+const UNK = i => i.stock === 'unk';
+
+// every short ingredient, filed under the first brew that wants it
+function buyGroups(includeUnk) {
+  const want = i => SHORT(i) || (includeUnk && UNK(i));
+  const recs = live('wrec').sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const seen = {}, groups = [];
+  recs.forEach(r => {
+    const rows = [];
+    (r.ings || []).forEach(g => {
+      const i = ingByName(g.n); if (!i || !want(i)) return;
+      if (seen[i.id]) { seen[i.id].also.push(r.name); return; }
+      const row = { ing: i, q: g.q || '', also: [] };
+      seen[i.id] = row; rows.push(row);
+    });
+    if (rows.length) groups.push({ title: r.name, rows });
+  });
+  const loose = live('wing').filter(i => want(i) && !seen[i.id]).map(i => ({ ing: i, q: '', also: [] }));
+  if (loose.length) groups.push({ title: 'Not in any recipe', rows: loose });
+  return groups;
+}
+// just the one brew, quantities included
+function buyForRecipe(id, includeUnk) {
+  const r = rec(id); if (!r) return [];
+  const want = i => SHORT(i) || (includeUnk && UNK(i));
+  return [{ title: r.name, rows: (r.ings || []).map(g => { const i = ingByName(g.n); return i && want(i) ? { ing: i, q: g.q || '', also: [] } : null; }).filter(Boolean) }];
+}
+function buyText(groups, head) {
+  const pad = (s, n) => (s + ' '.repeat(n)).slice(0, n);
+  const L = ['LONEWOLF · SHOPPING LIST', head, ''];
+  if (!groups.some(g => g.rows.length)) L.push('Nothing is low or out. The shelf is full.');
+  groups.forEach(g => {
+    if (!g.rows.length) return;
+    L.push('— ' + String(g.title).toUpperCase() + ' —');
+    g.rows.forEach(({ ing, q, also }) => {
+      L.push('  [ ] ' + pad(ing.name, 26) + pad(q, 14) + pad(ing.stock === 'out' ? 'OUT' : ing.stock === 'low' ? 'low' : '?', 6)
+        + (ing.where ? '· ' + ing.where : '')
+        + (also.length ? '  (also for ' + also.join(', ') + ')' : ''));
+    });
+    L.push('');
+  });
+  return L.join('\n').trim() + '\n';
+}
+function buySheet(forId) {
+  const m = document.createElement('div'); m.className = 'lkmodal wzbuy'; m.style.zIndex = 130;
+  const recs = live('wrec').filter(r => (r.ings || []).length).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  m.innerHTML = `<div class="lkbox"><h3>🛒 Shopping list</h3>
+    <label class="bsel">For<select class="sel" id="bsWhat">
+      <option value="">everything that is low or out</option>
+      ${recs.map(r => `<option value="${esc(r.id)}"${r.id === forId ? ' selected' : ''}>just ${esc(r.name)}</option>`).join('')}
+    </select></label>
+    <label class="bchk"><input type="checkbox" id="bsUnk"> also include ingredients you have never checked</label>
+    <pre class="bsout" id="bsOut"></pre>
+    <div class="row2" style="flex-wrap:wrap;gap:8px"><button class="btn go" id="bsCopy">📋 Copy</button>
+      <button class="btn" id="bsDl">⤓ Download</button><span class="sp"></span><button class="btn" id="bsX">Close</button></div></div>`;
+  document.body.append(m);
+  const q = x => m.querySelector(x);
+  const build = () => {
+    const id = q('#bsWhat').value, unk = q('#bsUnk').checked;
+    const groups = id ? buyForRecipe(id, unk) : buyGroups(unk);
+    const head = (id ? (rec(id) || {}).name + ' · ' : '') + LW.og.nice(today());
+    const txt = buyText(groups, head);
+    q('#bsOut').textContent = txt; m._txt = txt;
+    q('#bsDl').dataset.name = 'shopping-list' + (id ? '-' + String((rec(id) || {}).name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') : '') + '.txt';
+  };
+  q('#bsWhat').onchange = build; q('#bsUnk').onchange = build; build();
+  q('#bsX').onclick = () => m.remove();
+  m.onclick = e => { if (e.target === m) m.remove(); };
+  q('#bsCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(m._txt); LW.toast('Copied — paste it anywhere'); }
+    catch (e) { const t = q('#bsOut'); const r = document.createRange(); r.selectNodeContents(t);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); LW.toast('Selected — press copy'); }
+  };
+  q('#bsDl').onclick = () => {
+    const b = new Blob([m._txt], { type: 'text/plain' }), u = URL.createObjectURL(b);
+    const a = document.createElement('a'); a.href = u; a.download = q('#bsDl').dataset.name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+    LW.toast('Saved');
+  };
+}
+
 O.page('apoth', 'Apothecary', 'Your shelf: what you have, what it does, where to get it. Tap a stock button to change it.', body => {
   const used = n => live('wrec').filter(r => (r.ings || []).some(g => { const i = ingByName(g.n); return i && i.name === n; })).map(r => r.name);
   const draw = () => {
@@ -471,11 +559,12 @@ O.page('apoth', 'Apothecary', 'Your shelf: what you have, what it does, where to
       <div class="wzstock">${['have', 'low', 'out'].map(s => `<button class="s-${s}${i.stock === s ? ' on' : ''}" data-ist="${i.id}" data-s="${s}">${STOCK[s]}</button>`).join('')}<button class="btn sm" data-ied="${i.id}" title="Edit">✎</button></div></div>`; }).join('') : '<p class="mut">Nothing here.</p>';
   };
   const short = live('wing').filter(i => i.stock === 'out' || i.stock === 'low');
-  body.innerHTML = `<div class="row2" style="flex-wrap:wrap;gap:8px"><button class="btn go" id="apN">＋ Add ingredient</button>${short.length ? `<button class="btn" id="apBuy">🛒 Shopping list → Plan (${short.length})</button>` : ''}</div>
+  body.innerHTML = `<div class="row2" style="flex-wrap:wrap;gap:8px"><button class="btn go" id="apN">＋ Add ingredient</button><button class="btn" id="apExp">🛒 Shopping list</button>${short.length ? `<button class="btn" id="apBuy">→ Plan (${short.length})</button>` : ''}</div>
     <div class="chips" id="apF" style="margin:10px 0">${[['all', 'All'], ['unk', '? unchecked'], ['have', 'Have'], ['low', 'Low'], ['out', 'Out'], ...Object.entries(CATS)].map(([k, l]) => `<button class="chip${AF === k ? ' on' : ''}" data-f="${k}">${esc(l)}</button>`).join('')}</div><div id="apL" class="wzings2"></div>`;
   body.querySelector('#apF').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; AF = b.dataset.f; body.querySelectorAll('#apF .chip').forEach(c => c.classList.toggle('on', c === b)); draw(); };
   body.querySelector('#apL').onclick = e => { const s = e.target.closest('[data-ist]'); if (s) { const i = X().wing[s.dataset.ist]; i.stock = s.dataset.s; touch(i); sfx('tick'); draw(); return; } const ed = e.target.closest('[data-ied]'); if (ed) editIng(ed.dataset.ied); };
   body.querySelector('#apN').onclick = () => editIng(null);
+  body.querySelector('#apExp').onclick = buySheet;
   if (body.querySelector('#apBuy')) body.querySelector('#apBuy').onclick = () => { LW.og.addTask({ title: 'Apothecary run: ' + short.map(i => i.name).join(', '), side: 'og', tr: 'life', due: today() }); LW.toast('🛒 Added to today\'s Plan'); };
   draw();
 });
@@ -676,7 +765,16 @@ ${text}`;
 
 async function runImport(body, src) {
   const out = body.querySelector('#wiOut');
-  out.innerHTML = '<p class="mut">Reading…</p>';
+  const t0 = Date.now();
+  out.innerHTML = '<p class="mut" id="wiTick">Reading… 0s</p>';
+  const tick = setInterval(() => {
+    const el = out.querySelector('#wiTick'); if (!el) return clearInterval(tick);
+    const n = Math.round((Date.now() - t0) / 1000);
+    // past ~8s it is almost always Google throttling; the call retries itself
+    el.textContent = n < 8 ? `Reading… ${n}s`
+      : n < 25 ? `Reading… ${n}s · the model is busy, it retries on its own`
+      : `Still going… ${n}s · if this passes a minute, close and try a smaller piece`;
+  }, 500);
   try {
     let raw;
     if (src.img) raw = await LW.gemini.ask(importPrompt('(the text is in the attached photo)'), true, src.img);
@@ -697,8 +795,10 @@ async function runImport(body, src) {
         ${r.ward ? `<small class="wiok">✓ safety note found</small>` : `<small class="wiwarn">⚠ no safety note in the source — nothing was invented, add your own</small>`}
         ${r.purpose ? `<small class="wip">${esc(clip(r.purpose, 90))}</small>` : ''}</span></label>`).join('')}
       <button class="btn go" id="wiSave">ADD THE TICKED ONES</button>`;
+    clearInterval(tick);
     out.querySelector('#wiSave').onclick = () => saveImported(body, out);
   } catch (e) {
+    clearInterval(tick);
     out.innerHTML = `<p class="mut">Could not read that: ${esc(e.message || e)}</p>` +
       (/api key/i.test(e.message || '') ? '<p class="mut">Add your Gemini key in Rig first.</p>' : '');
   }
