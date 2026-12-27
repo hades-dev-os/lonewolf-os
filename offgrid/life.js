@@ -179,20 +179,22 @@ const hcAnchors = b => ((b && b.hcA) || []).filter(a => a && a[0] > 0 && a[1] > 
   .slice().sort((x, y) => x[0] - y[0]);
 function hcPage(b, pdfPage, pdfTotal) {
   if (!b) return null;
+  // extrapolating below the first anchor can go negative; a book has no page 0
+  const clamp = n => n == null ? null : Math.max(1, b.hc ? Math.min(b.hc, n) : n);
   const A = hcAnchors(b);
   if (A.length >= 2) {
     let i = 0;
     while (i < A.length - 2 && pdfPage > A[i + 1][0]) i++;      // the segment it falls in
     const [x1, y1] = A[i], [x2, y2] = A[i + 1];
-    if (x2 === x1) return y1;
-    return Math.round(y1 + (pdfPage - x1) * (y2 - y1) / (x2 - x1));
+    if (x2 === x1) return clamp(y1);
+    return clamp(Math.round(y1 + (pdfPage - x1) * (y2 - y1) / (x2 - x1)));
   }
   if (A.length === 1 && b.hc && pdfTotal > 0) {                 // one anchor + both totals
     const [x1, y1] = A[0];
     const m = (b.hc - y1) / Math.max(1, pdfTotal - x1);
-    return Math.round(y1 + (pdfPage - x1) * m);
+    return clamp(Math.round(y1 + (pdfPage - x1) * m));
   }
-  if (b.hc && pdfTotal > 0) return Math.round(pdfPage * b.hc / pdfTotal);  // last resort
+  if (b.hc && pdfTotal > 0) return clamp(Math.round(pdfPage * b.hc / pdfTotal));  // last resort
   return null;
 }
 // the other way round: hardcopy page in hand -> which PDF page to open
@@ -467,14 +469,14 @@ const Reader = (() => {
     if (kind === 'marks') m.innerHTML = `<h4>BOOKMARKS</h4>${Object.entries(b.marks || {}).sort((a, z) => +a[0] - +z[0]).map(([p, v]) => `<button data-go="${p}"><span>Page ${p}${v.note ? ' · ' + esc(clip(v.note, 40)) : ''}</span><small>${new Date(v.t).toLocaleDateString()}</small></button>`).join('') || '<p class="mut">No bookmarks yet. Tap 🔖 Mark on a page.</p>'}`;
     if (kind === 'find') { m.innerHTML = `<h4>SEARCH THE BOOK</h4><input class="inp" id="rdQ" placeholder="A word or a line…" style="margin:0 0 8px"><div id="rdQr"></div>`; const q = m.querySelector('#rdQ'); setTimeout(() => q.focus(), 30); q.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') find(q.value.trim()); }; }
     if (kind === 'paper') {
-      const A = hcAnchors(b), tot = R.doc.numPages;
+      const A = (b.hcA || []), tot = R.doc.numPages;   // raw: a half-typed pair has to stay on screen
       m.innerHTML = `<h4>HARDCOPY</h4>
         <p class="mut sm">Reading the same book on paper? Give it the real page numbers and the reader shows where you are in it.</p>
         <label class="hcf">Pages in the hardcopy<input class="inp" id="hcT" type="number" inputmode="numeric" value="${b.hc || ''}" placeholder="e.g. 605"></label>
         <h4 style="margin-top:12px">ANCHORS</h4>
         <p class="mut sm">A pair you can see on both: open a chapter in each and type the two page numbers. Two pairs is usually enough; three is plenty.</p>
-        <div id="hcA">${(A.length ? A : []).map(([x, y], i) => `<div class="hcrow"><span>app</span><input class="inp" type="number" data-ax="${i}" value="${x}">
-          <span>paper</span><input class="inp" type="number" data-ay="${i}" value="${y}"><button class="btn sm" data-adel="${i}">✕</button></div>`).join('')}</div>
+        <div id="hcA">${A.map(([x, y], i) => `<div class="hcrow"><span>app</span><input class="inp" type="number" data-ax="${i}" value="${x || ''}">
+          <span>paper</span><input class="inp" type="number" data-ay="${i}" value="${y || ''}"><button class="btn sm" data-adel="${i}">✕</button></div>`).join('')}</div>
         <div class="row2" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="hcAdd">＋ add a pair</button>
           <button class="btn sm" id="hcHere">use this page</button></div>
         ${hcOn(b) ? `<p class="hcnow">Right now · app p.${R.s} = about hardcopy p.${hcPage(b, R.s, tot)}</p>` : ''}
@@ -484,10 +486,15 @@ const Reader = (() => {
       const save = () => { b.t = Date.now(); LW.save(); hud(); };
       const readRows = () => { const rows = [];
         m.querySelectorAll('.hcrow').forEach((r2, i) => { const x = +r2.querySelector(`[data-ax="${i}"]`).value, y = +r2.querySelector(`[data-ay="${i}"]`).value;
-          if (x > 0 && y > 0) rows.push([x, y]); });
+          if (x > 0 || y > 0) rows.push([x, y]); });
         b.hcA = rows; };
       m.querySelector('#hcT').onchange = e => { const v = Math.round(+e.target.value); if (v > 0) b.hc = v; else delete b.hc; save(); menu('paper'); menu('paper'); };
-      m.querySelectorAll('[data-ax],[data-ay]').forEach(i => i.onchange = () => { readRows(); save(); });
+      m.querySelectorAll('[data-ax],[data-ay]').forEach(i => i.onchange = () => {
+        readRows(); save();
+        const line = m.querySelector('.hcnow'), txt = hcOn(b) ? `Right now · app p.${R.s} = about hardcopy p.${hcPage(b, R.s, tot)}` : '';
+        if (line) line.textContent = txt;
+        else if (txt) m.querySelector('#hcAdd').closest('.row2').insertAdjacentHTML('afterend', `<p class="hcnow">${txt}</p>`);
+      });
       m.querySelector('#hcAdd').onclick = () => { readRows(); (b.hcA ||= []).push([R.s, '']); save(); m.dataset.k = ''; menu('paper'); };
       m.querySelector('#hcHere').onclick = () => { readRows(); (b.hcA ||= []).push([R.s, '']); save(); m.dataset.k = ''; menu('paper');
         setTimeout(() => { const last = m.querySelectorAll('[data-ay]'); if (last.length) last[last.length - 1].focus(); }, 40); };
