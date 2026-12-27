@@ -117,12 +117,46 @@ const ING_SEED = [
 const R_SEED = {
   'seed-blackblood': { name: 'Black Blood', kind: 'elixir', status: 'idea',
     lore: 'Flora\'s battle elixir: sharpens instinct, dulls the pain of battle. Brewed with mandrake, fiend bone, black lotus and the drinker\'s own blood; it turns black as night.',
-    real: 'A pre-battle (pre-training) draught: caffeine lowers how hard effort feels, beetroot nitrates help you last longer, ginger and salt help recovery. Dark red-black like the real thing. No blood needed.',
-    purpose: 'Focus and endurance for a hard training session.',
-    ings: [['1 cup', 'Black tea bags', '2 bags, strong (or 1 small coffee, not both)'], ['½ cup', 'Beetroot', '1 small beetroot, blended and strained'], ['1 tsp', 'Fresh ginger', 'grated'], ['1 tsp', 'Honey', ''], ['1 pinch', 'Salt', ''], ['½', 'Lime / lemon', 'squeezed']],
-    tools: ['Kettle', 'Blender', 'Fine strainer', 'Glass bottle'],
-    steps: [['Brew the tea strong, then remove the bags.', 240, '95 °C'], ['Blend the beetroot with ½ cup water, then strain it.', 60, ''], ['Mix tea and beet juice. Add the ginger and let it steep.', 120, ''], ['Stir in honey, salt and lime. Taste.', 0, ''], ['Chill it. Drink 45 min before training.', 0, 'cold']],
-    ward: 'One serving a day. Not after 4 PM (sleep). Don\'t mix with pre-workout or energy drinks; keep total caffeine under 400 mg a day. Skip it and ask a doctor if you have a heart condition, high blood pressure or take medication. Beetroot can turn pee pink: harmless. It takes the edge off effort; it does not block real injury pain, so stop if something hurts.' },
+    real: 'A pre-training draught, 500 ml and about 10 kcal, carrying 120-140 mg of caffeine. The tea does the work; beetroot is colour only; ginger, lime and salt make it drinkable. Lean, and far cheaper than pharmacy pre-workout.',
+    purpose: 'Focus and endurance on the way to the gym.',
+    ings: [['250 ml', 'Hot water', 'for the steep'],
+      ['3', 'Black tea bags', 'this is the caffeine, 120-140 mg'],
+      ['3 thin slices', 'Raw beetroot', 'colour only, no need to blend'],
+      ['1 tsp', 'Fresh ginger', 'grated'],
+      ['½', 'Lime', 'juiced'],
+      ['1 pinch', 'Salt', 'sodium for the session'],
+      ['to taste', 'Zero-calorie sweetener', 'keeps it at ~10 kcal'],
+      ['250 ml', 'Sparkling water', 'very cold, added last'],
+      ['2 level tsp', 'Instant coffee', 'COFFEE VERSION ONLY: ~4 g, ~120 mg caffeine, instead of the tea bags — never both']],
+    tools: ['Kettle', 'Fine strainer', 'Glass bottle'],
+    steps: [['Steep the tea bags, beetroot slices and ginger together.', 300, '95 °C'],
+      ['Strain it all out.', 0, ''],
+      ['Stir in the lime, salt and sweetener.', 0, ''],
+      ['Let it cool, then chill it in the fridge.', 0, 'cold'],
+      ['Top up with the cold sparkling water as you leave the house.', 0, 'cold'],
+      ['Drink it 30-45 minutes before the first heavy set.', 0, '']],
+    notes: ['Coffee version: 2 level tsp instant coffee INSTEAD of the tea bags, never both. Skip the beetroot, and little or no lime.',
+      'Storage: the base without sparkling water keeps 24 h in the fridge. For a whole week, freeze single bottles and thaw one in the fridge overnight.'],
+    ward: 'One bottle a day — INSTEAD of a Monster, never on top of one. Nothing after 4 PM or it costs you sleep. Keep to 200 mg of caffeine at once and 400 mg across the whole day, counting coffee and energy drinks. Never caffeine powder or pills: the dose is far too easy to get wrong. Skip it and ask a doctor if you have a heart condition, high blood pressure, or you are on medication.' },
+  'seed-ironhide': { name: 'Ironhide', kind: 'other', status: 'idea',
+    lore: 'What the witcher eats after the contract is paid: plain, heavy, and enough to put the weight back on.',
+    real: 'Roughly 110 g of protein for about 560 kcal, cooked with no oil. Chicken and egg whites carry it; the yogurt marinade keeps the breast from going dry.',
+    purpose: 'Lean protein for two meals, built in one go.',
+    ings: [['400 g', 'Chicken breast', 'raw weight'],
+      ['3', 'Egg whites', 'stirred in at the end'],
+      ['100 g', 'Greek yogurt', '0% fat, for the marinade'],
+      ['½', 'Lime', 'juiced'],
+      ['2 cloves', 'Garlic', 'crushed'],
+      ['1 tsp', 'Paprika', ''],
+      ['½ tsp', 'Salt', ''],
+      ['to taste', 'Black pepper', '']],
+    tools: ['Bowl', 'Non-stick pan', 'Two containers'],
+    steps: [['Marinate the chicken in everything except the egg whites.', 1800, 'cold'],
+      ['Cook it in a dry pan, no oil, until there is no pink left.', 600, '74 °C inside'],
+      ['Stir the egg whites through until they set.', 0, ''],
+      ['Split it across two containers, one meal each.', 0, '']],
+    notes: ['About 110 g protein, 560 kcal for the whole batch.'],
+    ward: 'Chicken must reach 74 °C in the middle with no pink showing — undercooked chicken is a real illness, not a small risk. Keeps 2 days in the fridge, no longer. Cool it before it goes in.' },
   'seed-silverbane': { name: 'Silverbane Wash', kind: 'salve', status: 'idea',
     lore: 'The Black Swordsman\'s cure: drunk and poured on wounds, it burns away the creeping chill of death.',
     real: 'Clean salt water (saline) is what medics actually pour on small wounds. Pharmacy saline is best; the home brew is boiled salt water.',
@@ -174,10 +208,20 @@ function seed() {
     if (a && !a.del) { Object.assign(a, { real: S.real, tools: S.tools.slice(), steps: S.steps.map(([x, sec, temp]) => ({ x, sec, temp })), t: now }); (a.notes ||= []).push({ t: now, text: '**Desk-diffuser version:** the relay is soldered across the diffuser\'s own button (1 click = on, 2 clicks = off). The diffuser keeps its micro-USB power.' }); }
     Object.values(X().circuits || {}).forEach(c => { if (c && !c.del && c.q && c.q.preset === 'aegis') { c.q = Object.assign(LW.circuit.parse('aegis mist'), { text: 'aegis mist' }); c.power = 'usb'; c.t = now; } });
     W.v = 4; W.t = now; LW.save(); }
+  // v5: Black Blood gets the version actually worked out (500 ml, coffee swap, storage, caffeine ceilings), and Ironhide joins it
+  if (W.seeded >= 1 && (W.v || 0) < 5) {
+    const bb = X().wrec['seed-blackblood'], S = R_SEED['seed-blackblood'];
+    if (bb && !bb.del) Object.assign(bb, { real: S.real, purpose: S.purpose, ward: S.ward, tools: S.tools.slice(),
+      ings: S.ings.map(([q, n, note]) => ({ q, n, note })), steps: S.steps.map(([x, sec, temp]) => ({ x, sec, temp })),
+      notes: (bb.notes || []).concat(S.notes || []), t: now });
+    if (!X().wrec['seed-ironhide']) { const I = R_SEED['seed-ironhide'];
+      X().wrec['seed-ironhide'] = Object.assign({}, I, { ings: I.ings.map(([q, n, note]) => ({ q, n, note })),
+        steps: I.steps.map(([x, sec, temp]) => ({ x, sec, temp })), t: now }); }
+    W.v = 5; W.t = now; LW.save(); }
   if (W.seeded >= 1) return;
   ING_SEED.forEach(([id, name, cat, purpose, where]) => { const k = 'seed-' + id; if (!X().wing[k]) X().wing[k] = { name, cat, purpose, where, stock: 'unk', t: now }; });
-  Object.entries(R_SEED).forEach(([id, r]) => { if (X().wrec[id]) return; X().wrec[id] = Object.assign({}, r, { ings: r.ings.map(([q, n, note]) => ({ q, n, note })), steps: r.steps.map(([x, sec, temp]) => ({ x, sec, temp })), notes: [], made: now, t: now }); });
-  W.seeded = 1; W.v = 4; W.t = now; LW.save();
+  Object.entries(R_SEED).forEach(([id, r]) => { if (X().wrec[id]) return; X().wrec[id] = Object.assign({}, r, { ings: r.ings.map(([q, n, note]) => ({ q, n, note })), steps: r.steps.map(([x, sec, temp]) => ({ x, sec, temp })), notes: (r.notes || []).slice(), made: now, t: now }); });
+  W.seeded = 1; W.v = 5; W.t = now; LW.save();
 }
 LW.on('ready', () => setTimeout(seed, 2500));
 addEventListener('lw-synced', () => setTimeout(seed, 300));
@@ -242,12 +286,13 @@ O.page('grimoire', 'Grimoire', 'Every creation: the legend, the real version, ho
     const list = live('wrec').filter(r => (GF.k === 'all' || r.kind === GF.k || r.status === GF.k) && (!GF.q || (r.name + ' ' + (r.lore || '') + ' ' + (r.real || '')).toLowerCase().includes(GF.q))).sort((a, b) => (b.status === 'brewing') - (a.status === 'brewing') || b.t - a.t);
     body.querySelector('#wzGl').innerHTML = list.length ? list.map(r => { const bs = batchesOf(r.id), best = Math.max(0, ...bs.map(b => b.rating || 0)); return `<button class="wzcard st-${r.status}" data-wzrec="${r.id}"><span class="wzsig">${KINDS[r.kind] || '✦'}</span><b>${esc(r.name)}</b><small>${esc(clip(r.purpose || r.real || '', 90))}</small><em>${esc(STAT[r.status] || '')}${bs.length ? ` · ${bs.length} batch${bs.length > 1 ? 'es' : ''} · <span class="wzst">${stars(best)}</span>` : ''}</em></button>`; }).join('') : '<p class="mut">No recipe matches.</p>';
   };
-  body.innerHTML = `<div class="row2" style="flex-wrap:wrap;gap:8px"><input class="inp" id="wzGq" placeholder="Search the grimoire…" value="${esc(GF.q)}" style="flex:1;min-width:180px;margin:0"><button class="btn go" id="wzGn">＋ New recipe</button></div>
+  body.innerHTML = `<div class="row2" style="flex-wrap:wrap;gap:8px"><input class="inp" id="wzGq" placeholder="Search the grimoire…" value="${esc(GF.q)}" style="flex:1;min-width:180px;margin:0"><button class="btn go" id="wzGn">＋ New recipe</button><button class="btn" id="wzGi">⇪ Import</button></div>
     <div class="chips" id="wzGk" style="margin:10px 0">${[['all', 'All'], ...Object.keys(KINDS).map(k => [k, KINDS[k] + ' ' + k]), ['brewing', '🔥 on the fire'], ['perfected', '✓ perfected']].map(([k, l]) => `<button class="chip${GF.k === k ? ' on' : ''}" data-k="${k}">${esc(l)}</button>`).join('')}</div>
     <div class="wzcards" id="wzGl"></div>`;
   body.querySelector('#wzGq').oninput = e => { GF.q = e.target.value.toLowerCase().trim(); draw(); };
   body.querySelector('#wzGk').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; GF.k = b.dataset.k; body.querySelectorAll('#wzGk .chip').forEach(c => c.classList.toggle('on', c === b)); draw(); };
   body.querySelector('#wzGn').onclick = () => newRecipe();
+  body.querySelector('#wzGi').onclick = () => O.open('wzimport');
   draw();
 });
 function newRecipe(pre) {
@@ -568,5 +613,149 @@ LW.cbWiz = (s, low) => {
   if (/^(rank|my rank|alchemy)$/.test(low)) { const R = rank(); return `🜍 <b>${esc(R.name)}</b>: ${R.n} batches, ${R.perf} perfected.${R.next ? ` ${R.need} more to ${esc(R.next)}.` : ''}`; }
   return null;
 };
-LW.wiz = { realm, setRealm, applyRealm, inOG, brew, rank, seed, newRecipe, toHack, toWiz, flora, recipeOf, buildBox };
+
+// =====================================================================
+// IMPORT: read a page of text, a file or a photo and turn it into recipes.
+// Nothing is written until you tick it. The parser copies the source's own
+// words — it never writes safety advice of its own.
+// =====================================================================
+const IKIND = Object.keys(KINDS);   // the kinds the Grimoire already knows
+
+// a .docx is a zip; pull word/document.xml out of it without a library
+async function docxText(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
+  const dec = new TextDecoder();
+  for (let i = 0; i < buf.length - 4; i++) {
+    if (dv.getUint32(i, true) !== 0x04034b50) continue;              // local file header
+    const method = dv.getUint16(i + 8, true), csize = dv.getUint32(i + 18, true);
+    const nlen = dv.getUint16(i + 26, true), elen = dv.getUint16(i + 28, true);
+    const name = dec.decode(buf.subarray(i + 30, i + 30 + nlen));
+    if (name !== 'word/document.xml') { i += 29; continue; }
+    const start = i + 30 + nlen + elen, raw = buf.subarray(start, start + csize);
+    let xml;
+    if (method === 0) xml = dec.decode(raw);
+    else {
+      const ds = new DecompressionStream('deflate-raw');
+      const ab = await new Response(new Blob([raw]).stream().pipeThrough(ds)).arrayBuffer();
+      xml = dec.decode(new Uint8Array(ab));
+    }
+    return xml.replace(/<\/w:p>/g, '\n').replace(/<w:tab[^>]*\/>/g, '\t')
+              .replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<')
+              .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  }
+  throw new Error('no document.xml inside that .docx');
+}
+const b64 = file => new Promise((res, rej) => { const r = new FileReader();
+  r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
+
+function importPrompt(text) {
+  return `You are reading someone's notes and pulling out every recipe you find.
+Return ONLY a JSON array. One object per distinct recipe. If you find none, return [].
+
+Each object:
+{"name": string,
+ "kind": one of ${IKIND.map(k => '"' + k + '"').join(', ')},
+ "purpose": one short line on what it is for,
+ "lore": any story/flavour text present, else "",
+ "real": the plain explanation of what it actually does, else "",
+ "ings": [{"q": quantity exactly as written, "n": ingredient name, "note": any aside, else ""}],
+ "tools": [string],
+ "steps": [{"x": the instruction, "sec": seconds if a duration is given else 0, "temp": temperature as written else ""}],
+ "ward": safety text FOUND IN THE SOURCE, else "",
+ "notes": [variations, storage, substitutions]}
+
+Hard rules:
+- Copy quantities EXACTLY as written. Never convert, round or guess a number.
+- "ward" must contain only safety wording actually present in the source. If the source gives none, return "". Do NOT write your own warnings.
+- Never invent an ingredient, a step or a temperature that is not there.
+- If a value is missing, use "" or 0. Do not fill gaps.
+
+THE TEXT:
+${text}`;
+}
+
+async function runImport(body, src) {
+  const out = body.querySelector('#wiOut');
+  out.innerHTML = '<p class="mut">Reading…</p>';
+  try {
+    let raw;
+    if (src.img) raw = await LW.gemini.ask(importPrompt('(the text is in the attached photo)'), true, src.img);
+    else {
+      if (!src.text || src.text.trim().length < 15) throw new Error('nothing to read yet');
+      raw = await LW.gemini.ask(importPrompt(src.text.slice(0, 60000)), true);
+    }
+    let list = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, ''));
+    if (!Array.isArray(list)) list = [list];
+    list = list.filter(r => r && r.name);
+    if (!list.length) return out.innerHTML = '<p class="mut">No recipe found in that. Try a bigger piece of text.</p>';
+    FOUND = list;
+    out.innerHTML = `<h4 class="wih">FOUND ${list.length} ${list.length === 1 ? 'RECIPE' : 'RECIPES'}</h4>
+      <p class="mut">Tick what you want. Nothing is saved until you press the button.</p>
+      ${list.map((r, i) => `<label class="wirow"><input type="checkbox" data-wi="${i}" checked>
+        <span><b>${esc(r.name)}</b> <em>${esc(IKIND.includes(r.kind) ? r.kind : 'other')}</em>
+        <small>${(r.ings || []).length} ingredients · ${(r.steps || []).length} steps${(r.tools || []).length ? ' · ' + r.tools.length + ' tools' : ''}</small>
+        ${r.ward ? `<small class="wiok">✓ safety note found</small>` : `<small class="wiwarn">⚠ no safety note in the source — nothing was invented, add your own</small>`}
+        ${r.purpose ? `<small class="wip">${esc(clip(r.purpose, 90))}</small>` : ''}</span></label>`).join('')}
+      <button class="btn go" id="wiSave">ADD THE TICKED ONES</button>`;
+    out.querySelector('#wiSave').onclick = () => saveImported(body, out);
+  } catch (e) {
+    out.innerHTML = `<p class="mut">Could not read that: ${esc(e.message || e)}</p>` +
+      (/api key/i.test(e.message || '') ? '<p class="mut">Add your Gemini key in Rig first.</p>' : '');
+  }
+}
+let FOUND = [];
+function saveImported(body, out) {
+  const picks = [...out.querySelectorAll('[data-wi]')].filter(c => c.checked).map(c => FOUND[+c.dataset.wi]);
+  if (!picks.length) return LW.toast('Nothing ticked');
+  const now = Date.now(); let n = 0;
+  picks.forEach(r => {
+    X().wrec[uid()] = {
+      name: String(r.name).slice(0, 90), kind: IKIND.includes(r.kind) ? r.kind : 'other', status: 'idea',
+      lore: String(r.lore || ''), real: String(r.real || ''), purpose: String(r.purpose || ''),
+      ings: (r.ings || []).map(x => ({ q: String(x.q || ''), n: String(x.n || ''), note: String(x.note || '') })),
+      tools: (r.tools || []).map(String),
+      steps: (r.steps || []).map(x => ({ x: String(x.x || ''), sec: +x.sec || 0, temp: String(x.temp || '') })),
+      ward: String(r.ward || ''), notes: (r.notes || []).map(String),
+      imported: 1, made: now, t: now
+    };
+    n++;
+  });
+  LW.save(); sfx('granted'); LW.toast(`${n} added to the Grimoire as ideas`);
+  O.open('grimoire');
+}
+
+O.page('wzimport', 'Import', 'Paste a page, drop a file, or photograph one. It becomes recipes you can check before anything is saved.', body => {
+  body.innerHTML = `<div class="box">
+      <h4 class="wih">PASTE THE TEXT</h4>
+      <textarea class="inp wita" id="wiText" rows="9" placeholder="Paste anything — one recipe or twenty. Ingredients, method, notes, all of it."></textarea>
+      <div class="row2 wibtns">
+        <button class="btn go" id="wiGo">READ IT</button>
+        <button class="btn" id="wiFile">📄 a file (.txt .md .docx)</button>
+        <button class="btn" id="wiPhoto">📷 a photo</button>
+      </div>
+      <p class="mut sm">Quantities are copied exactly as written. Safety notes are copied from the source only — if it has none, the recipe is flagged rather than filled in.</p>
+    </div>
+    <div id="wiOut"></div>`;
+  const out = body.querySelector('#wiOut');
+  body.querySelector('#wiGo').onclick = () => runImport(body, { text: body.querySelector('#wiText').value });
+  body.querySelector('#wiFile').onclick = () => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.txt,.md,.docx,text/plain';
+    i.onchange = async () => { const f = i.files[0]; if (!f) return;
+      out.innerHTML = '<p class="mut">Opening the file…</p>';
+      try { const t = /\.docx$/i.test(f.name) ? await docxText(f) : await f.text();
+        body.querySelector('#wiText').value = t; runImport(body, { text: t });
+      } catch (e) { out.innerHTML = `<p class="mut">Could not open that file: ${esc(e.message || e)}</p>`; } };
+    i.click();
+  };
+  body.querySelector('#wiPhoto').onclick = () => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
+    i.onchange = async () => { const f = i.files[0]; if (!f) return;
+      out.innerHTML = '<p class="mut">Reading the photo…</p>';
+      try { runImport(body, { img: { mime: f.type || 'image/jpeg', data: await b64(f) } }); }
+      catch (e) { out.innerHTML = `<p class="mut">Could not read that photo: ${esc(e.message || e)}</p>`; } };
+    i.click();
+  };
+});
+
+LW.wiz = { realm, setRealm, applyRealm, inOG, brew, rank, seed, newRecipe, toHack, toWiz, flora, recipeOf, buildBox, docxText };
 }

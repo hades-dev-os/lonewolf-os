@@ -75,7 +75,7 @@ async function run(raw, from) {
   if (!low || /^(help|\?|commands|what can you do)/.test(low)) return say(HELP.replace(/\n/g, '<br>'));
   if (/^clear$/.test(low)) { LG().length = 0; return paintLog(); }
   if (/^(stop|close|leave|exit|no) project$/.test(low)) return project(null, true);
-  { const w = LW.cbWiz && LW.cbWiz(s, low); if (w) return typeof w === 'string' ? say(w) : undefined; }   // wizard realm commands (wizard.js)
+  { const w = LW.cbWiz && LW.cbWiz(s, low); if (w) return typeof w === 'string' ? say(w) : undefined; }   // wizard realm commands (wizard/wizard.js)
   const pm = low.match(/^(?:work on|project|open project|continue)\s+(?:the\s+|my\s+)?(.+)$/);
   if (pm || /^projects?$/.test(low)) {
     const all = LW.shop.builds();
@@ -217,7 +217,7 @@ async function view(x, sub) {
   el.tabIndex = -1;
   // 3D (loaded only now)
   try {
-    const mod = await import('./circuit3d.js'); if (!el.isConnected) return;
+    const mod = await import('./wizard/circuit3d.js'); if (!el.isConnected) return;
     el.querySelector('.cvload').remove();
     const pick = el.querySelector('#cvPick');
     V = mod.mount(el.querySelector('#cv3'), d, info => {

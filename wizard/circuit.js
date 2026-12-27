@@ -1,7 +1,7 @@
 // LONEWOLF OS · CERBERUS circuit engine (v5.0)
 // Your own engine: it reads what you want, picks safe pins, places every part, routes every wire,
 // checks the electronics, writes the starter code and tells you the best way to build it.
-// No AI needed for any of this. The 3D view lives in circuit3d.js.
+// No AI needed for any of this. The 3D view lives in wizard/circuit3d.js.
 {
 const P = 2.54; // breadboard pitch (mm)
 

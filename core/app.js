@@ -1,5 +1,5 @@
 // LONEWOLF OS core: vault storage, modules, Intel, Burner, Blackbook, Terminal, Breach log, Ask AI.
-// Other files (forge.js, rig.js) talk to this one through window.LW.
+// Other files (uni/forge.js, core/rig.js) talk to this one through window.LW.
 {
 // ============ helpers ============
 const $ = s => document.querySelector(s);
@@ -13,7 +13,7 @@ const RANKS = [
   [0, 'Script Kiddie'], [150, 'Packet Sniffer'], [400, 'Code Breaker'],
   [800, 'Ghost Operator'], [1400, 'Black Hat'], [2200, 'Root'], [3200, 'Lone Wolf']
 ];
-const APP_VERSION = '6.8.0';
+const APP_VERSION = '7.0.0';
 // this device's id (shared by the browser and the installed app on the same device)
 const DEV = (() => { try { let d = localStorage.getItem('lw-dev'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lw-dev', d); } return d; } catch (e) { return 'dx'; } })();
 
@@ -991,7 +991,7 @@ $('#hTargets').addEventListener('click', async e => {
 $('#brandBtn').addEventListener('click', () => go('home'));
 $('#brandBtn').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('home'); } });
 
-// ============ public API for forge.js / rig.js ============
+// ============ public API for uni/forge.js / core/rig.js ============
 window.LW = {
   version: APP_VERSION,
   dev: DEV,
@@ -1031,7 +1031,7 @@ window.LW = {
   refreshAsk,
   renderLog: () => MOD && renderLog(),
   topbar,
-  // used by ops.js (Network update)
+  // used by core/ops.js (Network update)
   bump: k => { bump(k); save(); },
   rankOf, RANKS, today, streak, compare, DAY,
   loadModule,

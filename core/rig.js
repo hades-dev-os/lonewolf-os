@@ -14,11 +14,13 @@ const cfg = () => (LW.S.cfg ||= {});
 LW.gemini = {
   key: () => local.get('lw-gem-key') || cfg().gemKey || '',
   model: () => local.get('lw-gem-model') || cfg().gemModel || 'gemini-3.8-flash',
-  async ask(prompt, json) {
+  async ask(prompt, json, inline) {   // inline: {mime, data} for a photo
     const key = this.key();
     if (!key) throw new Error('no API key set in Rig');
     if (!navigator.onLine) throw new Error('offline');
-    const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }] };
+    const parts = [{ text: prompt }];
+    if (inline && inline.data) parts.push({ inline_data: { mime_type: inline.mime || 'image/jpeg', data: inline.data } });
+    const body = { contents: [{ role: 'user', parts }] };
     if (json) body.generationConfig = { responseMimeType: 'application/json', maxOutputTokens: 32768 };
     // retry automatically when Google is busy (429 / 503 / "high demand")
     let r, data;

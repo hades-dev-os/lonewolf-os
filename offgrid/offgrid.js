@@ -497,7 +497,7 @@ function dedupeHabits() {
 }
 setInterval(() => { try { dedupeHabits(); } catch (e) {} }, 30000);
 function seedWhenSynced(n = 0) { if (!(LW.sync && LW.sync.on())) { seedHabits(); dedupeHabits(); return; } const t = ($('#netTxt') || {}).textContent || ''; if (/synced/i.test(t)) { seedHabits(); dedupeHabits(); return; } if (n < 40) setTimeout(() => seedWhenSynced(n + 1), 1000); }
-LW.on('ready', () => { setTimeout(seedWhenSynced, 1500); rail(); rot(); evalAuto(today()); if (side() === 'og') { document.documentElement.classList.add('og'); setTimeout(() => { if (!location.hash) O.open('oghome'); }, 50); } hashAction(); setTimeout(() => briefing(false), 1500); });
+LW.on('ready', () => { setTimeout(seedWhenSynced, 1500); rail(); rot(); evalAuto(today()); if (side() === 'og') { document.documentElement.classList.add('og'); setTimeout(() => { if (!location.hash) O.open('oghome'); }, 50); } hashAction(); });
 addEventListener('lw-synced', e => { evalAuto(today()); rot();
   // new data arrived from another device: redraw the open page so nothing keeps editing the old copy (not while you're typing)
   if (!(e.detail && e.detail.changed) || document.querySelector('.lkmodal,.ogsheet,.ddsheet,.sprint,.cview,.cbquick')) return;

@@ -296,6 +296,7 @@ O.page('forgehome', 'The Floor', 'The forge under the world. What the iron asks 
             : `<p>${OG().DOWL[OG().wd(T)]}. The fire is banked. Rest is part of the work.</p>
                ${nk ? `<p class="fgwhy">When you come back: <b>${esc(X().fprog[nk].name)}</b></p>` : ''}
                <button class="btn" data-fgany>Train anyway</button>`}`}
+        <p class="fgvoice">${esc(say('rest'))}</p>
     </div></div>
     <div class="fgstats">${[[week, 'days this week'], [sessions().length, 'sessions forged'], [live('fex').filter(e => e.best > 0).length, 'lifts tracked'], [O.todayXP ? O.todayXP('gym') : 0, 'XP today']]
       .map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>

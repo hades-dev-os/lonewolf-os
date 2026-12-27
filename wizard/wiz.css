@@ -183,3 +183,18 @@ html.og.wiz #cbBtn{display:none}
 .cbproj.on{border-color:var(--go);box-shadow:inset 3px 0 0 var(--go)}
 .cbproj b{color:#fff}.cbproj small{color:var(--dim)}.cbproj .chips{margin-top:6px;gap:6px}.cbproj .row2{gap:6px;flex-shrink:0}
 @media(max-width:600px){.cbproj{flex-direction:column;align-items:stretch}}
+
+/* reading a page of notes into recipes */
+.wita{width:100%;min-height:150px;resize:vertical;font:400 14px/1.5 'JetBrains Mono',monospace;margin:8px 0}
+.wibtns{display:flex;flex-wrap:wrap;gap:8px}
+.wih{font:700 11px 'Cinzel',Georgia,serif;letter-spacing:.2em;margin:0 0 4px}
+.wirow{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--ln,#3a2a10);margin-bottom:8px;cursor:pointer}
+.wirow input{margin-top:4px;flex:none;width:18px;height:18px}
+.wirow span{display:grid;gap:3px;min-width:0}
+.wirow b{font-family:'Cinzel',Georgia,serif}
+.wirow em{font-style:normal;font-size:11px;opacity:.7;letter-spacing:.1em;text-transform:uppercase}
+.wirow small{font-size:12px;opacity:.78}
+.wiok{color:#8fd16a}
+.wiwarn{color:#ffb04a}
+.wip{opacity:.6!important}
+#wiOut .btn.go{margin-top:6px}
